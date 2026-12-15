@@ -1,5 +1,6 @@
 """Tests for the `netlab` console script entry point."""
 
+import tomllib
 from pathlib import Path
 
 from typer.testing import CliRunner
@@ -17,6 +18,11 @@ def test_version_command() -> None:
     result = runner.invoke(app, ["version"])
     assert result.exit_code == 0
     assert __version__ in result.output
+
+
+def test_version_matches_the_package() -> None:
+    project = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert __version__ == project["project"]["version"]
 
 
 def test_help_lists_subcommands() -> None:

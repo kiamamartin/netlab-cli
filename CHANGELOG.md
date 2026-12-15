@@ -6,6 +6,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
+The first tagged release.
+
 ### Added
 - A troubleshooting lab on static routes with three routers and three faults,
   `ccna-tshoot-003`. Labs can start with routes configured, using `routes` in
@@ -271,4 +275,5 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 - `show ip interface brief` sizes the interface column from the widest short name,
   so long interface names cannot shift the remaining columns.
 
-[Unreleased]: https://github.com/netlab-cli/netlab-cli/compare/v0.0.0...HEAD
+[Unreleased]: https://github.com/kiamamartin/netlab-cli/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/kiamamartin/netlab-cli/releases/tag/v0.2.0

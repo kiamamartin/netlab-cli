@@ -1,7 +1,8 @@
 # Grading model
 
-Status: **draft** — the grading engine lands after the IOS CLI and verification stages, per the
-architecture's development order. Grading is **deterministic**; the AI instructor never assigns,
+Status: design background. The engine as built is described in
+[grading-engine.md](grading-engine.md); the critical failure policies below are not implemented.
+Grading is **deterministic**; the AI instructor never assigns,
 adjusts, or overrides scores.
 
 ## Principle

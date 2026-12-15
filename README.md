@@ -6,8 +6,9 @@ A terminal-first CCNA training environment that provides realistic IOS-style con
 deterministic network simulation and assessment, and (in a later phase) AI-assisted instruction based
 on authoritative network state.
 
-> **Status: Phase 0–4 — simulator, IOS CLI engine, verification, deterministic grading, and
-> session persistence are implemented and gated by tests.** The AI instructor is next. See
+> **Status: 0.2.0 — VLAN, trunking, inter-VLAN and static routing labs, troubleshooting labs,
+> deterministic grading and progress history work and are gated by tests.** The AI instructor
+> comes later. See
 > [docs/architecture.md](docs/architecture.md) for the module map,
 > [docs/architecture-review.md](docs/architecture-review.md) for the Phase 0 review, and
 > [docs/milestone-1-5-audit.md](docs/milestone-1-5-audit.md) for the latest engineering audit.

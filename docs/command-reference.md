@@ -1,7 +1,6 @@
 # Command reference
 
-Status: the IOS CLI engine (stage 3) is **implemented** for mode machinery and structural commands;
-configuration and `show` commands follow in stages 4–5. Do not rely on any command marked *planned*.
+Status: every command here is **implemented** unless its row says *planned*.
 
 ## Console session experience
 
@@ -300,15 +299,6 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 | `no ip address` | Clear IPv4 | ✅ implemented |
 | `encapsulation dot1q <vlan>` | 802.1Q tag on router subinterfaces | ✅ implemented |
 | `exit` | Return to global config | ✅ implemented |
-| `shutdown` / `no shutdown` | Administrative state | ⏳ planned |
-| `switchport mode access` | Access mode | ⏳ planned |
-| `switchport access vlan <id>` | Assign access VLAN | ⏳ planned |
-| `switchport mode trunk` | Trunk mode | ⏳ planned |
-| `switchport trunk allowed vlan <list>` | Replace allowed list (`all`/`add`/`remove`/`except` verbs in IOS style) | ⏳ planned |
-| `switchport trunk native vlan <id>` | Set native VLAN | ⏳ planned |
-| `ip address <addr> <mask>` | Configure IPv4 on L3 interface/subinterface | ⏳ planned |
-| `no ip address` | Clear IPv4 | ⏳ planned |
-| `exit` | Return to global config | ⏳ planned |
 
 Commands are only implemented when their effects are represented correctly in network state —
 `show` output must always be rendered from that state, never hard-coded. `show` commands are
