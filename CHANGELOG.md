@@ -7,6 +7,43 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- Session persistence milestone completed (roadmap item 8):
+  - **Auto-save on session exit**: every termination path — `exit` at the `>`
+    prompt, `Ctrl-C`/`Ctrl-D` on an empty line, pipe EOF — writes the session's
+    *final* `NetworkState` to disk before the farewell renders; a failed save
+    surfaces as an error and suppresses the farewell, so "progress saved" is
+    never claimed unless it is true.
+  - Session-start hints now state exactly how to terminate (`Quit:` line) and
+    that quitting saves (`Save:` line); the farewell confirms
+    `Session ended — progress saved.` plus the `netlab resume <id>` hint.
+  - `netlab status [scenario-id]` — index of saved sessions (device, save
+    time, scenario title; unreadable files flagged, exit 1) or one session
+    detailed with device, save time, the score its saved state earns now,
+    and resume/assess/reset next-step hints.
+  - `netlab.persistence.list_sessions()` — readable snapshots newest-first
+    plus per-file problems (corrupt JSON, validation or schema-version
+    mismatch) instead of failing the whole listing.
+  - Test-suite guard: `tests/conftest.py` points `NETLAB_SESSIONS_DIR` at a
+    per-test temp directory so no test can touch the real sessions store.
+- Argenta-inspired terminal presentation layer (`netlab.cli.ui`):
+  - One printer (rich `Console`, stdout/stderr split) and one message
+    vocabulary — `info`/`success`/`warning`/`error` (single `Error: ` prefix)
+    / `hint` — replacing scattered `typer.echo`/`typer.secho` calls; the
+    `rich` dependency is now actually used for CLI output.
+  - Dividing lines: static full-width `─` rules (capped at 80 columns) for
+    section headers and `netlab list` entry separators, and content-fitted
+    dynamic rules framing session banners.
+  - `start`/`console`/`resume` open with a framed welcome banner (title,
+    device, difficulty, objectives) plus a startup tip, and close with a
+    farewell (`Session ended.` + the `netlab resume <id>` hint) on every exit
+    path — the persistence-facing hand-off for the next milestone.
+  - `netlab list` entries gained a section header, difficulty tag colours,
+    column-aligned `devices:`/`estimated:` labels, and dividers between
+    entries; `netlab devices` gained a difficulty line and a `Devices`
+    section header.
+  - Output contract: markup parsing and auto-highlight disabled (verbatim
+    lines), no library re-wrapping, no ANSI escapes when piped, colours on a
+    TTY with `NO_COLOR` honoured — pinned by `tests/unit/test_cli_ui.py`.
 - ASCII topology diagrams (`netlab.diagram`):
   - `render_diagram(topology)` draws device boxes in declaration order, one
     cable row per link dropped from each endpoint's box centre, exact
@@ -118,7 +155,34 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   `netlab start` / `netlab console`.
 - Unit tests for the domain model and CLI entry point.
 
+### Changed
+- `netlab save` no longer rebuilds-and-overwrites: it creates a session from
+  the scenario's initial state only when none exists, and reports (without
+  touching the file) when progress is already saved — interactive sessions
+  keep their live state up to date automatically.
+- Domain failures are routed through one system error handler (`_guard` →
+  `ui.fail`) instead of per-command `except … secho … Exit` boilerplate;
+  `PersistenceError` is a `NetLabError`, so the duplicated persistence catch
+  clauses are gone.
+
 ### Fixed
+- `netlab save` could only ever snapshot the scenario's *initial* state (it
+  rebuilds from YAML in a separate process), so student progress could never
+  reach disk; sessions now auto-save on exit, and `netlab save` refuses to
+  clobber an existing session file.
+- Soft `netlab reset` re-saved the session under the scenario's first
+  topology device (`SW1` → `R1`), silently moving the student off the device
+  they had been working on; the recorded hostname is now preserved (first
+  device is only a fallback for saves that name an invalid device).
+- Unknown scenario ids (and other lookup failures) in `netlab devices` /
+  `start` / `console` / `save` / `resume` / `reset` / `assess` printed a raw
+  Python traceback; they now render as one clean `Error: …` line (exit 1).
+- `show vlan brief` / `show interfaces trunk` on a non-switch rendered a
+  bespoke `% Invalid input detected at '<cmd>' on <host>` string that
+  contradicted the command reference; both now raise the shared command error
+  and render the canonical `% Invalid input detected at '^' marker.` + caret.
+- Bare `show` rendered an invalid-input marker although the input is merely
+  incomplete; it now renders `% Incomplete command.` as documented.
 - Console loop now terminates at pipe EOF instead of re-prompting forever, and
   `run_console` propagates `SessionExit` (documented contract) — regression-tested.
 - Removed left-over debug prints and a dead output buffer from the session.

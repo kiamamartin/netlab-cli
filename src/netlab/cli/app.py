@@ -1,13 +1,25 @@
-"""Typer application exposing the ``netlab`` console script (doc §10.1)."""
+"""Typer application exposing the ``netlab`` console script (doc §10.1).
+
+Presentation flows through :mod:`netlab.cli.ui` — one printer, one message
+vocabulary, dividing lines, and session welcome/farewell blocks (the CLI's
+Argenta-inspired layer, https://argenta.wiki/). Command handlers here decide
+*what* is reported; ``ui`` decides how it looks.
+"""
 
 import sys
+from collections.abc import Callable
+from datetime import UTC, datetime
+from functools import wraps
 from pathlib import Path
 from typing import Annotated
 
 import typer
+from rich.text import Text
 
 from netlab import __version__
+from netlab.cli import ui
 from netlab.diagram import render_diagram
+from netlab.persistence import SessionSnapshot
 from netlab.scenarios import (
     build_initial_state,
     discover_scenarios,
@@ -18,7 +30,7 @@ from netlab.scenarios import (
 
 def _version_callback(value: bool) -> None:
     if value:
-        typer.echo(f"netlab {__version__}")
+        ui.line(f"netlab {__version__}")
         raise typer.Exit()
 
 
@@ -26,6 +38,30 @@ app = typer.Typer(
     help="NetLab CLI — Adaptive Cisco Networking Laboratory and Assessment Environment.",
     no_args_is_help=True,
 )
+
+
+def _guard[**P](func: Callable[P, None]) -> Callable[P, None]:
+    """Route every domain failure through the one system error handler.
+
+    The Argenta model (https://argenta.wiki/root/error_handling.html): no
+    exception goes unhandled because a default handler exists for each case.
+    Here that handler is :func:`netlab.cli.ui.fail` — before it, every
+    command grew its own ``except NetLabError → red message → exit 1``
+    boilerplate, and the commands that missed one (``devices`` with an
+    unknown scenario id, for example) dumped a raw Python traceback at the
+    student.
+    """
+
+    @wraps(func)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> None:
+        from netlab.core.errors import NetLabError
+
+        try:
+            func(*args, **kwargs)
+        except NetLabError as exc:
+            ui.fail(str(exc))
+
+    return wrapper
 
 
 @app.callback()
@@ -46,17 +82,18 @@ def _root(
 @app.command()
 def version() -> None:
     """Print the NetLab CLI version."""
-    typer.echo(f"netlab {__version__}")
+    ui.line(f"netlab {__version__}")
 
 
 def _resolve_scenario_id(
-    argument: str | None, option: str | None, *, command: str
-) -> str:
+    argument: str | None, option: str | None, *, command: str, required: bool = True
+) -> str | None:
     """Accept the scenario id as a positional argument *or* a long option.
 
     ``netlab start ccna-vlan-001`` and ``netlab start --scenario-id
     ccna-vlan-001`` are both accepted; giving both forms is an error so the
-    intent is never ambiguous.
+    intent is never ambiguous. Commands that can act on *all* sessions
+    (``status``) pass ``required=False`` and get ``None`` for "no id given".
     """
     if argument is not None and option is not None:
         raise typer.BadParameter(
@@ -65,6 +102,8 @@ def _resolve_scenario_id(
         )
     scenario_id = argument if argument is not None else option
     if scenario_id is None:
+        if not required:
+            return None
         name = "--scenario" if command == "console" else "--scenario-id"
         raise typer.BadParameter(
             f"missing scenario id: "
@@ -104,7 +143,42 @@ def _device_summary(scenario: object) -> str:
     return ", ".join(parts)
 
 
+def _render_scenario_entry(scenario: object, *, diagram: bool) -> None:
+    """One ``netlab list`` entry: id/tag/title, aligned metadata, diagram, hint.
+
+    Labels are column-aligned (``devices:`` / ``estimated:``) and the
+    difficulty tag carries its colour, so a student scans the list instead of
+    reading it. The diagram keeps its 6-space indent — it is content nested
+    under the entry, not a sibling of it.
+    """
+    difficulty = getattr(scenario.difficulty, "value", "")
+    head = Text()
+    head.append(scenario.id, style="bold cyan")
+    head.append("  ")
+    head.append(
+        f"[{difficulty}]",
+        style=ui.difficulty_style(difficulty),
+    )
+    head.append("  ")
+    head.append(scenario.title, style="bold")
+    ui.line(head)
+
+    meta = getattr(scenario, "metadata", None)
+    minutes = getattr(meta, "estimated_minutes", None)
+    ui.line(f"      {'devices:':<11} {_device_summary(scenario)}")
+    if minutes:
+        ui.line(f"      {'estimated:':<11} {minutes} min")
+    if diagram:
+        ui.line()
+        for row in render_diagram(scenario.topology).splitlines():
+            ui.line(f"      {row}" if row else "")
+        ui.line()
+    ui.line(f"      start: netlab start {scenario.id}", style="dim")
+    ui.line()
+
+
 @app.command("list")
+@_guard
 def list_scenarios(
     difficulty: Annotated[
         str | None,
@@ -136,29 +210,16 @@ def list_scenarios(
             if entry[1].difficulty.value == difficulty_filter
         ]
     if not loaded and not errors:
-        typer.echo(f"No scenarios found in {scenarios_dir}")
+        ui.info(f"No scenarios found in {scenarios_dir}")
         return
-    for _path, scenario in loaded:
-        typer.secho(scenario.id, fg=typer.colors.CYAN, nl=False)
-        typer.echo(f"  [{scenario.difficulty.value}]  {scenario.title}")
-        # Topology hint + estimated time, if available
-        meta = getattr(scenario, "metadata", None)
-        minutes = getattr(meta, "estimated_minutes", None)
-        if minutes:
-            typer.echo(f"      devices: {_device_summary(scenario)}")
-            typer.echo(f"      estimated: {minutes} min")
-        else:
-            typer.echo(f"      devices: {_device_summary(scenario)}")
-        if diagram:
-            typer.echo("")
-            for line in render_diagram(scenario.topology).splitlines():
-                typer.echo(f"      {line}" if line else "")
-            typer.echo("")
-        # Start hint
-        typer.echo(f"      start:  netlab start {scenario.id}")
-        typer.echo("")
+    if loaded:
+        ui.header("NetLab scenarios")
+    for index, (_path, scenario) in enumerate(loaded):
+        if index:
+            ui.rule()
+        _render_scenario_entry(scenario, diagram=diagram)
     for _path, message in errors:
-        typer.secho(f"{_path}: {message}", fg=typer.colors.RED, err=True)
+        ui.error(f"{_path}: {message}")
     if errors:
         raise typer.Exit(code=1)
 
@@ -198,20 +259,68 @@ def _pick_device(scenario: object, device: str | None) -> str:
     for pref in ("switch", "router"):
         for spec in devs:
             if getattr(spec, "type", "") == pref:
-                typer.echo(
+                ui.warning(
                     f"Multiple devices in this scenario; connecting to {spec.name} "
-                    f"(the {pref}) by default.",
-                    err=True,
+                    f"(the {pref}) by default."
                 )
                 return spec.name
-    typer.echo(
-        f"Multiple devices in this scenario; connecting to {names[0]} by default.",
-        err=True,
+    ui.warning(
+        f"Multiple devices in this scenario; connecting to {names[0]} by default."
     )
     return names[0]
 
 
+def _session_banner(
+    scenario: object, hostname: str, *, resumed: bool = False
+) -> None:
+    """Welcome block for a device session (Argenta's ``initial_message``).
+
+    Framed by dynamic dividing lines so the transition from shell command to
+    interactive session is unmistakable; objectives ride inside the frame.
+    The dim tip names the session's exit ramps — the same startup-hint role
+    Argenta's ``PredefinedMessages`` play.
+    """
+    if resumed:
+        title = (
+            f"Resuming scenario {scenario.id} — {scenario.title} (saved session)."
+        )
+    else:
+        title = f"Starting scenario {scenario.id} — {scenario.title}"
+    lines = [title, f"Device: {hostname}  |  Difficulty: {scenario.difficulty.value}"]
+    objectives = getattr(scenario, "objectives", None) or []
+    if objectives:
+        lines.append("")
+        lines.append("Objectives:")
+        lines.extend(f"  • {objective}" for objective in objectives)
+    ui.banner(*lines)
+    ui.hint("Tip", "type 'help' or '?' for commands")
+    ui.hint(
+        "Quit",
+        f"'exit' at the {hostname}> prompt, or Ctrl-C / Ctrl-D on an empty line",
+    )
+    ui.hint(
+        "Save",
+        "automatic when the session ends — quitting never loses work",
+    )
+
+
+def _end_session(scenario_id: str, hostname: str, state: object) -> None:
+    """Persist the session's *final* state, then render the farewell.
+
+    Every termination path funnels here — ``exit``, Ctrl-C/Ctrl-D, pipe EOF —
+    so leaving a session can never discard work. ``state`` is the live
+    :class:`NetworkState` the session mutated in place (``run_console`` never
+    rebinds it). A failed save surfaces through ``_guard`` as an error and
+    *suppresses* the farewell: we never claim "progress saved" unless it is.
+    """
+    from netlab.persistence import save_session
+
+    save_session(scenario_id, hostname, state)
+    ui.farewell(scenario_id)
+
+
 @app.command("devices")
+@_guard
 def list_devices(
     scenario_id: Annotated[
         str, typer.Option(help="Scenario id to inspect (run ``netlab list`` to see ids).")
@@ -228,24 +337,27 @@ def list_devices(
         netlab devices --scenario-id ccna-vlan-001
     """
     _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
-    typer.echo(f"Scenario: {scenario.id} — {scenario.title}")
-    typer.echo("")
+    ui.line(f"Scenario: {scenario.id} — {scenario.title}", style="bold")
+    difficulty = scenario.difficulty.value
+    ui.line(f"Difficulty: {difficulty}", style=ui.difficulty_style(difficulty))
+    ui.rule()
+    ui.line("Devices", style="bold")
     for spec in scenario.topology.devices:
         kind = getattr(spec, "type", "")
-        typer.secho(f"  {spec.name}", fg=typer.colors.CYAN, nl=False)
-        typer.echo(f"  ({kind})")
+        ui.line(f"  {spec.name}  ({kind})")
         for iface in getattr(spec, "interfaces", []):
             name = getattr(iface, "name", "")
             description = getattr(iface, "description", "") or "(no description)"
-            typer.echo(f"      {name}: {description}")
-        typer.echo("")
-    typer.echo("Topology:")
-    for line in render_diagram(scenario.topology).splitlines():
-        typer.echo(f"  {line}" if line else "")
-    typer.echo("")
+            ui.line(f"      {name}: {description}")
+        ui.line()
+    ui.line("Topology:", style="bold")
+    for row in render_diagram(scenario.topology).splitlines():
+        ui.line(f"  {row}" if row else "")
+    ui.line()
 
 
 @app.command("start")
+@_guard
 def start_scenario(
     scenario_argument: Annotated[
         str | None,
@@ -285,7 +397,6 @@ def start_scenario(
         netlab start ccna-vlan-001 --device SW1 # connects to SW1 specifically
         netlab devices ccna-vlan-001            # list devices before choosing
     """
-    from netlab.core.errors import NetLabError
     from netlab.ios import SessionExit, run_console
 
     scenario_id = _resolve_scenario_id(
@@ -295,31 +406,22 @@ def start_scenario(
     # Semantic validation so students get a useful message before the session starts.
     problems = validate_requirements(scenario)
     if problems:
-        typer.secho(
+        ui.warning(
             f"Scenario {scenario.id!r} has grading issues:\n"
-            + "\n".join(f"  - {p}" for p in problems),
-            fg=typer.colors.YELLOW,
-            err=True,
+            + "\n".join(f"  - {p}" for p in problems)
         )
     hostname = _pick_device(scenario, device)
-    typer.echo(f"Starting scenario {scenario.id} — {scenario.title}")
-    typer.echo(f"Device: {hostname}  |  Difficulty: {scenario.difficulty.value}")
-    if scenario.objectives:
-        typer.echo("Objectives:")
-        for obj in scenario.objectives:
-            typer.echo(f"  • {obj}")
-        typer.echo("")
+    _session_banner(scenario, hostname)
+    state = build_initial_state(scenario)
     try:
-        state = build_initial_state(scenario)
         run_console(state, hostname, sys.stdin, _console_write, scenario=scenario)
     except SessionExit:
         pass
-    except NetLabError as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1) from exc
+    _end_session(scenario.id, hostname, state)
 
 
 @app.command()
+@_guard
 def console(
     scenario_argument: Annotated[
         str | None,
@@ -330,10 +432,8 @@ def console(
     ] = None,
     scenario_id_option: Annotated[
         str | None,
-        typer.Option(
-            "--scenario", help="Scenario id to load (alternative to the positional "
-            "argument)."
-        ),
+        typer.Option("--scenario", help="Scenario id to load (alternative to the "
+                     "positional argument)."),
     ] = None,
     device: Annotated[
         str | None,
@@ -359,7 +459,6 @@ def console(
         netlab console --scenario ccna-vlan-001 --device SW1
         netlab console --scenario ccna-vlan-001          # device chosen automatically
     """
-    from netlab.core.errors import NetLabError
     from netlab.ios import SessionExit, run_console
 
     scenario_id = _resolve_scenario_id(
@@ -367,17 +466,17 @@ def console(
     )
     _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
     hostname = _pick_device(scenario, device)
+    _session_banner(scenario, hostname)
+    state = build_initial_state(scenario)
     try:
-        state = build_initial_state(scenario)
         run_console(state, hostname, sys.stdin, _console_write, scenario=scenario)
     except SessionExit:
         pass
-    except NetLabError as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1) from exc
+    _end_session(scenario.id, hostname, state)
 
 
 @app.command()
+@_guard
 def save(
     scenario_argument: Annotated[
         str | None,
@@ -404,40 +503,43 @@ def save(
         typer.Option(help="Directory containing scenario YAML files."),
     ] = Path("scenarios"),
 ) -> None:
-    """Save the current session state for a scenario (JSON, decision B12).
+    """Create the session file for a scenario (JSON, decision B12).
 
-    ``netlab save`` snapshots the authoritative network state so a later
-    ``netlab resume`` continues where you left off. The scenario's YAML must
-    still be discoverable (use ``--scenarios-dir`` if it lives elsewhere).
+    Interactive sessions persist their final state automatically when they
+    end, so this command only *creates* a session — from the scenario's
+    initial state — e.g. to ``netlab assess`` a lab before starting it. An
+    existing session is never overwritten: that file holds live progress,
+    and clobbering it with initial state would destroy work. Use
+    ``netlab reset`` to start over deliberately.
 
     Examples::
 
         netlab save ccna-vlan-001
         netlab save ccna-vlan-001 --device SW1
     """
-    from netlab.core.errors import NetLabError
-    from netlab.persistence import PersistenceError, save_session, sessions_dir
+    from netlab.persistence import has_session, save_session, sessions_dir
 
     scenario_id = _resolve_scenario_id(
         scenario_argument, scenario_id_option, command="save"
     )
-    try:
-        _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
-        state = build_initial_state(scenario)
-        hostname = device if device is not None else _pick_device(scenario, None)
-        path = save_session(scenario_id, hostname, state)
-        typer.echo(f"Session for {scenario_id} saved to {path}")
-        typer.echo(f"Resume with: netlab resume {scenario_id}")
-        typer.echo(f"Sessions directory: {sessions_dir()}")
-    except NetLabError as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1) from exc
-    except PersistenceError as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1) from exc
+    _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
+    if has_session(scenario_id):
+        ui.info(
+            f"Session for {scenario_id} already exists — progress is saved "
+            "automatically whenever a session ends."
+        )
+        ui.hint("Start over with", f"netlab reset {scenario_id}")
+        return
+    state = build_initial_state(scenario)
+    hostname = device if device is not None else _pick_device(scenario, None)
+    path = save_session(scenario_id, hostname, state)
+    ui.success(f"Session for {scenario_id} saved to {path}")
+    ui.hint("Resume with", f"netlab resume {scenario_id}")
+    ui.hint("Sessions directory", str(sessions_dir()))
 
 
 @app.command()
+@_guard
 def resume(
     scenario_argument: Annotated[
         str | None,
@@ -454,7 +556,7 @@ def resume(
     device: Annotated[
         str | None,
         typer.Option(
-            help="Device hostname to connect to (e.g. SW1); overrides the "
+            help="Device hostname to reconnect to (e.g. SW1); overrides the "
             "hostname recorded at save time."
         ),
     ] = None,
@@ -474,38 +576,33 @@ def resume(
         netlab resume ccna-vlan-001
         netlab resume ccna-vlan-001 --device R1
     """
-    from netlab.core.errors import NetLabError
     from netlab.ios import SessionExit, run_console
-    from netlab.persistence import PersistenceError, load_session
+    from netlab.persistence import load_session
 
     scenario_id = _resolve_scenario_id(
         scenario_argument, scenario_id_option, command="resume"
     )
-    try:
-        _snapshot, state = load_session(scenario_id)
-        _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
-        hostname = device if device is not None else _snapshot.hostname
-        names = [spec.name for spec in scenario.topology.devices]
-        if hostname not in names:
-            raise PersistenceError(
-                f"saved device {hostname!r} is not part of scenario "
-                f"{scenario_id!r} (devices: {', '.join(names)})"
-            )
-        typer.echo(
-            f"Resuming scenario {scenario.id} — {scenario.title} "
-            f"(saved session)."
+    _snapshot, state = load_session(scenario_id)
+    _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
+    hostname = device if device is not None else _snapshot.hostname
+    names = [spec.name for spec in scenario.topology.devices]
+    if hostname not in names:
+        from netlab.persistence import PersistenceError
+
+        raise PersistenceError(
+            f"saved device {hostname!r} is not part of scenario "
+            f"{scenario_id!r} (devices: {', '.join(names)})"
         )
-        typer.echo(f"Device: {hostname}  |  Difficulty: {scenario.difficulty.value}")
-        typer.echo("")
+    _session_banner(scenario, hostname, resumed=True)
+    try:
         run_console(state, hostname, sys.stdin, _console_write, scenario=scenario)
     except SessionExit:
         pass
-    except NetLabError as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1) from exc
+    _end_session(scenario.id, hostname, state)
 
 
 @app.command()
+@_guard
 def reset(
     scenario_argument: Annotated[
         str | None,
@@ -545,38 +642,162 @@ def reset(
         netlab reset ccna-vlan-001 --hard    # delete the saved session
         netlab reset --all --hard            # delete every saved session
     """
-    from netlab.core.errors import NetLabError
-    from netlab.persistence import (
-        PersistenceError,
-        reset_all_sessions,
-        reset_session,
-    )
+    from netlab.persistence import reset_all_sessions, reset_session
 
-    try:
-        if reset_all:
+    if reset_all:
+        count = reset_all_sessions(hard=hard)
+        ui.success(
+            f"Reset {count} saved session(s) ({'hard' if hard else 'soft'})."
+        )
+        return
+    scenario_id = _resolve_scenario_id(
+        scenario_argument, scenario_id_option, command="reset"
+    )
+    message = reset_session(scenario_id, scenarios_dir, hard=hard)
+    ui.success(message)
+
+
+def _format_saved_at(saved_at: datetime) -> str:
+    """Render a snapshot timestamp uniformly as ``2026-10-14 12:34 UTC``."""
+    if saved_at.tzinfo is not None:
+        saved_at = saved_at.astimezone(UTC)
+    return f"{saved_at:%Y-%m-%d %H:%M} UTC"
+
+
+def _render_status_index(
+    scenarios_dir: Path,
+    snapshots: list[SessionSnapshot],
+    problems: list[tuple[Path, str]],
+) -> None:
+    """List every saved session: id, device, save time, scenario title.
+
+    Columns are padded to the widest value so the index scans as a table.
+    Unreadable session files are reported per file (red, exit 1 — mirroring
+    ``netlab list``'s handling of broken scenario YAML) instead of hiding the
+    sessions that do work.
+    """
+    from netlab.core.errors import NetLabError
+    from netlab.persistence import sessions_dir
+
+    if not snapshots and not problems:
+        ui.info("No saved sessions.")
+        ui.hint(
+            "Start a lab with",
+            "netlab start <scenario-id> (netlab list shows the ids)",
+        )
+        return
+    if snapshots:
+        ui.header("Saved sessions")
+        id_width = max(len(snap.scenario_id) for snap in snapshots)
+        host_width = max(len(snap.hostname) for snap in snapshots)
+        for snapshot in snapshots:
             try:
-                count = reset_all_sessions(hard=hard)
-            except NetLabError as exc:
-                typer.secho(str(exc), fg=typer.colors.RED, err=True)
-                raise typer.Exit(code=1) from exc
-            typer.echo(f"Reset {count} saved session(s) ({'hard' if hard else 'soft'}).")
-            return
-        scenario_id = _resolve_scenario_id(
-            scenario_argument, scenario_id_option, command="reset"
-        )
-        message = reset_session(
-            scenario_id, scenarios_dir, hard=hard
-        )
-        typer.echo(message)
-    except NetLabError as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1) from exc
-    except PersistenceError as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1) from exc
+                _path, scenario = resolve_scenario(
+                    scenarios_dir, snapshot.scenario_id
+                )
+                suffix, suffix_style = scenario.title, None
+            except NetLabError:
+                suffix, suffix_style = "(scenario YAML not found)", "yellow"
+            row = Text()
+            row.append(snapshot.scenario_id, style="bold cyan")
+            row.append(" " * (id_width - len(snapshot.scenario_id) + 2))
+            row.append(snapshot.hostname)
+            row.append(" " * (host_width - len(snapshot.hostname) + 2))
+            row.append(_format_saved_at(snapshot.saved_at))
+            row.append("  ")
+            row.append(suffix, style=suffix_style)
+            ui.line(row)
+    for path, message in problems:
+        ui.error(f"{path.name}: {message.splitlines()[0]}")
+    ui.line()
+    ui.hint("Sessions directory", str(sessions_dir()))
 
 
 @app.command()
+@_guard
+def status(
+    scenario_argument: Annotated[
+        str | None,
+        typer.Argument(
+            metavar="[SCENARIO-ID]",
+            help="Scenario id to inspect. Omit to list every saved session.",
+        ),
+    ] = None,
+    scenario_id_option: Annotated[
+        str | None,
+        typer.Option("--scenario-id", help="Scenario id (alternative to the "
+                     "positional argument)."),
+    ] = None,
+    scenarios_dir: Annotated[
+        Path,
+        typer.Option(help="Directory containing scenario YAML files."),
+    ] = Path("scenarios"),
+) -> None:
+    """Show saved sessions: what is on disk, its score, and what to do next.
+
+    With no id, every saved session is listed — device, save time, scenario
+    title, plus any unreadable session files. With an id, one session is
+    detailed: device, when it was saved, and the score its saved state would
+    earn right now (grade() over the persisted state — the same engine
+    ``assess`` uses).
+
+    Examples::
+
+        netlab status
+        netlab status ccna-vlan-001
+    """
+    from netlab.core.errors import NetLabError
+    from netlab.grading import grade
+    from netlab.persistence import list_sessions, load_session, sessions_dir
+
+    scenario_id = _resolve_scenario_id(
+        scenario_argument, scenario_id_option, command="status", required=False
+    )
+    if scenario_id is None:
+        snapshots, problems = list_sessions()
+        _render_status_index(scenarios_dir, snapshots, problems)
+        if problems:
+            raise typer.Exit(code=1)
+        return
+
+    # Detail mode: the session file itself is the source of truth — load_session
+    # reports missing/unreadable saves through _guard.
+    snapshot, state = load_session(scenario_id)
+    title: str | None = None
+    scenario = None
+    try:
+        _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
+        title = scenario.title
+    except NetLabError as exc:
+        ui.warning(str(exc))
+
+    heading = f"Saved session: {scenario_id}"
+    if title is not None:
+        heading += f" — {title}"
+    ui.banner(heading)
+    ui.hint("Device", snapshot.hostname)
+    ui.hint("Saved at", _format_saved_at(snapshot.saved_at))
+    if scenario is not None:
+        try:
+            assessment = grade(scenario, state)
+        except NetLabError as exc:
+            # The session exists — a scoring failure must not hide it.
+            ui.warning(f"Could not score the saved state: {exc}")
+        else:
+            ui.hint(
+                "Score",
+                f"{assessment.earned_points} / {assessment.total_points} "
+                f"({assessment.percentage}%)",
+            )
+    ui.line()
+    ui.hint("Resume with", f"netlab resume {scenario_id}")
+    ui.hint("Assess with", f"netlab assess {scenario_id}")
+    ui.hint("Start over with", f"netlab reset {scenario_id}")
+    ui.hint("Sessions directory", str(sessions_dir()))
+
+
+@app.command()
+@_guard
 def assess(
     scenario_argument: Annotated[
         str | None,
@@ -606,24 +827,16 @@ def assess(
 
         netlab assess ccna-vlan-001
     """
-    from netlab.core.errors import NetLabError
     from netlab.grading import grade, render_assessment
-    from netlab.persistence import PersistenceError, load_session
+    from netlab.persistence import load_session
 
     scenario_id = _resolve_scenario_id(
         scenario_argument, scenario_id_option, command="assess"
     )
-    try:
-        _snapshot, state = load_session(scenario_id)
-        _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
-        assessment = grade(scenario, state)
-        typer.echo(render_assessment(assessment))
-    except NetLabError as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1) from exc
-    except PersistenceError as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1) from exc
+    _snapshot, state = load_session(scenario_id)
+    _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
+    assessment = grade(scenario, state)
+    ui.line(render_assessment(assessment))
 
 
 def main() -> None:

@@ -273,3 +273,210 @@ class TestSnapshotModel:
                 scenario_id="", hostname="SW1",
                 saved_at="2026-10-08T00:00:00Z", state={},
             )
+
+
+class TestAutoSaveOnExit:
+    """Milestone-8 core invariant: quitting a session persists live progress.
+
+    No ``netlab save`` is involved — the state the student configured in the
+    session process must reach disk on every termination path, otherwise
+    "resume where you left off" is a lie.
+    """
+
+    def test_console_exit_persists_live_progress(self, sessions_dir: Path) -> None:
+        result = runner.invoke(
+            app,
+            [
+                "console", "--scenario", "ccna-vlan-001", "--device", "SW1",
+                "--scenarios-dir", str(SCENARIOS_DIR),
+            ],
+            input=(
+                "enable\nconfigure terminal\nvlan 10\nname ADMIN\nend\nexit\n"
+            ),
+        )
+        assert result.exit_code == 0, result.output
+        assert has_session("ccna-vlan-001")
+        _snapshot, restored = load_session("ccna-vlan-001")
+        scenario = load_scenario_file(SCENARIO)
+        # VLAN 10 exists and is named ADMIN — work done in the session survived.
+        assert grade(scenario, restored).earned_points > 0
+        assert "progress saved" in result.output
+
+    def test_pipe_eof_also_saves(self, sessions_dir: Path) -> None:
+        """EOF (no explicit exit) is a termination path too."""
+        result = runner.invoke(
+            app,
+            [
+                "console", "--scenario", "ccna-vlan-001", "--device", "SW1",
+                "--scenarios-dir", str(SCENARIOS_DIR),
+            ],
+            input="",
+        )
+        assert result.exit_code == 0, result.output
+        assert has_session("ccna-vlan-001")
+        assert "Session ended — progress saved." in result.output
+
+    def test_farewell_only_after_successful_save(
+        self, sessions_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A failed save must surface as an error, never a "saved" claim."""
+        from netlab.persistence import PersistenceError
+
+        def _boom(*_args: object, **_kwargs: object):
+            raise PersistenceError("disk full")
+
+        monkeypatch.setattr("netlab.persistence.save_session", _boom)
+        result = runner.invoke(
+            app,
+            [
+                "start", "ccna-vlan-001", "--device", "SW1",
+                "--scenarios-dir", str(SCENARIOS_DIR),
+            ],
+            input="exit\n",
+        )
+        assert result.exit_code == 1
+        assert "disk full" in result.output
+        assert "progress saved" not in result.output
+
+
+class TestSaveNeverClobbers:
+    def test_cli_save_bootstraps_then_refuses_to_overwrite(
+        self, sessions_dir: Path
+    ) -> None:
+        # First run creates the session file from the initial state.
+        result = runner.invoke(
+            app,
+            [
+                "save", "ccna-vlan-001", "--device", "SW1",
+                "--scenarios-dir", str(SCENARIOS_DIR),
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        assert has_session("ccna-vlan-001")
+
+        # Real progress lands on disk (as it would after an auto-saved session).
+        scenario, state, _session = _configured_state()
+        save_session("ccna-vlan-001", "SW1", state)
+
+        # A second CLI save must not reset progress back to pristine state.
+        result = runner.invoke(
+            app,
+            ["save", "ccna-vlan-001", "--scenarios-dir", str(SCENARIOS_DIR)],
+        )
+        assert result.exit_code == 0, result.output
+        assert "already exists" in result.output
+        _snapshot, restored = load_session("ccna-vlan-001")
+        assert grade(scenario, restored).earned_points > 0
+
+
+class TestResetPreservesDevice:
+    def test_soft_reset_keeps_saved_hostname(self, sessions_dir: Path) -> None:
+        """Regression: soft reset re-saved under ``devices[0]`` (R1), silently
+        moving a student off the switch (SW1) they had been working on."""
+        scenario, state, _session = _configured_state()
+        save_session("ccna-vlan-001", "SW1", state)
+
+        result = runner.invoke(
+            app,
+            ["reset", "ccna-vlan-001", "--scenarios-dir", str(SCENARIOS_DIR)],
+        )
+        assert result.exit_code == 0, result.output
+        snapshot, restored = load_session("ccna-vlan-001")
+        assert snapshot.hostname == "SW1"  # not R1 (the first topology device)
+        assert grade(scenario, restored).earned_points == 0  # pristine again
+
+
+class TestListSessions:
+    def test_newest_first_and_unreadable_files_reported(
+        self, sessions_dir: Path
+    ) -> None:
+        from netlab.persistence import list_sessions
+
+        state = build_initial_state(load_scenario_file(SCENARIO))
+        save_session("lab-old", "SW1", state)
+        # Age the first save so ordering is deterministic.
+        path = session_path("lab-old")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["saved_at"] = "2000-01-01T00:00:00Z"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        save_session("lab-new", "SW1", state)
+        (sessions_dir / "lab-bad.json").write_text("{oops", encoding="utf-8")
+
+        snapshots, problems = list_sessions()
+        # Corrupt file flagged per-file — the readable sessions still list.
+        assert [snap.scenario_id for snap in snapshots] == ["lab-new", "lab-old"]
+        assert len(problems) == 1
+        assert problems[0][0].name == "lab-bad.json"
+
+
+class TestStatusCommand:
+    def test_empty_state_points_at_how_to_start(self, sessions_dir: Path) -> None:
+        result = runner.invoke(app, ["status"])
+        assert result.exit_code == 0, result.output
+        assert "No saved sessions." in result.output
+        assert "netlab start" in result.output
+
+    def test_index_lists_sessions(self, sessions_dir: Path) -> None:
+        save_session(
+            "ccna-vlan-001", "SW1",
+            build_initial_state(load_scenario_file(SCENARIO)),
+        )
+        result = runner.invoke(
+            app, ["status", "--scenarios-dir", str(SCENARIOS_DIR)]
+        )
+        assert result.exit_code == 0, result.output
+        out = result.output
+        assert "Saved sessions" in out
+        assert "ccna-vlan-001" in out
+        assert "SW1" in out
+        assert "Department VLAN Deployment" in out
+        assert "UTC" in out
+        assert "Sessions directory:" in out
+
+    def test_index_corrupt_file_fails_with_exit_1(
+        self, sessions_dir: Path
+    ) -> None:
+        save_session(
+            "ccna-vlan-001", "SW1",
+            build_initial_state(load_scenario_file(SCENARIO)),
+        )
+        (sessions_dir / "broken.json").write_text("{nope", encoding="utf-8")
+        result = runner.invoke(app, ["status"])
+        assert result.exit_code == 1
+        assert "broken.json" in result.output
+        # The readable session still lists.
+        assert "ccna-vlan-001" in result.output
+
+    def test_detail_shows_score_and_next_steps(self, sessions_dir: Path) -> None:
+        scenario, state, _session = _configured_state()
+        save_session("ccna-vlan-001", "SW1", state)
+
+        result = runner.invoke(
+            app,
+            ["status", "ccna-vlan-001", "--scenarios-dir", str(SCENARIOS_DIR)],
+        )
+        assert result.exit_code == 0, result.output
+        out = result.output
+        assert "Saved session: ccna-vlan-001 — Department VLAN Deployment" in out
+        assert "Device: SW1" in out
+        expected = grade(scenario, state)
+        assert (
+            f"Score: {expected.earned_points} / {expected.total_points}"
+            in out
+        )
+        assert "Resume with: netlab resume ccna-vlan-001" in out
+        assert "Assess with: netlab assess ccna-vlan-001" in out
+        assert "Start over with: netlab reset ccna-vlan-001" in out
+
+    def test_detail_missing_session_is_a_clean_error(
+        self, sessions_dir: Path
+    ) -> None:
+        result = runner.invoke(app, ["status", "no-such-lab"])
+        assert result.exit_code == 1
+        assert "Error: no saved session" in result.output
+        assert "Traceback" not in result.output
+
+    def test_both_id_forms_rejected(self, sessions_dir: Path) -> None:
+        result = runner.invoke(app, ["status", "a", "--scenario-id", "b"])
+        assert result.exit_code != 0
+        assert "not both" in result.output

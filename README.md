@@ -6,9 +6,9 @@ A terminal-first CCNA training environment that provides realistic IOS-style con
 deterministic network simulation and assessment, and (in a later phase) AI-assisted instruction based
 on authoritative network state.
 
-> **Status: Phase 0–4 — simulator, IOS CLI engine, verification, and deterministic grading are
-> implemented and gated by golden/negative tests.** Session persistence and the AI instructor are
-> next. See [docs/architecture.md](docs/architecture.md) for the module map,
+> **Status: Phase 0–4 — simulator, IOS CLI engine, verification, deterministic grading, and
+> session persistence are implemented and gated by tests.** The AI instructor is next. See
+> [docs/architecture.md](docs/architecture.md) for the module map,
 > [docs/architecture-review.md](docs/architecture-review.md) for the Phase 0 review, and
 > [docs/milestone-1-5-audit.md](docs/milestone-1-5-audit.md) for the latest engineering audit.
 
@@ -40,10 +40,12 @@ uv sync
 uv run netlab version
 uv run netlab list
 uv run netlab start ccna-vlan-001 --device SW1
+uv run netlab status
 ```
 
 Inside a device session, `enable`, configure IOS-style, then `submit` (privileged EXEC) to see the
-deterministic assessment.
+deterministic assessment. Quitting the session (`exit`, or `Ctrl-C`/`Ctrl-D` on an empty line)
+saves your progress automatically — `netlab resume <id>` picks it up.
 
 ## Running the tests
 
@@ -72,7 +74,7 @@ uv run ruff check .
 5. Verification (`show`) commands rendered from state ✅
 6. Deterministic grading engine ✅
 7. Golden configuration & negative tests ✅
-8. Session persistence (save / resume / reset)
+8. Session persistence (save / resume / reset / status, auto-save on exit) ✅
 9. AI instructor (only after grading is proven deterministic)
 10. CML / hardware execution backends
 

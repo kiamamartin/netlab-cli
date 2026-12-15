@@ -187,6 +187,43 @@ def has_session(scenario_id: str) -> bool:
     return session_path(scenario_id).is_file()
 
 
+def list_sessions() -> tuple[list[SessionSnapshot], list[tuple[Path, str]]]:
+    """All saved sessions in the sessions directory, for ``netlab status``.
+
+    Returns ``(snapshots, problems)``: snapshots that parse cleanly, sorted
+    most-recently-saved first, plus ``(path, message)`` for files that cannot
+    be used (corrupt JSON, failed validation, or a schema version this build
+    does not understand). Problems are reported per file instead of aborting
+    the listing, so one bad session never hides the others.
+    """
+    snapshots: list[SessionSnapshot] = []
+    problems: list[tuple[Path, str]] = []
+    directory = sessions_dir()
+    if not directory.is_dir():
+        return snapshots, problems
+    for path in sorted(directory.glob("*.json")):
+        try:
+            snapshot = SessionSnapshot.model_validate_json(
+                path.read_text(encoding="utf-8")
+            )
+        except Exception as exc:  # corrupt or schema-invalid file
+            problems.append((path, f"corrupt session file ({exc})"))
+            continue
+        if snapshot.schema_version != SCHEMA_VERSION:
+            problems.append(
+                (
+                    path,
+                    f"schema version {snapshot.schema_version}, this build "
+                    f"understands {SCHEMA_VERSION}",
+                )
+            )
+            continue
+        snapshots.append(snapshot)
+    snapshots.sort(key=lambda snap: snap.saved_at, reverse=True)
+    problems.sort(key=lambda item: str(item[0]))
+    return snapshots, problems
+
+
 def reset_session(scenario_id: str, scenario_dir: Path, *, hard: bool) -> str:
     """Reset a scenario's session.
 
@@ -198,7 +235,7 @@ def reset_session(scenario_id: str, scenario_dir: Path, *, hard: bool) -> str:
 
     Returns a human-readable description of what happened.
     """
-    from netlab.scenarios import build_initial_state, resolve_scenario
+    from netlab.scenarios import resolve_scenario
 
     _path, scenario = resolve_scenario(scenario_dir, scenario_id)
     if hard:
@@ -210,11 +247,33 @@ def reset_session(scenario_id: str, scenario_dir: Path, *, hard: bool) -> str:
             )
         return f"No saved session for {scenario_id!r}; nothing to delete."
     # Soft reset: rebuild the pristine state and persist it over the save.
-    state = build_initial_state(scenario)
-    save_session(scenario_id, scenario.topology.devices[0].name, state)
+    _soft_reset(scenario_id, scenario)
     return (
         f"Session for {scenario_id!r} reset to the scenario's initial state."
     )
+
+
+def _soft_reset(scenario_id: str, scenario) -> None:
+    """Overwrite the saved session with the scenario's pristine state.
+
+    The recorded device hostname is *preserved*: the scenario's first device
+    is only a fallback for sessions that no longer name a valid device.
+    Re-saving under ``devices[0]`` used to silently move a student off the
+    switch they had been working on (SW1 → R1) after every soft reset.
+    """
+    from netlab.scenarios import build_initial_state
+
+    state = build_initial_state(scenario)
+    names = [spec.name for spec in scenario.topology.devices]
+    hostname = names[0]
+    if has_session(scenario_id):
+        try:
+            snapshot, _restored = load_session(scenario_id)
+        except PersistenceError:
+            snapshot = None  # unreadable save: fall back to the first device
+        if snapshot is not None and snapshot.hostname in names:
+            hostname = snapshot.hostname
+    save_session(scenario_id, hostname, state)
 
 
 def reset_all_sessions(*, hard: bool) -> int:
@@ -231,7 +290,7 @@ def reset_all_sessions(*, hard: bool) -> int:
             else:
                 # Soft reset needs the scenario; fall back to deletion when it
                 # is no longer discoverable.
-                from netlab.scenarios import build_initial_state, resolve_scenario
+                from netlab.scenarios import resolve_scenario
 
                 try:
                     _p, scenario = resolve_scenario(Path("scenarios"), scenario_id)
@@ -239,8 +298,7 @@ def reset_all_sessions(*, hard: bool) -> int:
                     delete_session(scenario_id)
                     count += 1
                     continue
-                state = build_initial_state(scenario)
-                save_session(scenario_id, scenario.topology.devices[0].name, state)
+                _soft_reset(scenario_id, scenario)
         except PersistenceError:
             continue
         count += 1
@@ -265,6 +323,7 @@ __all__ = [
     "SessionSnapshot",
     "delete_session",
     "has_session",
+    "list_sessions",
     "load_session",
     "reset_all_sessions",
     "reset_session",

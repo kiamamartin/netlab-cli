@@ -54,8 +54,8 @@ shortcuts above are unaffected; `Ctrl-L` is currently ignored).
 ### Command history (buffer traversal)
 
 - History is chronological for the *current console session only*; it is
-  in-memory and never persisted beyond the process (session persistence is the
-  next roadmap milestone, not implemented).
+  in-memory and never written to disk — session files persist the network
+  state, not the command buffer (decision B12).
 - Only successfully submitted commands are stored; empty input and command
   errors are not.
 - The buffer is bounded (`HISTORY_BUFFER_SIZE = 100`, matching the analytics
@@ -91,6 +91,34 @@ history).
 - Input that ends mid-command (`conf` alone, `hostname` without a name) yields
   `% Incomplete command.`
 
+## Terminal presentation
+
+All command output flows through one presentation layer (`netlab.cli.ui`) —
+a single rich printer plus a fixed message vocabulary, in the spirit of
+[Argenta](https://argenta.wiki/)'s system messages and dividing lines:
+
+- **System messages**: `info`/`success` on stdout, `warning`/`error` on
+  stderr. Errors always carry one `Error: ` prefix, and every command reports
+  domain failures through the same handler (`ui.fail` → exit 1) — an unknown
+  scenario id or a missing session prints a single line, never a Python
+  traceback.
+- **Dividing lines** structure the output: a static full-width `─` rule
+  (capped at 80 columns) opens each section and separates `netlab list`
+  entries; a dynamic rule is fitted to the longest line it frames.
+- **Sessions open and close with a frame**: `start`/`console`/`resume` print a
+  welcome banner (title, device, difficulty, objectives) framed by fitted
+  rules plus dim tip lines naming the quit keys and stating that quitting
+  saves; every exit path — `exit`, `Ctrl-C`/`Ctrl-D`, pipe EOF — persists the
+  final state first, then ends with `Session ended — progress saved.` and the
+  `netlab resume <id>` hint.
+- **Verbatim and colour-safe**: rich markup parsing and auto-highlighting are
+  disabled (a `[beginner]` tag or `ccna-vlan-001` renders literally), the
+  library never re-wraps lines (the terminal wraps instead), and redirected
+  output contains no ANSI escapes; TTY sessions get colours, with `NO_COLOR`
+  honoured.
+
+`tests/unit/test_cli_ui.py` pins this contract.
+
 ## `netlab` application commands
 
 | Command | Description | Status |
@@ -98,13 +126,35 @@ history).
 | `netlab version` | Print the NetLab CLI version | ✅ implemented |
 | `netlab list` / `netlab scenarios` | List available scenarios, each with an ASCII topology diagram underneath (`--no-diagram` hides it; invalid files reported and skipped) | ✅ `netlab list` implemented |
 | `netlab console --scenario <id> --device <host>` | Interactive IOS-like session on one device of a scenario | ✅ implemented |
-| `netlab start <scenario>` | Load a scenario and start a managed lab session | ⏳ planned |
+| `netlab start <scenario>` | Load a scenario and start a managed lab session | ✅ implemented |
 | `netlab devices --scenario-id <id>` | List a scenario's devices and interfaces, followed by its topology diagram | ✅ implemented |
-| `netlab status` | Session status | ⏳ planned |
-| `netlab assess` / `netlab submit` | Run deterministic grading, show assessment | ⏳ planned |
-| `netlab save` / `netlab resume` | Persist / restore a session | ⏳ planned |
-| `netlab reset [--soft|--hard]` | Restore initial state / delete session | ⏳ planned |
+| `netlab status [scenario]` | List every saved session, or detail one (device, save time, the score its saved state earns now, next-step hints) | ✅ implemented |
+| `netlab assess` / `netlab submit` | Run deterministic grading, show assessment | ✅ implemented (top-level `assess`; `submit` inside a session) |
+| `netlab save` / `netlab resume` | Create a session file / restore a session (progress itself auto-saves on exit) | ✅ implemented |
+| `netlab reset [--soft|--hard]` | Restore initial state / delete session | ✅ implemented |
 | `netlab progress` / `netlab history` | Learning analytics (SQLite phase) | ⏳ deferred |
+
+### Session persistence
+
+Sessions are JSON files (one per scenario id) under
+`~/.local/share/netlab/sessions/`, overridable via `NETLAB_SESSIONS_DIR`
+(decision B12):
+
+- **Auto-save on exit**: every termination path — `exit` at the `>` prompt,
+  `Ctrl-C`/`Ctrl-D` on an empty line, pipe EOF — writes the session's *final*
+  network state to disk before the farewell renders. A failed save surfaces
+  as an error and suppresses the farewell, so "progress saved" is never
+  claimed unless it is true.
+- `netlab save <id>` only *creates* a session from the scenario's initial
+  state (e.g. to `assess` before starting). It never overwrites an existing
+  file — live progress is safe from it; use `netlab reset` to start over.
+- `netlab status` lists saved sessions (device, save time, scenario title;
+  unreadable files are flagged and exit 1) or, with an id, details one:
+  device, save time, current score of the saved state, and the
+  resume/assess/reset commands to run next.
+- `netlab reset <id>` soft-resets (pristine state, keeping the recorded
+  device hostname) or `--hard` deletes; `--all` acts on every saved session.
+- Command buffers are deliberately not persisted (see "Command history").
 
 ### Topology diagrams
 

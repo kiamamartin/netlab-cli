@@ -26,6 +26,7 @@ from netlab.core.enums import ConfigMode, DeviceType
 from netlab.core.errors import (
     CommandError,
     DomainError,
+    IncompleteCommandError,
     InvalidInputError,
     InvalidInterfaceError,
     UnknownInterfaceError,
@@ -747,8 +748,13 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
         return ""
 
     def _cmd_show(self, argument: object) -> str:
-        """``show`` by itself is incomplete in IOS — it needs a subcommand."""
-        raise InvalidInputError("incomplete command")
+        """``show`` by itself is incomplete in IOS — it needs a subcommand.
+
+        Incomplete input renders as ``% Incomplete command.`` (the shared
+        ``IncompleteCommandError``), not as invalid input — the command
+        reference documents both formats and this is not a bad token.
+        """
+        raise IncompleteCommandError("incomplete command")
 
     def _cmd_help(self, _argument: object) -> str:
         lines = []

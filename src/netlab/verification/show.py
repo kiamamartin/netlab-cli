@@ -9,6 +9,7 @@ backends can reuse them.
 from __future__ import annotations
 
 from netlab.core.enums import SwitchportMode, TrunkEncapsulation
+from netlab.core.errors import InvalidInputError
 from netlab.devices.base import Device
 from netlab.devices.interface import format_vlan_list
 from netlab.devices.switch import Switch
@@ -29,9 +30,18 @@ def _effective_vlan(device: Device, interface_name: str) -> int:
 
 
 def show_vlan_brief(state: NetworkState, device: Device) -> str:
-    """Render ``show vlan brief`` for a switch."""
+    """Render ``show vlan brief`` for a switch.
+
+    On a non-switch the command is *invalid input*, not a domain error: raise
+    the shared command error so the session renders the one canonical IOS
+    format (``% Invalid input detected at '^' marker.`` + caret) instead of a
+    bespoke string that contradicts the command reference. The caret sits
+    under the first token after ``show`` (offset 5), where IOS puts it.
+    """
     if not isinstance(device, Switch):
-        return f"% Invalid input detected at 'show vlan brief' on {device.hostname}"
+        raise InvalidInputError(
+            f"show vlan brief is not available on {device.hostname}", position=5
+        )
     lines = [
         "VLAN Name                             Status    Ports",
         "---- -------------------------------- --------- -------------------------------",
@@ -54,9 +64,15 @@ def show_vlan_brief(state: NetworkState, device: Device) -> str:
 
 
 def show_interfaces_trunk(state: NetworkState, device: Device) -> str:
-    """Render ``show interfaces trunk`` for a switch."""
+    """Render ``show interfaces trunk`` for a switch.
+
+    Non-switch devices raise the canonical invalid-input error — see
+    :func:`show_vlan_brief`.
+    """
     if not isinstance(device, Switch):
-        return f"% Invalid input detected at 'show interfaces trunk' on {device.hostname}"
+        raise InvalidInputError(
+            f"show interfaces trunk is not available on {device.hostname}", position=5
+        )
     trunks = [
         name
         for name in device.interface_names
