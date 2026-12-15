@@ -33,8 +33,20 @@ def _result_line(result: RequirementResult, label_width: int) -> str:
     return f"{mark} {label:<{label_width}} {score:>8}"
 
 
-def render_assessment(assessment: Assessment) -> str:
-    """Render the machine-readable assessment as a terminal report."""
+def _explanation(result: RequirementResult, *, hints: bool) -> list[str]:
+    """Why points were lost: the evidence, and the fix only when asked for."""
+    rows = [("expected:", result.expected), ("found:", result.actual)]
+    if hints:
+        rows.append(("hint:", result.detail))
+    return [f"    {label:<9} {text}" for label, text in rows if text]
+
+
+def render_assessment(assessment: Assessment, *, hints: bool = False) -> str:
+    """Render the machine-readable assessment as a terminal report.
+
+    ``hints`` adds how to fix each lost point. They often name the exact
+    command, so the default report only points out that they are available.
+    """
     label_width = max(
         (len(result.description or result.requirement_id) for result in assessment.results),
         default=8,
@@ -57,7 +69,10 @@ def render_assessment(assessment: Assessment) -> str:
         if not group:
             continue
         lines.append(title)
-        lines.extend(_result_line(result, label_width) for result in group)
+        for result in group:
+            lines.append(_result_line(result, label_width))
+            if not result.is_pass:
+                lines.extend(_explanation(result, hints=hints))
         lines.append("")
 
     lines.append("By category")
@@ -72,6 +87,11 @@ def render_assessment(assessment: Assessment) -> str:
         for description in assessment.unmet_requirements:
             lines.append(f"  • {description}")
         lines.append("")
+        if not hints and any(
+            result.detail for result in assessment.results if not result.is_pass
+        ):
+            lines.append("Add --hints to see how to fix these.")
+            lines.append("")
 
     lines.append(_rule())
     lines.append(f"Final Score: {assessment.percentage}%")

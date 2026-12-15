@@ -922,7 +922,7 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
         self._device.copy_running_to_startup()
         return "Building configuration...\n[OK]"
 
-    def _cmd_assess(self, _argument: object) -> str:
+    def _cmd_assess(self, argument: object) -> str:
         """Grade the lab: session renders the structured assessment (doc §55).
 
         The session owns no grading logic — it delegates to the deterministic
@@ -937,7 +937,7 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
             raise InvalidInputError("no scenario is attached to this session")
         assert isinstance(scenario, Scenario)
         assessment = grade(scenario, self._state)
-        report = render_assessment(assessment)
+        report = render_assessment(assessment, hints=bool(argument))
         return report
 
     # --- Dispatch table ---------------------------------------------------------

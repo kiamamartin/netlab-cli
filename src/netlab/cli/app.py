@@ -888,6 +888,10 @@ def assess(
                      "positional argument)."),
     ] = None,
     scenarios_dir: ScenariosDir = None,  # type: ignore[assignment]
+    hints: Annotated[
+        bool,
+        typer.Option("--hints", help="Also show how to fix each lost point."),
+    ] = False,
 ) -> None:
     """Grade a saved session outside the device shell.
 
@@ -898,6 +902,7 @@ def assess(
     Example::
 
         netlab assess ccna-vlan-001
+        netlab assess ccna-vlan-001 --hints
     """
     from netlab.grading import grade, render_assessment
     from netlab.persistence import load_session
@@ -908,7 +913,7 @@ def assess(
     _snapshot, state = load_session(scenario_id)
     _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
     assessment = grade(scenario, state)
-    ui.line(render_assessment(assessment))
+    ui.line(render_assessment(assessment, hints=hints))
 
 
 def main() -> None:

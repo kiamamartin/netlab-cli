@@ -131,7 +131,7 @@ a single rich printer plus a fixed message vocabulary, in the spirit of
 | `netlab start <scenario>` | Load a scenario and start a managed lab session | ✅ implemented |
 | `netlab devices --scenario-id <id>` | List a scenario's devices and interfaces, followed by its topology diagram | ✅ implemented |
 | `netlab status [scenario]` | List every saved session, or detail one (device, save time, the score its saved state earns now, next-step hints) | ✅ implemented |
-| `netlab assess` / `netlab submit` | Run deterministic grading, show assessment | ✅ implemented (top-level `assess`; `submit` inside a session) |
+| `netlab assess` / `netlab submit` | Run deterministic grading, show assessment; `--hints` adds the fixes | ✅ implemented (top-level `assess`; `submit` inside a session) |
 | `netlab save` / `netlab resume` | Create a session file / restore a session (progress itself auto-saves on exit) | ✅ implemented |
 | `netlab reset [--soft|--hard]` | Restore initial state / delete session | ✅ implemented |
 | `netlab progress` / `netlab history` | Learning analytics (SQLite phase) | ⏳ deferred |
@@ -247,7 +247,7 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 | `show ip interface brief` | Interface IPv4 + up/down table (derived operational state) | ✅ implemented |
 | `show mac address-table` | MAC table (populated once L2 simulation exists) | ⏳ planned |
 | `copy running-config startup-config` | Snapshot running state into startup-config | ✅ implemented (privileged EXEC) |
-| `assess` / `submit` | Run the deterministic grader against current state and render the assessment report | ✅ implemented (privileged EXEC; requires a scenario-backed session) |
+| `assess` / `submit` `[--hints]` | Run the deterministic grader against current state and render the assessment report. `--hints` adds how to fix each lost point | ✅ implemented (privileged EXEC; requires a scenario-backed session) |
 
 ### Global configuration
 

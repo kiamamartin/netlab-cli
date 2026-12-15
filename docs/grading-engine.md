@@ -110,6 +110,9 @@ Deliberate non-credit rules (regression-tested):
 
 `render_assessment(assessment)` renders the structured object (score,
 PASSED/PARTIAL/FAILED groups, per-category rollup, recommended review list).
+Each lost point shows what was expected and what was found. `hints=True` (the
+`--hints` option) adds the check's `detail`, which often names the command to
+type; `expected` and `actual` must therefore never contain commands.
 It performs no arithmetic — the label column is sized from the report's own
 content and the renderer has no terminal-width assumptions, so the same report
 works interactively, piped, and in tests.

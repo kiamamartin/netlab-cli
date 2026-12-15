@@ -20,6 +20,7 @@ from netlab.core.enums import SwitchportMode
 from netlab.core.errors import GradingError, UnknownInterfaceError, UnknownVlanError
 from netlab.devices.base import Device
 from netlab.devices.host import Host
+from netlab.devices.interface import format_vlan_list
 from netlab.devices.switch import Switch
 from netlab.network.state import NetworkState
 from netlab.scenarios.schema import (
@@ -79,6 +80,10 @@ def _device(state: NetworkState, hostname: str) -> Device:
         return state.device(hostname)
     except Exception as exc:  # unknown device — loader validation prevents this
         raise GradingError(f"grading: unknown device {hostname!r}") from exc
+
+
+def _mode(mode: SwitchportMode) -> str:
+    return "port mode not set" if mode is SwitchportMode.NONE else f"{mode.value} mode"
 
 
 def _network(address: IPv4Address, prefix: int) -> IPv4Network:
@@ -148,8 +153,9 @@ def check_vlan_exists(state: NetworkState, requirement: object) -> CheckOutcome:
         )
     if req.name is not None and vlan.name != req.name:
         return CheckOutcome.fail(
-            f"VLAN {req.vlan_id} named {req.name!r}",
+            f"named {req.name!r}",
             f"named {vlan.name!r}" if vlan.name else "unnamed",
+            detail=f"Configure: vlan {req.vlan_id}, then name {req.name}",
         )
     return CheckOutcome(
         passed=True,
@@ -175,8 +181,9 @@ def check_vlan_name(state: NetworkState, requirement: object) -> CheckOutcome:
         )
     if vlan.name != req.name:
         return CheckOutcome.fail(
-            f"VLAN {req.vlan_id} named {req.name!r}",
+            f"named {req.name!r}",
             f"named {vlan.name!r}" if vlan.name else "unnamed",
+            detail=f"Configure: vlan {req.vlan_id}, then name {req.name}",
         )
     return CheckOutcome(passed=True, expected=req.name, actual=vlan.name)
 
@@ -213,16 +220,18 @@ def check_interface_mode(state: NetworkState, requirement: object) -> CheckOutco
             # A port still in default NONE mode earns nothing: absence of
             # configuration is not progress towards the requirement.
             return CheckOutcome.partial(
-                expected_mode.value,
-                actual_mode.value,
+                _mode(expected_mode),
+                _mode(actual_mode),
                 fraction=0.5,
                 detail="port is in access mode; 'switchport mode trunk' is missing",
             )
         return CheckOutcome.fail(
-            f"switchport mode {expected_mode.value}", f"switchport mode {actual_mode.value}"
+            _mode(expected_mode),
+            _mode(actual_mode),
+            detail=f"Configure: switchport mode {expected_mode.value}",
         )
     return _pass_if_up(
-        state, req.device, req.interface, expected_mode.value, actual_mode.value
+        state, req.device, req.interface, _mode(expected_mode), _mode(actual_mode)
     )
 
 
@@ -246,7 +255,7 @@ def check_access_vlan(state: NetworkState, requirement: object) -> CheckOutcome:
         # Right VLAN, wrong mode: half the concept demonstrated (doc §24).
         return CheckOutcome.partial(
             f"access VLAN {req.vlan_id} in access mode",
-            f"VLAN {access_vlan} assigned but mode is {mode.value}",
+            f"VLAN {access_vlan} assigned, {_mode(mode)}",
             fraction=0.5,
             detail="'switchport mode access' is missing",
         )
@@ -277,7 +286,7 @@ def check_trunk_native_vlan(state: NetworkState, requirement: object) -> CheckOu
         # unconfigured port must not earn points for doing nothing.
         return CheckOutcome.fail(
             f"native VLAN {req.vlan_id} on a trunk",
-            f"port is in {mode.value} mode",
+            _mode(mode),
             detail="configure trunking first: switchport mode trunk",
         )
     return CheckOutcome.fail(
@@ -300,8 +309,8 @@ def check_trunk_allowed_vlans(state: NetworkState, requirement: object) -> Check
         # An unpruned default list on a non-trunk port demonstrates nothing;
         # the default all-VLAN allowed list must not earn partial credit.
         return CheckOutcome.fail(
-            f"allowed VLANs {sorted(expected)} on a trunk",
-            f"port is in {mode.value} mode",
+            f"VLANs {format_vlan_list(expected)} allowed on a trunk",
+            _mode(mode),
             detail="configure trunking first: switchport mode trunk",
         )
     if expected <= allowed:
@@ -309,25 +318,26 @@ def check_trunk_allowed_vlans(state: NetworkState, requirement: object) -> Check
         if not extra:
             return CheckOutcome(
                 passed=True,
-                expected=f"allowed VLANs {sorted(expected)}",
-                actual=f"allowed VLANs {sorted(allowed)}",
+                expected=f"VLANs {format_vlan_list(expected)} allowed",
+                actual=f"VLANs {format_vlan_list(allowed)} allowed",
             )
         # Unpruned superset (e.g. the default 1-4094 trunk): the required
         # VLANs flow but the list was never pruned. Explicit fixed fraction
         # (doc §24) — deliberately not a ratio, which would round 2/4094
         # to zero and silently turn a partial into a fail.
         return CheckOutcome.partial(
-            f"allowed VLANs exactly {sorted(expected)}",
-            f"allowed VLANs {sorted(allowed)}",
+            f"only VLANs {format_vlan_list(expected)} allowed",
+            f"VLANs {format_vlan_list(allowed)} allowed",
             fraction=0.5,
             detail="prune the allowed list: switchport trunk allowed vlan "
             + ",".join(str(v) for v in sorted(expected)),
         )
-    missing = sorted(expected - allowed)
+    missing = format_vlan_list(expected - allowed)
     return CheckOutcome.fail(
-        f"allowed VLANs {sorted(expected)}",
-        f"allowed VLANs {sorted(allowed)}",
-        detail=f"missing VLAN(s) {missing}",
+        f"VLANs {format_vlan_list(expected)} allowed",
+        f"VLANs {format_vlan_list(allowed)} allowed" if allowed else "no VLANs allowed",
+        detail=f"VLANs missing from the list; configure: "
+        f"switchport trunk allowed vlan add {missing}",
     )
 
 
@@ -365,7 +375,12 @@ def check_ip_address(state: NetworkState, requirement: object) -> CheckOutcome:
                 fraction=0.5,
                 detail="correct subnet, wrong host address",
             )
-        return CheckOutcome.fail(f"{req.address}/{req.prefix}", actual)
+        return CheckOutcome.fail(
+            f"{req.address}/{req.prefix}",
+            actual,
+            detail=f"Configure: ip address {req.address} "
+            f"{_network(req.address, req.prefix).netmask}",
+        )
     return _pass_if_up(
         state, req.device, req.interface, f"{req.address}/{req.prefix}", actual
     )
@@ -384,14 +399,15 @@ def check_subinterface_encapsulation(state: NetworkState, requirement: object) -
         )
     if interface.encapsulation_vlan is None:
         return CheckOutcome.fail(
-            f"encapsulation dot1q {req.vlan_id}",
+            f"802.1Q VLAN {req.vlan_id}",
             "no encapsulation configured",
             detail=f"Configure: encapsulation dot1q {req.vlan_id}",
         )
     if interface.encapsulation_vlan != req.vlan_id:
         return CheckOutcome.fail(
-            f"encapsulation dot1q {req.vlan_id}",
-            f"encapsulation dot1q {interface.encapsulation_vlan}",
+            f"802.1Q VLAN {req.vlan_id}",
+            f"802.1Q VLAN {interface.encapsulation_vlan}",
+            detail=f"Configure: encapsulation dot1q {req.vlan_id}",
         )
     return CheckOutcome(
         passed=True,
@@ -424,7 +440,12 @@ def check_host_ip(state: NetworkState, requirement: object) -> CheckOutcome:
         )
     actual = f"{interface.ip_address}/{interface.prefix_length}"
     if interface.ip_address != req.address or interface.prefix_length != req.prefix:
-        return CheckOutcome.fail(f"{req.address}/{req.prefix}", actual)
+        return CheckOutcome.fail(
+            f"{req.address}/{req.prefix}",
+            actual,
+            detail=f"Configure: ip address {req.address} "
+            f"{_network(req.address, req.prefix).netmask}",
+        )
     return _pass_if_up(
         state, req.device, req.interface, f"{req.address}/{req.prefix}", actual
     )
@@ -447,6 +468,7 @@ def check_host_gateway(state: NetworkState, requirement: object) -> CheckOutcome
         return CheckOutcome.fail(
             f"default gateway {req.gateway}",
             f"default gateway {device.default_gateway}",
+            detail=f"Configure: ip default-gateway {req.gateway}",
         )
     return CheckOutcome(
         passed=True,

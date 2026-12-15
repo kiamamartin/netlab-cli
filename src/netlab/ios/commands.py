@@ -152,6 +152,13 @@ def validate_trunk_encapsulation_argument(value: str) -> TrunkEncapsulation:
         ) from exc
 
 
+def validate_hints_flag(value: str) -> bool:
+    """Validate the only option of ``assess``/``submit``."""
+    if value.lower() != "--hints":
+        raise ValueError(f"unknown option {value!r}")
+    return True
+
+
 def validate_gateway_argument(value: str) -> IPv4Address:
     return IPv4Address(value)
 
@@ -526,6 +533,9 @@ def show_specs() -> list:
             name="assess",
             mode=ConfigMode.PRIVILEGED_EXEC,
             pattern=("ass",),
+            argument="[--hints]",
+            argument_min=0,
+            argument_validator=validate_hints_flag,
             description="Grade the lab and show the assessment",
         )
     )
@@ -534,6 +544,9 @@ def show_specs() -> list:
             name="submit",
             mode=ConfigMode.PRIVILEGED_EXEC,
             pattern=("sub",),
+            argument="[--hints]",
+            argument_min=0,
+            argument_validator=validate_hints_flag,
             description="Submit the lab for grading (alias of assess)",
         )
     )
