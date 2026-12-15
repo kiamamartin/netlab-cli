@@ -6,6 +6,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
+Access lists, DHCP and three new labs. Progress saved with 0.2.0 still opens.
+
 ### Added
 - A troubleshooting lab with four DHCP and access list faults, `ccna-tshoot-004`.
   Labs can start with any IOS configuration, using `configuration` in
@@ -294,5 +298,6 @@ The first tagged release.
 - `show ip interface brief` sizes the interface column from the widest short name,
   so long interface names cannot shift the remaining columns.
 
-[Unreleased]: https://github.com/kiamamartin/netlab-cli/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/kiamamartin/netlab-cli/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/kiamamartin/netlab-cli/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/kiamamartin/netlab-cli/releases/tag/v0.2.0
