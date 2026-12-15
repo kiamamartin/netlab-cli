@@ -179,6 +179,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   clauses are gone.
 
 ### Fixed
+- Shutting down a port left the other end of the link showing up.
 - `ip address` accepted wildcard masks (`0.0.0.255` became /24) and addresses no
   interface can use, such as the network address. The error now says why.
 - `interface gi 0/1` (with a space) was rejected.

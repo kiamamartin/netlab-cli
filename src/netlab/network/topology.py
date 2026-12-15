@@ -89,7 +89,7 @@ class Topology(BaseModel):
         return link.source
 
     def interface_is_up(self, hostname: str, interface: str) -> bool:
-        """Derived operational state: admin up AND connected AND link up.
+        """Derived operational state: link up AND both of its ends admin up.
 
         Subinterfaces follow their physical parent. This is never stored,
         preventing divergence between administrative and operational state.
@@ -100,4 +100,9 @@ class Topology(BaseModel):
         if iface.is_subinterface:
             return self.interface_is_up(hostname, iface.parent or "")
         link = self.link_for(hostname, iface.name)
-        return link is not None and link.status == LinkStatus.UP
+        if link is None or link.status != LinkStatus.UP:
+            return False
+        return all(
+            self.device(end.device).get_interface(end.interface).admin_enabled
+            for end in (link.source, link.destination)
+        )

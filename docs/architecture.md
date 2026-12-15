@@ -80,7 +80,7 @@ Modules are created only when they have a defined responsibility (no placeholder
 - **Link** — two endpoints (device + canonical interface) and link status. Topology validation
   guarantees endpoints exist and each interface belongs to at most one link.
 - **Topology** — devices + links; computes derived operational state
-  (`interface_is_up = admin up ∧ link up ∧ connected`).
+  (`interface_is_up = admin up ∧ connected ∧ link up ∧ far end admin up`).
 - **NetworkState** — the authoritative aggregate handed to verification, grading, and (later)
   the AI instructor.
 - **Config** — frozen snapshot of a device's configuration; startup-config is one of these, captured

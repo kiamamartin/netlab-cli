@@ -46,6 +46,17 @@ def test_shutdown_and_unconnected_switch_ports() -> None:
     )
 
 
+def test_far_end_of_a_shut_port_is_down_not_disabled() -> None:
+    """Only the port that was shut is *administratively* down."""
+    session = _session("R1", "interface gi0/0/0", "shutdown")
+    session.execute("connect SW1")
+    assert session.execute("show interfaces gi0/1").splitlines()[0] == (
+        "GigabitEthernet0/1 is down, line protocol is down (notconnect)"
+    )
+    brief = session.execute("show ip interface brief").splitlines()[2].split()
+    assert brief == ["Gi0/1", "unassigned", "down", "down"]
+
+
 def test_router_addressing_and_tag() -> None:
     session = _session(
         "R1", "interface gi0/0/0.10", "encapsulation dot1q 10",

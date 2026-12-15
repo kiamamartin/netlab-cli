@@ -98,6 +98,18 @@ def test_admin_down_propagates_to_subinterface() -> None:
     assert topology.interface_is_up("R1", "g0/0/0.10") is False
 
 
+def test_admin_down_takes_the_far_end_down() -> None:
+    """A shut port sends no signal, so the device on the other end sees it."""
+    topology = build_topology()
+    port = topology.device("SW1").get_interface("gi0/1")
+    port.admin_enabled = False
+    assert topology.interface_is_up("R1", "g0/0/0") is False
+    assert topology.interface_is_up("R1", "g0/0/0.10") is False
+    assert topology.interface_is_up("SW1", "gi0/2") is True  # other links stay up
+    port.admin_enabled = True
+    assert topology.interface_is_up("R1", "g0/0/0") is True
+
+
 def test_link_down_propagates() -> None:
     topology = build_topology()
     topology.links[1].status = LinkStatus.DOWN
