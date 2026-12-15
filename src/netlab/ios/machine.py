@@ -23,6 +23,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from netlab.core.command import Command
 from netlab.core.enums import ConfigMode, DeviceType
 from netlab.core.errors import (
     CommandError,
@@ -647,10 +648,10 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
         problems and session exit raise.
         """
         stripped = raw.strip()
-        if not stripped:
+        if not stripped or stripped.startswith("!"):  # "!" starts an IOS comment
             return ""
         try:
-            command, argument = self.registry.resolve(stripped, self.mode)
+            command, argument = self._resolve(stripped)
         except CommandError as exc:
             self._record(stripped, ok=False, error=exc.message)
             return render_error(exc)
@@ -659,7 +660,9 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
             f"(registry has {sorted(self._handlers)})"
         )
         try:
-            output = self._run_atomically(self._handlers[command.verb], argument)
+            output = self._run_atomically(
+                self._handlers[command.verb], argument, command.mode
+            )
         except SessionExit:
             self._record(stripped, ok=True)
             raise
@@ -679,10 +682,36 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
         self._record(stripped, ok=True)
         return output
 
+    def _resolve(self, raw: str) -> tuple[Command, object | None]:
+        """Resolve input, falling back to global commands inside a sub-mode.
+
+        IOS accepts ``interface`` or ``vlan`` straight from another interface
+        or VLAN, which is what makes a pasted configuration work. The sub-mode
+        wins when both know a command; when neither does, the error that got
+        further into the line is the useful one.
+        """
+        try:
+            return self.registry.resolve(raw, self.mode)
+        except InvalidInputError as local:
+            if self.mode not in (ConfigMode.INTERFACE_CONFIG, ConfigMode.VLAN_CONFIG):
+                raise
+            try:
+                return self.registry.resolve(raw, ConfigMode.GLOBAL_CONFIG)
+            except InvalidInputError as glob:
+                if (glob.position or 0) > (local.position or 0):
+                    raise
+                raise local from None
+
     def _run_atomically(
-        self, handler: Callable[[object], str], argument: object
+        self,
+        handler: Callable[[object], str],
+        argument: object,
+        command_mode: ConfigMode,
     ) -> str:
         """Run ``handler``; if it raises, undo everything it changed.
+
+        ``command_mode`` is the mode the command belongs to: a global command
+        given in a sub-mode leaves that sub-mode first.
 
         Pydantic's ``validate_assignment`` runs model validators *after* the
         new value is stored, so a rejected command would otherwise leave an
@@ -693,6 +722,8 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
         # only a failing command pays for the rebuild.
         before = pickle.dumps(self._device)
         mode, context = self.mode, self._context
+        if command_mode is not mode:
+            self.mode, self._context = command_mode, None
         try:
             return handler(argument)
         except SessionExit:
@@ -1025,12 +1056,13 @@ def run_console(
                     # (input exhaustion terminates, without raising).
                     return
             previous = session.device
+            is_command = bool(line.strip()) and not line.lstrip().startswith("!")
             output = session.execute(line)
             if output:
                 write(f"{output}\n")
             if on_connect is not None and session.device is not previous:
                 on_connect(session.device.node_id)
-            if on_success is not None and line.strip() and session.history[-1].ok:
+            if on_success is not None and is_command and session.history[-1].ok:
                 on_success()
     finally:
         if input_mode is _InputMode.TTY:

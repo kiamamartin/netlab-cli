@@ -86,6 +86,9 @@ history).
 - **Mode gating**: commands are registered per configuration mode; `vlan 10` from user EXEC
   produces `% Invalid input detected at '^' marker.` with the caret under the offending token
   (brief §10).
+- **Global commands in sub-modes**: as on IOS, `interface`, `vlan` and `hostname` also work from
+  interface and VLAN configuration, so there is no need to `exit` between blocks.
+- **Comments**: a line starting with `!` is ignored, so configurations can be pasted as they are.
 - **Device gating**: `vlan` / `name` are registered only on switches — on a router they are simply
   not commands, so they yield invalid input rather than a runtime error.
 - Input that ends mid-command (`conf` alone, `hostname` without a name) yields

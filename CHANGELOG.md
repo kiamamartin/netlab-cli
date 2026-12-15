@@ -174,6 +174,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   clauses are gone.
 
 ### Fixed
+- `interface`, `vlan` and `hostname` were rejected inside interface and VLAN
+  configuration, and `!` lines were errors, so a pasted configuration failed.
 - Starting a lab that had saved progress overwrote it on exit.
 - Two terminals on the same lab overwrote each other's work; the second is now
   refused.
