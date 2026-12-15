@@ -1,0 +1,140 @@
+# NetLab scenario: ccna-acl-001 — Guests Keep Out
+#
+#   PC-A (admin) 192.168.10.0/24 --- Gi0/0/0 |    | Gi0/0/2 --- 192.168.30.0/24 SRV1
+#                                            | R1 |
+#   PC-B (guest) 192.168.20.0/24 --- Gi0/0/1 |    | Gi0/0/3 --- 203.0.113.0/24 INET
+#
+# Everything reaches everything at the start. The student writes one extended
+# access list and applies it inbound on Gi0/0/1. Grading looks at what gets
+# through, not at the entries, so any list and placement that works is right.
+# The 20 points for traffic that must keep working are there from the start;
+# an access list that blocks too much loses them.
+
+id: ccna-acl-001
+title: Guests Keep Out
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 25
+  skills:
+    - access-lists
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+        - name: GigabitEthernet0/0/2
+        - name: GigabitEthernet0/0/3
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-B
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+    - name: INET
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: R1:Gi0/0/0
+      destination: PC-A:Ethernet0
+    - source: R1:Gi0/0/1
+      destination: PC-B:Ethernet0
+    - source: R1:Gi0/0/2
+      destination: SRV1:Ethernet0
+    - source: R1:Gi0/0/3
+      destination: INET:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: R1
+      interface: GigabitEthernet0/0/0
+      description: Admin
+      ip: { address: 192.168.10.1, prefix: 24 }
+    - device: R1
+      interface: GigabitEthernet0/0/1
+      description: Guests
+      ip: { address: 192.168.20.1, prefix: 24 }
+    - device: R1
+      interface: GigabitEthernet0/0/2
+      description: Servers
+      ip: { address: 192.168.30.1, prefix: 24 }
+    - device: R1
+      interface: GigabitEthernet0/0/3
+      description: Internet
+      ip: { address: 203.0.113.1, prefix: 24 }
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 192.168.10.10, prefix: 24 }
+    - device: PC-B
+      interface: Ethernet0
+      ip: { address: 192.168.20.10, prefix: 24 }
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 192.168.30.10, prefix: 24 }
+    - device: INET
+      interface: Ethernet0
+      ip: { address: 203.0.113.10, prefix: 24 }
+  hosts:
+    - { device: PC-A, gateway: 192.168.10.1 }
+    - { device: PC-B, gateway: 192.168.20.1 }
+    - { device: SRV1, gateway: 192.168.30.1 }
+    - { device: INET, gateway: 203.0.113.1 }
+
+objectives:
+  - "PC-B is in the guest network, 192.168.20.0/24. Write an access list on R1 that enforces these rules:"
+  - "Guests may open the web page on SRV1 (192.168.30.10, TCP port 80) and nothing else on it."
+  - "Guests may not reach the admin network, 192.168.10.0/24, at all."
+  - "Guests may still reach everything else, such as INET (203.0.113.10). PC-A keeps full access to SRV1."
+  - "Test from PC-B with ping and with telnet <address> <port>, for example telnet 192.168.30.10 80."
+
+requirements:
+  - id: guests-only-web
+    category: Guest Rules
+    description: PC-B may only open the web page on SRV1
+    points: 50
+    type: access_policy
+    source: PC-B
+    destination: SRV1
+    deny: [icmp, tcp/22, tcp/443]
+    allow: [tcp/80]
+
+  - id: guests-not-in-admin
+    category: Guest Rules
+    description: PC-B must be kept out of the admin network
+    points: 30
+    type: access_policy
+    source: PC-B
+    destination: PC-A
+    deny: [icmp, tcp/22]
+
+  - id: guests-reach-internet
+    category: Still Working
+    description: PC-B must still reach INET
+    points: 10
+    type: connectivity
+    source: PC-B
+    destination: INET
+
+  - id: admin-reaches-server
+    category: Still Working
+    description: PC-A must still reach SRV1
+    points: 10
+    type: connectivity
+    source: PC-A
+    destination: SRV1
+
+grading:
+  total: 100

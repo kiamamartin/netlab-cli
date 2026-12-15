@@ -12,6 +12,7 @@ from collections.abc import Callable
 from netlab.core.errors import GradingError
 from netlab.grading.checks import (
     CheckOutcome,
+    check_access_policy,
     check_access_vlan,
     check_connectivity,
     check_host_gateway,
@@ -42,6 +43,7 @@ _REGISTRY: dict[str, ValidatorFn] = {
     "subinterface_encapsulation": check_subinterface_encapsulation,
     "static_route": check_static_route,
     "connectivity": check_connectivity,
+    "access_policy": check_access_policy,
 }
 
 

@@ -1,9 +1,9 @@
-"""Rendering of ``ping`` (doc §26)."""
+"""Rendering of ``ping`` and ``telnet`` (doc §26)."""
 
 from __future__ import annotations
 
 from netlab.devices.base import Device
-from netlab.network.reachability import can_ping
+from netlab.network.reachability import can_ping, connect_to_port
 from netlab.network.state import NetworkState
 
 
@@ -24,4 +24,18 @@ def ping(state: NetworkState, device: Device, address: str) -> str:
     )
 
 
-__all__ = ["ping"]
+def telnet(state: NetworkState, device: Device, address: str, port: int) -> str:
+    """Render an attempt to open a TCP port, the usual way to test one.
+
+    There is nothing to talk to, so an open connection is closed at once.
+    """
+    trying = f"Trying {address}, {port} ..."
+    accepted = connect_to_port(state, device.node_id, address, port)
+    if accepted is None:
+        return f"{trying}\n% Connection timed out; remote host not responding"
+    if not accepted:
+        return f"{trying}\n% Connection refused by remote host"
+    return f"{trying} Open\n[Connection to {address} closed by foreign host]"
+
+
+__all__ = ["ping", "telnet"]

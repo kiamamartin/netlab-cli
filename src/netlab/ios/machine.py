@@ -34,6 +34,7 @@ from netlab.core.errors import (
     UnknownDeviceError,
     UnknownInterfaceError,
 )
+from netlab.devices.acl import AclEntry
 from netlab.devices.base import Device
 from netlab.devices.host import Host
 from netlab.devices.interface import Interface
@@ -51,9 +52,10 @@ from netlab.ios.parser import CommandRegistry
 from netlab.ios.transitions import SessionExit, exit_target, prompt_for
 from netlab.network.state import NetworkState
 from netlab.scenarios.schema import Scenario
-from netlab.verification.ping import ping
+from netlab.verification.ping import ping, telnet
 from netlab.verification.show import show_interfaces_trunk, show_vlan_brief
 from netlab.verification.show_ip import (
+    show_access_lists,
     show_interfaces,
     show_ip_interface_brief,
     show_ip_route,
@@ -87,7 +89,10 @@ _CONFIG_MODES = (
     ConfigMode.GLOBAL_CONFIG,
     ConfigMode.INTERFACE_CONFIG,
     ConfigMode.VLAN_CONFIG,
+    ConfigMode.STANDARD_ACL_CONFIG,
+    ConfigMode.EXTENDED_ACL_CONFIG,
 )
+_ACL_MODES = (ConfigMode.STANDARD_ACL_CONFIG, ConfigMode.EXTENDED_ACL_CONFIG)
 
 HISTORY_BUFFER_SIZE = 100
 """Maximum number of retained history entries (bounded memory, doc §34)."""
@@ -720,10 +725,12 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, RouterConfigMixin, HostCo
         """
         if self.mode in _CONFIG_MODES and raw.split()[0].lower() == "do":
             return self._resolve_do(raw)
+        if self.mode in _ACL_MODES and raw.split()[0].isdecimal():
+            return self._resolve_numbered_entry(raw)
         try:
             return self.registry.resolve(raw, self.mode)
         except InvalidInputError as local:
-            if self.mode not in (ConfigMode.INTERFACE_CONFIG, ConfigMode.VLAN_CONFIG):
+            if self.mode not in _CONFIG_MODES or self.mode is ConfigMode.GLOBAL_CONFIG:
                 raise
             try:
                 return self.registry.resolve(raw, ConfigMode.GLOBAL_CONFIG)
@@ -743,11 +750,31 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, RouterConfigMixin, HostCo
         if not rest.strip():
             raise IncompleteCommandError("incomplete command", position=len(raw))
         command, argument = self.registry.resolve(rest, ConfigMode.PRIVILEGED_EXEC)
-        if command.verb.split()[0] not in ("show", "copy", "ping", "assess", "submit"):
+        if command.verb.split()[0] not in (
+            "show", "copy", "ping", "telnet", "assess", "submit"
+        ):
             raise InvalidInputError(
                 "not available with 'do'", position=len(rest) - len(rest.lstrip())
             )
         return command, argument
+
+    def _resolve_numbered_entry(self, raw: str) -> tuple[Command, object | None]:
+        """Resolve ``15 permit ...`` in an access list.
+
+        The number is blanked, so error carets still line up.
+        """
+        number = raw.split()[0]
+        if not 1 <= int(number) <= 2147483647:
+            raise InvalidInputError("sequence number out of range", position=0)
+        rest = " " * len(number) + raw[len(number) :]
+        if not rest.strip():
+            raise IncompleteCommandError("incomplete command", position=len(raw))
+        command, argument = self.registry.resolve(rest, self.mode)
+        if not isinstance(argument, AclEntry) or command.verb == "no":
+            raise InvalidInputError(
+                "expected permit, deny or remark", position=len(rest) - len(rest.lstrip())
+            )
+        return command, argument.model_copy(update={"sequence": int(number)})
 
     def _run_atomically(
         self,
@@ -924,6 +951,22 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, RouterConfigMixin, HostCo
     def _cmd_ping(self, argument: object) -> str:
         return ping(self._state, self._device, str(argument))
 
+    def _cmd_telnet(self, argument: object) -> str:
+        address, port = argument  # type: ignore[misc]
+        return telnet(self._state, self._device, str(address), port)
+
+    def _cmd_ip_access_list(self, argument: object) -> str:
+        kind, name = argument  # type: ignore[misc]
+        self.open_access_list(kind, name)
+        self._context = name
+        standard = kind == "standard"
+        self.mode = _ACL_MODES[0] if standard else _ACL_MODES[1]
+        return ""
+
+    def _cmd_show_access_lists(self, argument: object) -> str:
+        only = None if argument is None else str(argument)
+        return show_access_lists(self.require_router(), only)
+
     def _cmd_show_interfaces(self, argument: object) -> str:
         only = None if argument is None else str(argument)
         return show_interfaces(self._state, self._device, only)
@@ -984,6 +1027,7 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, RouterConfigMixin, HostCo
             "?": self._cmd_help,
             # Verification (available to every device)
             "ping": self._cmd_ping,
+            "telnet": self._cmd_telnet,
             "show vlan brief": self._cmd_show_vlan_brief,
             "show interfaces": self._cmd_show_interfaces,
             "show interfaces trunk": self._cmd_show_interfaces_trunk,
@@ -1028,6 +1072,19 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, RouterConfigMixin, HostCo
                     "ip route": self.cmd_ip_route,
                     "no ip route": self.cmd_no_ip_route,
                     "show ip route": self._cmd_show_ip_route,
+                    # Access lists
+                    "access-list": self.cmd_access_list,
+                    "no access-list": self.cmd_no_access_list,
+                    "ip access-list": self._cmd_ip_access_list,
+                    "no ip access-list": self.cmd_no_ip_access_list,
+                    "permit": self.cmd_acl_entry,
+                    "deny": self.cmd_acl_entry,
+                    "remark": self.cmd_acl_entry,
+                    "no": self.cmd_no_acl_entry,
+                    "ip access-group": self.cmd_ip_access_group,
+                    "no ip access-group": self.cmd_no_ip_access_group,
+                    "show access-lists": self._cmd_show_access_lists,
+                    "show ip access-lists": self._cmd_show_access_lists,
                 }
             )
         if isinstance(self._device, Host):

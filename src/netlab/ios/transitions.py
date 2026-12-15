@@ -14,11 +14,15 @@ _PROMPTS: dict[ConfigMode, str] = {
     ConfigMode.GLOBAL_CONFIG: "{name}(config)#",
     ConfigMode.INTERFACE_CONFIG: "{name}(config-if)#",
     ConfigMode.VLAN_CONFIG: "{name}(config-vlan)#",
+    ConfigMode.STANDARD_ACL_CONFIG: "{name}(config-std-nacl)#",
+    ConfigMode.EXTENDED_ACL_CONFIG: "{name}(config-ext-nacl)#",
 }
 
 _EXIT_TARGET: dict[ConfigMode, ConfigMode] = {
     ConfigMode.INTERFACE_CONFIG: ConfigMode.GLOBAL_CONFIG,
     ConfigMode.VLAN_CONFIG: ConfigMode.GLOBAL_CONFIG,
+    ConfigMode.STANDARD_ACL_CONFIG: ConfigMode.GLOBAL_CONFIG,
+    ConfigMode.EXTENDED_ACL_CONFIG: ConfigMode.GLOBAL_CONFIG,
     ConfigMode.GLOBAL_CONFIG: ConfigMode.PRIVILEGED_EXEC,
     ConfigMode.PRIVILEGED_EXEC: ConfigMode.USER_EXEC,
 }

@@ -23,10 +23,11 @@ from netlab.devices.host import Host
 from netlab.devices.interface import format_vlan_list
 from netlab.devices.router import Router
 from netlab.devices.switch import Switch
-from netlab.network.reachability import why_unreachable
+from netlab.network.reachability import Traffic, stopped_by_access_list, why_unreachable
 from netlab.network.routing import active_static_routes
 from netlab.network.state import NetworkState
 from netlab.scenarios.schema import (
+    AccessPolicyRequirement,
     AccessVlanRequirement,
     ConnectivityRequirement,
     HostGatewayRequirement,
@@ -39,6 +40,7 @@ from netlab.scenarios.schema import (
     TrunkNativeVlanRequirement,
     VLANExistsRequirement,
     VLANNameRequirement,
+    parse_traffic,
 )
 
 
@@ -525,9 +527,56 @@ def check_connectivity(state: NetworkState, requirement: object) -> CheckOutcome
     return CheckOutcome(passed=True, expected=expected, actual="replies received")
 
 
+def check_access_policy(state: NetworkState, requirement: object) -> CheckOutcome:
+    """Full credit when exactly the named traffic is stopped, half when partly.
+
+    Traffic that fails for another reason than an access list earns nothing:
+    a broken network is not a policy.
+    """
+    req: AccessPolicyRequirement = requirement  # type: ignore[assignment]
+    for hostname in (req.source, req.destination):
+        _device(state, hostname)
+    ends = (state, req.source, req.destination)
+    deny = [Traffic(*parse_traffic(text)) for text in req.deny]
+    allow = [Traffic(*parse_traffic(text)) for text in req.allow]
+
+    def names(traffic: list[Traffic]) -> str:
+        return ", ".join(str(item) for item in traffic)
+
+    stopped = [item for item in deny if stopped_by_access_list(*ends, item)]
+    let_through = [item for item in deny if why_unreachable(*ends, item) is None]
+    broken = [item for item in deny if item not in stopped and item not in let_through]
+    missing = [item for item in allow if why_unreachable(*ends, item) is not None]
+
+    expected = f"{names(deny)} stopped by an access list"
+    if allow:
+        expected += f"; {names(allow)} allowed"
+    found: list[str] = []
+    advice: list[str] = []
+    if let_through:
+        found.append(f"{names(let_through)} gets through")
+        advice.append(
+            f"no access list on the way stops {names(let_through)} "
+            f"from {req.source} to {req.destination}"
+        )
+    if broken:
+        found.append(f"{names(broken)} fails, but not because of an access list")
+        advice.append(str(why_unreachable(*ends, broken[0])))
+    if missing:
+        found.append(f"{names(missing)} does not get through")
+        advice.append(str(why_unreachable(*ends, missing[0])))
+    if not found:
+        return CheckOutcome(passed=True, expected=expected, actual=expected)
+    actual, detail = "; ".join(found), "; ".join(advice)
+    if not stopped:
+        return CheckOutcome.fail(expected, actual, detail=detail)
+    return CheckOutcome.partial(expected, actual, fraction=0.5, detail=detail)
+
+
 __all__ = [
     "CheckOutcome",
     "Validator",
+    "check_access_policy",
     "check_access_vlan",
     "check_connectivity",
     "check_host_gateway",

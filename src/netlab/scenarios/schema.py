@@ -47,6 +47,7 @@ class SkillTag(StrEnum):
     IPV4_ADDRESSING = "ipv4-addressing"
     SUBNETTING = "subnetting"
     STATIC_ROUTING = "static-routing"
+    ACCESS_LISTS = "access-lists"
     DEFAULT_GATEWAY = "default-gateway"
     MANAGEMENT = "management"
     SSH = "ssh"
@@ -446,6 +447,33 @@ class ConnectivityRequirement(RequirementBase):
     destination: str
 
 
+def parse_traffic(value: str) -> tuple[str, int | None]:
+    """``icmp`` -> ``("icmp", None)``; ``tcp/80`` -> ``("tcp", 80)``."""
+    protocol, slash, port = value.partition("/")
+    if value == "icmp":
+        return protocol, None
+    if protocol in ("tcp", "udp") and slash and port.isdecimal() and 1 <= int(port) <= 65535:
+        return protocol, int(port)
+    raise ValueError(f"traffic {value!r} must be icmp, tcp/<port> or udp/<port>")
+
+
+class AccessPolicyRequirement(RequirementBase):
+    """Access lists stop some traffic between two devices and spare the rest."""
+
+    type: Literal["access_policy"] = "access_policy"
+    source: str
+    destination: str
+    deny: list[str] = Field(min_length=1)
+    allow: list[str] = Field(default_factory=list)
+
+    @field_validator("deny", "allow")
+    @classmethod
+    def _valid_traffic(cls, value: list[str]) -> list[str]:
+        for traffic in value:
+            parse_traffic(traffic)
+        return value
+
+
 Requirement = Annotated[
     VLANExistsRequirement
     | VLANNameRequirement
@@ -458,7 +486,8 @@ Requirement = Annotated[
     | HostIpRequirement
     | SubinterfaceEncapsulationRequirement
     | StaticRouteRequirement
-    | ConnectivityRequirement,
+    | ConnectivityRequirement
+    | AccessPolicyRequirement,
     Field(discriminator="type"),
 ]
 

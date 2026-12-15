@@ -20,6 +20,8 @@ class ConfigMode(StrEnum):
     GLOBAL_CONFIG = "global-config"
     INTERFACE_CONFIG = "interface-config"
     VLAN_CONFIG = "vlan-config"
+    STANDARD_ACL_CONFIG = "standard-acl-config"
+    EXTENDED_ACL_CONFIG = "extended-acl-config"
 
 
 class SwitchportMode(StrEnum):

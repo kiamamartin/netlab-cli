@@ -55,6 +55,12 @@ def _config_lines(device: Device) -> list[str]:
             lines.append(f" ip address {interface.ip_address} {mask}")
         if interface.encapsulation_vlan is not None:
             lines.append(f" encapsulation dot1q {interface.encapsulation_vlan}")
+        for direction, applied in (
+            ("in", interface.access_group_in),
+            ("out", interface.access_group_out),
+        ):
+            if applied is not None:
+                lines.append(f" ip access-group {applied} {direction}")
     if isinstance(device, Host) and device.default_gateway is not None:
         lines.append(f"ip default-gateway {device.default_gateway}")
     if isinstance(device, Router):
@@ -62,6 +68,11 @@ def _config_lines(device: Device) -> list[str]:
             line = f"ip route {route.network.network_address} {route.network.netmask}"
             distance = f" {route.distance}" if route.distance != 1 else ""
             lines.append(f"{line} {route.next_hop}{distance}")
+        # Imported here: netlab.ios imports this module.
+        from netlab.ios.acl import config_lines
+
+        for access_list in device.access_lists.values():
+            lines.extend(config_lines(access_list))
     return lines
 
 
@@ -191,6 +202,26 @@ def show_ip_route(state: NetworkState, router: Router) -> str:
     return "\n".join(lines)
 
 
+def show_access_lists(router: Router, only: str | None = None) -> str:
+    """Render ``show access-lists [name]``.
+
+    Match counters are left out because traffic is not simulated.
+    """
+    from netlab.ios.acl import entry_text
+
+    lines: list[str] = []
+    for access_list in router.access_lists.values():
+        if only not in (None, access_list.name):
+            continue
+        lines.append(f"{access_list.kind.capitalize()} IP access list {access_list.name}")
+        lines.extend(
+            f"    {entry.sequence} {entry_text(entry, access_list.kind, listing=True)}"
+            for entry in access_list.entries
+            if entry.action != "remark"
+        )
+    return "\n".join(lines)
+
+
 def show_running_config(state: NetworkState, device: Device) -> str:
     """Render ``show running-config`` from the live state."""
     lines = ["Building configuration...", "", "Current configuration:", "!"]
@@ -219,6 +250,7 @@ def show_startup_config(state: NetworkState, device: Device) -> str:
 
 __all__ = [
     "_config_lines",
+    "show_access_lists",
     "show_interfaces",
     "show_ip_interface_brief",
     "show_ip_route",

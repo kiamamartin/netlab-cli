@@ -240,6 +240,7 @@ def test_discover_scenarios_finds_all_pinned_scenarios() -> None:
             "ccna-vlan-001",
             "ccna-trunk-001",
             "ccna-trunk-002",
+            "ccna-acl-001",
             "ccna-route-001",
             "ccna-tshoot-001",
             "ccna-tshoot-002",

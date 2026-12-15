@@ -258,6 +258,8 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 | `show ip interface brief` | Interface IPv4 + up/down table (derived operational state) | ✅ implemented |
 | `show ip route` | Routing table of a router: connected, local and static routes in use, as `[distance/metric]`. A route whose next hop cannot be reached is left out | ✅ implemented (routers) |
 | `ping <addr>` | Five echos, `!` answered or `.` lost. Works on every device, in both EXEC modes and with `do`. Follows VLANs, trunks, subinterfaces, default gateways and static routes, there and back. When routes share traffic equally, all of them have to work. Gives no reason for a failure | ✅ implemented |
+| `show access-lists [<name>]` / `show ip access-lists` | Access lists of a router with sequence numbers. No match counters: traffic is not simulated | ✅ implemented (routers) |
+| `telnet <addr> [<port>]` | Test whether a TCP port answers (default 23): `Open`, refused or timed out. Services are not modelled, so a server accepts every port and other devices refuse. Works on every device and with `do` | ✅ implemented |
 | `show mac address-table` | MAC table (populated once L2 simulation exists) | ⏳ planned |
 | `copy running-config startup-config` | Snapshot running state into startup-config | ✅ implemented (privileged EXEC) |
 | `assess` / `submit` `[--hints]` | Run the deterministic grader against current state and render the assessment report. `--hints` adds how to fix each lost point | ✅ implemented (privileged EXEC; requires a scenario-backed session) |
@@ -272,8 +274,24 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 | `no vlan <id>` | Delete a VLAN (not VLAN 1). Ports assigned to it keep the assignment, as on IOS | ✅ implemented |
 | `ip route <network> <mask> <next-hop> [<distance>]` | Add a static route; `0.0.0.0 0.0.0.0` is the default route, and a higher distance makes a backup. Exit interfaces are not supported | ✅ implemented (routers) |
 | `no ip route <network> <mask> [<next-hop> [<distance>]]` | Remove the routes that match | ✅ implemented (routers) |
-| `do <command>` | Run `show`, `ping`, `copy`, `assess` or `submit` from any configuration mode | ✅ implemented |
+| `access-list <number> permit\|deny\|remark ...` | Add to a numbered list: 1-99 and 1300-1999 standard, 100-199 and 2000-2699 extended | ✅ implemented (routers) |
+| `no access-list <number>` | Delete the whole list | ✅ implemented (routers) |
+| `ip access-list standard\|extended <name>` | Edit a named or numbered list in its own mode; `no` deletes it | ✅ implemented (routers) |
+| `do <command>` | Run `show`, `ping`, `telnet`, `copy`, `assess` or `submit` from any configuration mode | ✅ implemented |
 | `exit` / `end` | Leave mode / all configuration modes | ✅ implemented |
+
+### Access list configuration
+
+| Command | Effect | Status |
+|---|---|---|
+| `[<seq>] permit\|deny <source>` | Standard entry. A source is `any`, `host <addr>`, `<addr>` or `<addr> <wildcard>` | ✅ implemented |
+| `[<seq>] permit\|deny ip\|icmp\|tcp\|udp <source> [eq <port>] <destination> [eq <port>]` | Extended entry. `icmp` may end in `echo` or `echo-reply`, `tcp` in `established`. Of the port tests only `eq` is supported | ✅ implemented |
+| `remark <text>` | Comment | ✅ implemented |
+| `no <seq>` / `no <entry>` | Remove one entry | ✅ implemented |
+
+The first matching entry decides and everything else is denied, except that a list without
+entries, or one that does not exist, lets everything through. Connections are not remembered, so
+replies have to be permitted too. A list applied `out` does not stop what the router itself sends.
 
 ### VLAN configuration
 
@@ -297,6 +315,7 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 | `no switchport mode` / `access vlan` / `trunk allowed vlan` / `trunk native vlan` / `trunk encapsulation` | Restore that default | ✅ implemented |
 | `ip address <addr> <mask>` | Configure IPv4 on L3 interface/subinterface (mask or `/prefix`). Refuses wildcard masks and network, broadcast, multicast and loopback addresses | ✅ implemented |
 | `no ip address` | Clear IPv4 | ✅ implemented |
+| `ip access-group <name> in\|out` | Apply an access list to the interface; `no` takes it off | ✅ implemented (routers) |
 | `encapsulation dot1q <vlan>` | 802.1Q tag on router subinterfaces | ✅ implemented |
 | `exit` | Return to global config | ✅ implemented |
 

@@ -8,6 +8,10 @@ back. Each leg repeats two steps until it arrives:
 2. **Switching** — the frame is flooded through the VLAN from that interface to
    find who owns the next address.
 
+A router checks access lists on the way: ``in`` when a packet arrives on the
+interface and ``out`` when it is passed on, but not ``out`` on what the router
+sends itself. Nothing remembers connections, so replies are checked as well.
+
 Not modelled: dynamic routes, spanning tree (a loop is simply walked
 once), DTP (a port with no mode set is an access port, decision B8) and proxy
 ARP.
@@ -15,9 +19,11 @@ ARP.
 
 from __future__ import annotations
 
+from dataclasses import dataclass, replace
 from ipaddress import IPv4Address, IPv4Network
 
-from netlab.core.enums import SwitchportMode, VlanStatus
+from netlab.core.enums import DeviceType, SwitchportMode, VlanStatus
+from netlab.devices.acl import Packet
 from netlab.devices.base import Device
 from netlab.devices.host import Host
 from netlab.devices.interface import Interface
@@ -30,31 +36,91 @@ from netlab.network.state import NetworkState
 class _Blocked(Exception):
     """Traffic cannot get through; the message says what is in the way."""
 
+    by_access_list = False
+
+
+class _Filtered(_Blocked):
+    by_access_list = True
+
+
+@dataclass(frozen=True)
+class Traffic:
+    """What is sent: a ping, or a connection to a TCP or UDP port."""
+
+    protocol: str = "icmp"
+    port: int | None = None
+
+    def __str__(self) -> str:
+        return "ping" if self.port is None else f"{self.protocol.upper()} port {self.port}"
+
+
+PING = Traffic()
+_CLIENT_PORT = 49152
+_UNKNOWN = IPv4Address(0)
+
 
 def can_ping(state: NetworkState, source: str, address: str | IPv4Address) -> bool:
     """Whether ``source`` gets an answer from ``address``."""
     return _blocker(state, state.device(source), IPv4Address(address)) is None
 
 
-def why_unreachable(state: NetworkState, source: str, destination: str) -> str | None:
+def connect_to_port(
+    state: NetworkState, source: str, address: str | IPv4Address, port: int
+) -> bool | None:
+    """Open a TCP connection: ``True`` if accepted, ``False`` if refused.
+
+    ``None`` means no answer at all. Services are not modelled: a server
+    accepts every port and any other device refuses.
+    """
+    target = IPv4Address(address)
+    if _blocker(state, state.device(source), target, traffic=Traffic("tcp", port)):
+        return None
+    return any(
+        device.device_type is DeviceType.SERVER and _owns(state, device, target)
+        for device in state.topology.devices.values()
+    )
+
+
+def why_unreachable(
+    state: NetworkState, source: str, destination: str, traffic: Traffic = PING
+) -> str | None:
     """What stops ``source`` reaching ``destination``, or ``None`` if it can.
 
     Names the first obstacle on the way there, or else on the way back.
     """
+    obstacle = _obstacle(state, source, destination, traffic)
+    return None if obstacle is None else str(obstacle)
+
+
+def stopped_by_access_list(
+    state: NetworkState, source: str, destination: str, traffic: Traffic = PING
+) -> bool:
+    """Whether an access list, rather than a fault, keeps the traffic out."""
+    obstacle = _obstacle(state, source, destination, traffic)
+    return obstacle is not None and obstacle.by_access_list
+
+
+def _obstacle(
+    state: NetworkState, source: str, destination: str, traffic: Traffic
+) -> _Blocked | None:
     device, goal = state.device(source), state.device(destination)
-    reasons: list[str] = []
+    reasons: list[_Blocked] = []
     for interface in goal.interfaces.values():
         if interface.ip_address is not None:
-            reason = _blocker(state, device, interface.ip_address, goal)
+            reason = _blocker(state, device, interface.ip_address, goal, traffic)
             if reason is None:
                 return None
             reasons.append(reason)
-    return reasons[0] if reasons else f"{goal.node_id} has no IP address"
+    return reasons[0] if reasons else _Blocked(f"{goal.node_id} has no IP address")
 
 
 def _blocker(
-    state: NetworkState, device: Device, target: IPv4Address, goal: Device | None = None
-) -> str | None:
+    state: NetworkState,
+    device: Device,
+    target: IPv4Address,
+    goal: Device | None = None,
+    traffic: Traffic = PING,
+) -> _Blocked | None:
     """Why ``target`` gives no answer; with ``goal``, that device must answer."""
     try:
         if _owns(state, device, target):
@@ -62,30 +128,40 @@ def _blocker(
         else:
             # The echo carries the address of the interface it left from.
             senders = {hop[0].ip_address for hop in _next_hops(state, device, target)}
-            answering = _deliver(state, device, target)
+            client_port = None if traffic.port is None else _CLIENT_PORT
+            request = Packet(_UNKNOWN, target, traffic.protocol, client_port, traffic.port)
+            answering = _deliver(state, device, request)
     except _Blocked as blocked:
-        return str(blocked)
+        return blocked
     if goal is not None and answering is not goal:
-        return f"{answering.node_id} and {goal.node_id} both have the address {target}"
+        return _Blocked(
+            f"{answering.node_id} and {goal.node_id} both have the address {target}"
+        )
     if answering is device:
         return None
     for sender in sorted(address for address in senders if address is not None):
+        reply = Packet(
+            target, sender, traffic.protocol, traffic.port, client_port, is_reply=True
+        )
         try:
-            receiver = _deliver(state, answering, sender)
+            receiver = _deliver(state, answering, reply)
         except _Blocked as blocked:
-            return f"{answering.node_id} cannot reply: {blocked}"
+            return type(blocked)(f"{answering.node_id} cannot reply: {blocked}")
         if receiver is not device:
-            return f"{device.node_id} and {receiver.node_id} both have the address {sender}"
+            return _Blocked(
+                f"{device.node_id} and {receiver.node_id} both have the address {sender}"
+            )
     return None
 
 
 def _deliver(
-    state: NetworkState, device: Device, target: IPv4Address, visited: tuple[str, ...] = ()
+    state: NetworkState, device: Device, packet: Packet, visited: tuple[str, ...] = ()
 ) -> Device:
     """Follow a packet from ``device``; returns the device that receives it.
 
     Equally good routes share the traffic, so every one of them has to work.
     """
+    target = packet.destination
     if _owns(state, device, target):
         return device
     if device.node_id in visited:
@@ -95,6 +171,13 @@ def _deliver(
         raise _Blocked(f"{device.node_id} is not a router, so it cannot pass packets on")
     receivers: dict[str, Device] = {}
     for interface, next_address in _next_hops(state, device, target):
+        if packet.source == _UNKNOWN:
+            assert interface.ip_address is not None
+            sent = replace(packet, source=interface.ip_address)
+        else:
+            sent = packet
+        if visited:
+            _filter(device, interface, "out", sent)
         owners = [
             (node_id, name)
             for node_id, name in _segment(state, device, interface)
@@ -106,13 +189,33 @@ def _deliver(
             kind = "next hop" if isinstance(device, Router) else "default gateway"
             role = "" if next_address == target else f", the {kind} of {device.node_id}"
             raise _Blocked(_why_no_owner(state, device, interface, next_address, role))
-        receiver = _deliver(
-            state, state.device(owners[0][0]), target, (*visited, device.node_id)
-        )
+        neighbour = state.device(owners[0][0])
+        _filter(neighbour, neighbour.get_interface(owners[0][1]), "in", sent)
+        receiver = _deliver(state, neighbour, sent, (*visited, device.node_id))
         receivers[receiver.node_id] = receiver
     if len(receivers) > 1:
         raise _Blocked(f"more than one device has the address {target}")
     return next(iter(receivers.values()))
+
+
+# --- Access lists ---------------------------------------------------------------
+
+
+def _filter(device: Device, interface: Interface, direction: str, packet: Packet) -> None:
+    """Raise if the access list applied to ``interface`` stops ``packet``."""
+    if not isinstance(device, Router):
+        return
+    name = interface.access_group_in if direction == "in" else interface.access_group_out
+    access_list = device.access_lists.get(name or "")
+    if access_list is None or not access_list.filters:
+        return
+    entry = access_list.deciding_entry(packet)
+    if entry is None or entry.action == "deny":
+        why = "no entry permits it" if entry is None else f"entry {entry.sequence} denies it"
+        raise _Filtered(
+            f"access list {name} ({direction} on {_label(device, interface)}) stops traffic "
+            f"from {packet.source} to {packet.destination}: {why}"
+        )
 
 
 # --- Routing --------------------------------------------------------------------
@@ -409,4 +512,11 @@ def _cables(
     return None
 
 
-__all__ = ["can_ping", "why_unreachable"]
+__all__ = [
+    "PING",
+    "Traffic",
+    "can_ping",
+    "connect_to_port",
+    "stopped_by_access_list",
+    "why_unreachable",
+]

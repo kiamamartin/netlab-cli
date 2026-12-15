@@ -6,6 +6,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+### Added
+- Access lists on routers: standard and extended, numbered and named, with
+  `ip access-group` and `show access-lists`. `ping` and grading follow them.
+- `telnet <address> [<port>]` on every device tests whether a TCP port answers.
+- A lab on access lists, `ccna-acl-001`, and an `access_policy` requirement for lab
+  authors.
+
 ## [0.2.0] - 2026-12-15
 
 The first tagged release.

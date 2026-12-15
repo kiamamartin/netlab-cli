@@ -186,7 +186,7 @@ class TestCommands:
     @pytest.mark.parametrize(
         ("command", "output"),
         [
-            ("ip route", "% Incomplete command.\n^"),
+            ("ip route", "% Incomplete command.\n   ^"),
             ("ip route 192.168.20.0 255.255.255.0",
              "% Incomplete command.\n" + " " * 35 + "^"),
             ("ip route 192.168.20.0 0.0.0.255 10.0.0.2",

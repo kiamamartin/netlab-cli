@@ -27,6 +27,7 @@ from netlab.network.link import Endpoint, Link
 from netlab.network.state import NetworkState
 from netlab.network.topology import Topology
 from netlab.scenarios.schema import (
+    AccessPolicyRequirement,
     ConnectivityRequirement,
     DeviceSpec,
     InitialInterfaceSpec,
@@ -334,7 +335,7 @@ def validate_requirements(scenario: Scenario) -> list[str]:
     }
 
     for requirement in scenario.requirements:
-        if isinstance(requirement, ConnectivityRequirement):
+        if isinstance(requirement, ConnectivityRequirement | AccessPolicyRequirement):
             ends = (requirement.source, requirement.destination)
             unknown = [name for name in ends if name not in devices]
             problems.extend(f"{requirement.id}: unknown device {name!r}" for name in unknown)
@@ -347,7 +348,7 @@ def validate_requirements(scenario: Scenario) -> list[str]:
                 )
             elif kind not in _HOST:
                 problems.append(
-                    f"{requirement.id}: connectivity needs a pc or server as destination, "
+                    f"{requirement.id}: {requirement.type} needs a pc or server as destination, "
                     f"but {requirement.destination} is a {kind.value}"
                 )
             continue

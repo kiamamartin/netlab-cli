@@ -16,6 +16,7 @@ Decision records (architecture review §B):
 
 from __future__ import annotations
 
+from functools import partial
 from ipaddress import IPv4Address, IPv4Network, ip_network
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -24,6 +25,7 @@ from netlab.core.errors import (
     InvalidOperationError,
     InvalidVlanIdError,
 )
+from netlab.devices.acl import AccessList, AclEntry, AclKind
 from netlab.devices.interface import (
     ALL_VLANS,
     Interface,
@@ -212,6 +214,21 @@ def validate_hints_flag(value: str) -> bool:
     return True
 
 
+def validate_telnet_argument(tokens: list[str]) -> tuple[IPv4Address, int]:
+    """Validate ``A.B.C.D [PORT]``; the port is a number or an IOS name."""
+    from netlab.devices.acl import PORT_NAMES
+    from netlab.ios.parser import ArgumentError
+
+    address = IPv4Address(tokens[0])
+    text = tokens[1].lower() if len(tokens) > 1 else "telnet"
+    port = PORT_NAMES["tcp"].get(text)
+    if port is None and text.isascii() and text.isdecimal():
+        port = int(text)
+    if port is None or not 1 <= port <= 65535:
+        raise ArgumentError(f"unknown port {text!r}", index=1)
+    return address, port
+
+
 def validate_gateway_argument(value: str) -> IPv4Address:
     return IPv4Address(value)
 
@@ -369,7 +386,7 @@ class HostConfigMixin:
 
 
 class RouterConfigMixin:
-    """Static routes, configured in global configuration mode."""
+    """Static routes and access lists."""
 
     session: CliSession
 
@@ -390,6 +407,69 @@ class RouterConfigMixin:
             raise InvalidOperationError("No matching route to delete")
         return ""
 
+    def cmd_access_list(self, argument: object) -> str:
+        name, entry = argument  # type: ignore[misc]
+        self._add_entry(name, entry)
+        return ""
+
+    def cmd_no_access_list(self, name: object) -> str:
+        lists = dict(self.session.require_router().access_lists)
+        lists.pop(str(name), None)  # IOS says nothing when there is no such list
+        self.session.require_router().access_lists = lists
+        return ""
+
+    def cmd_no_ip_access_list(self, argument: object) -> str:
+        kind, name = argument  # type: ignore[misc]
+        self._require_kind(name, kind)
+        return self.cmd_no_access_list(name)
+
+    def open_access_list(self, kind: AclKind, name: str) -> None:
+        """Create the list if needed, for ``ip access-list``."""
+        self._require_kind(name, kind)
+        self._store(self._list(name, kind))
+
+    def cmd_acl_entry(self, entry: object) -> str:
+        assert isinstance(entry, AclEntry)
+        self._add_entry(str(self.session.context), entry)
+        return ""
+
+    def cmd_no_acl_entry(self, which: object) -> str:
+        access_list = self._list(str(self.session.context), "standard")
+        self._store(access_list.removing(which))  # type: ignore[arg-type]
+        return ""
+
+    def cmd_ip_access_group(self, argument: object) -> str:
+        name, direction = argument  # type: ignore[misc]
+        setattr(self.session.selected_interface(), f"access_group_{direction}", name)
+        return ""
+
+    def cmd_no_ip_access_group(self, argument: object) -> str:
+        name, direction = argument  # type: ignore[misc]
+        interface = self.session.selected_interface()
+        if getattr(interface, f"access_group_{direction}") == name:
+            setattr(interface, f"access_group_{direction}", None)
+        return ""
+
+    def _list(self, name: str, kind: AclKind) -> AccessList:
+        lists = self.session.require_router().access_lists
+        return lists.get(name) or AccessList(name=name, kind=kind)
+
+    def _require_kind(self, name: str, kind: AclKind) -> None:
+        existing = self._list(name, kind).kind
+        if existing != kind:
+            raise InvalidOperationError(f"{name} is already {_article(existing)} access list")
+
+    def _add_entry(self, name: str, entry: AclEntry) -> None:
+        from netlab.devices.acl import numbered_kind
+
+        # In a list's own mode it always exists, so the fallback is never used.
+        kind = numbered_kind(name) or "standard"
+        self._store(self._list(name, kind).adding(entry))
+
+    def _store(self, access_list: AccessList) -> None:
+        router = self.session.require_router()
+        router.access_lists = {**router.access_lists, access_list.name: access_list}
+
     @staticmethod
     def _route(argument: object) -> tuple[IPv4Network, IPv4Address | None, int | None]:
         assert isinstance(argument, RouteArgument)
@@ -403,6 +483,10 @@ class RouterConfigMixin:
         except ValueError as exc:
             raise InvalidOperationError("Inconsistent address and mask") from exc
         return network, argument.next_hop, argument.distance
+
+
+def _article(kind: AclKind) -> str:
+    return f"an {kind}" if kind == "extended" else f"a {kind}"
 
 
 # --- Registration -----------------------------------------------------------------
@@ -541,12 +625,98 @@ def switch_specs() -> list:
     ]
 
 
+def acl_specs() -> list:
+    """CommandSpecs for access lists: global, in a list, and on an interface."""
+    from netlab.core.enums import ConfigMode
+    from netlab.ios import acl
+    from netlab.ios.parser import CommandSpec
+
+    longest = 60  # tokens; only remarks come near it
+    specs = [
+        CommandSpec(
+            name="access-list", mode=ConfigMode.GLOBAL_CONFIG, pattern=("ac",),
+            argument="NUMBER permit|deny|remark ...", argument_max=longest,
+            multi_validator=acl.parse_numbered, description="Add an access list entry",
+        ),
+        CommandSpec(
+            name="no access-list", mode=ConfigMode.GLOBAL_CONFIG, pattern=("no", "ac"),
+            argument="NUMBER", argument_validator=acl.parse_number,
+            description="Delete a whole access list",
+        ),
+        CommandSpec(
+            name="ip access-list", mode=ConfigMode.GLOBAL_CONFIG, pattern=("ip", "ac"),
+            argument="standard|extended NAME", argument_max=2,
+            multi_validator=acl.parse_list, description="Edit a named access list",
+        ),
+        CommandSpec(
+            name="no ip access-list", mode=ConfigMode.GLOBAL_CONFIG,
+            pattern=("no", "ip", "ac"), argument="standard|extended NAME", argument_max=2,
+            multi_validator=acl.parse_list, description="Delete a whole access list",
+        ),
+    ]
+    for prefix in ("", "no "):
+        specs.append(
+            CommandSpec(
+                name=f"{prefix}ip access-group", mode=ConfigMode.INTERFACE_CONFIG,
+                pattern=(*prefix.split(), "ip", "ac"), argument="NAME in|out", argument_max=2,
+                multi_validator=acl.parse_group,
+            )
+        )
+    modes: list[tuple[ConfigMode, AclKind]] = [
+        (ConfigMode.STANDARD_ACL_CONFIG, "standard"),
+        (ConfigMode.EXTENDED_ACL_CONFIG, "extended"),
+    ]
+    for mode, kind in modes:
+        for action in ("permit", "deny", "remark"):
+            specs.append(
+                CommandSpec(
+                    name=action, mode=mode, pattern=(action[0],), argument="...",
+                    argument_max=longest,
+                    multi_validator=partial(_entry_after, action, kind),
+                    description="Put a number in front to choose the position"
+                    if action == "permit"
+                    else "",
+                )
+            )
+        specs.append(
+            CommandSpec(
+                name="no", mode=mode, argument="NUMBER|ENTRY", argument_max=longest,
+                multi_validator=partial(acl.parse_removal, kind=kind),
+                description="Remove an entry",
+            )
+        )
+    for mode in (ConfigMode.USER_EXEC, ConfigMode.PRIVILEGED_EXEC):
+        for name, pattern in (
+            ("show access-lists", ("sh", "ac")),
+            ("show ip access-lists", ("sh", "ip", "a")),
+        ):
+            specs.append(
+                CommandSpec(
+                    name=name, mode=mode, pattern=pattern, argument="[NAME]", argument_min=0,
+                    argument_validator=acl.parse_name, description="Show access lists",
+                )
+            )
+    return specs
+
+
+def _entry_after(action: str, kind: AclKind, tokens: list[str]) -> AclEntry:
+    """Parse an entry whose first word was the command itself."""
+    from netlab.ios.acl import parse_entry
+    from netlab.ios.parser import ArgumentError
+
+    try:
+        return parse_entry([action, *tokens], kind)
+    except ArgumentError as exc:
+        raise ArgumentError(str(exc), index=exc.index - 1) from exc
+
+
 def router_specs() -> list:
     """CommandSpecs registered only on routers."""
     from netlab.core.enums import ConfigMode
     from netlab.ios.parser import CommandSpec
 
     return [
+        *acl_specs(),
         CommandSpec(
             name="ip route",
             mode=ConfigMode.GLOBAL_CONFIG,
@@ -655,6 +825,15 @@ def show_specs() -> list:
                     argument_validator=validate_gateway_argument,
                     description="Test whether an address answers",
                 ),
+                CommandSpec(
+                    name="telnet",
+                    mode=exec_mode,
+                    pattern=("te",),
+                    argument="A.B.C.D [PORT]",
+                    argument_max=2,
+                    multi_validator=validate_telnet_argument,
+                    description="Test whether a TCP port answers (default 23)",
+                ),
                 CommandSpec(name="show running-config", mode=exec_mode, pattern=("sh", "ru")),
                 CommandSpec(name="show startup-config", mode=exec_mode, pattern=("sh", "st")),
             ]
@@ -727,8 +906,11 @@ def base_specs(device_type: DeviceType | None) -> list:
     specs.append(CommandSpec(name="?", mode=ConfigMode.PRIVILEGED_EXEC,
                              description="List available commands"))
 
-    for mode in (ConfigMode.GLOBAL_CONFIG, ConfigMode.INTERFACE_CONFIG,
-                 ConfigMode.VLAN_CONFIG):
+    router = device_type is None or device_type is DeviceType.ROUTER
+    config_modes = [ConfigMode.GLOBAL_CONFIG, ConfigMode.INTERFACE_CONFIG, ConfigMode.VLAN_CONFIG]
+    if router:
+        config_modes += [ConfigMode.STANDARD_ACL_CONFIG, ConfigMode.EXTENDED_ACL_CONFIG]
+    for mode in config_modes:
         specs.append(CommandSpec(name="exit", mode=mode, pattern=("e",),
                                  description="Leave this mode"))
         specs.append(CommandSpec(name="end", mode=mode, pattern=("e",),
@@ -740,9 +922,7 @@ def base_specs(device_type: DeviceType | None) -> list:
 
     # Not an IOS command: it stands for moving the console cable, so it works
     # from every mode.
-    for mode in (ConfigMode.USER_EXEC, ConfigMode.PRIVILEGED_EXEC,
-                 ConfigMode.GLOBAL_CONFIG, ConfigMode.INTERFACE_CONFIG,
-                 ConfigMode.VLAN_CONFIG):
+    for mode in (ConfigMode.USER_EXEC, ConfigMode.PRIVILEGED_EXEC, *config_modes):
         specs.append(CommandSpec(name="connect", mode=mode, pattern=("conn",),
                                  argument="DEVICE", argument_min=0,
                                  description="Move to another device (alone: list them)"))
@@ -759,7 +939,7 @@ def base_specs(device_type: DeviceType | None) -> list:
 
     if device_type is None or device_type is DeviceType.SWITCH:
         specs.extend(switch_specs())
-    if device_type is None or device_type is DeviceType.ROUTER:
+    if router:
         specs.extend(router_specs())
     if device_type is None or device_type in (DeviceType.PC, DeviceType.SERVER):
         specs.extend(host_specs())
@@ -782,6 +962,7 @@ __all__ = [
     "HostConfigMixin",
     "RouterConfigMixin",
     "SwitchConfigMixin",
+    "acl_specs",
     "build_registry",
     "host_specs",
     "interface_config_specs",

@@ -163,6 +163,10 @@ class Interface(BaseModel):
     ip_address: IPv4Address | None = None
     prefix_length: int | None = Field(default=None, ge=0, le=32)
 
+    # Names of the access lists applied (routers); the lists need not exist
+    access_group_in: str | None = None
+    access_group_out: str | None = None
+
     # Subinterface state (routers)
     parent: str | None = None  # canonical name of the physical parent
     encapsulation_vlan: int | None = Field(default=None, ge=MIN_VLAN, le=MAX_VLAN)

@@ -5,6 +5,7 @@ from ipaddress import IPv4Address, IPv4Network
 from pydantic import BaseModel, ConfigDict, Field
 
 from netlab.core.enums import DeviceType
+from netlab.devices.acl import AccessList
 from netlab.devices.base import Device
 
 
@@ -28,6 +29,7 @@ class Router(Device):
 
     device_type: DeviceType = DeviceType.ROUTER
     static_routes: list[StaticRoute] = Field(default_factory=list)
+    access_lists: dict[str, AccessList] = Field(default_factory=dict)
 
     def add_static_route(self, route: StaticRoute) -> None:
         """Configure ``route``; the same next hop again only changes its distance."""
