@@ -34,6 +34,8 @@ cd netlab-cli
 uv sync
 ```
 
+To use `netlab` from any folder, install it as a tool with `uv tool install .`; the labs come with it.
+
 ## Quick start
 
 ```bash

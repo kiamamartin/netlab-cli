@@ -7,6 +7,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- Labs are included in the installed package, so `netlab` works from any folder.
+  A `scenarios/` folder in the current directory still takes precedence.
 - `do` runs `show`, `copy`, `assess` and `submit` from configuration modes.
 - `no vlan <id>` and the `no switchport ...` forms undo VLAN and port settings.
 - `connect <device>` moves a running session to another device of the lab from

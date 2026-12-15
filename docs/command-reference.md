@@ -137,6 +137,12 @@ a single rich printer plus a fixed message vocabulary, in the spirit of
 | `netlab reset [--soft|--hard]` | Restore initial state / delete session | ✅ implemented |
 | `netlab progress` / `netlab history` | Learning analytics (SQLite phase) | ⏳ deferred |
 
+### Where labs come from
+
+Every command that reads labs takes `--scenarios-dir`. Without it, NetLab uses a
+`scenarios/` folder in the current directory if there is one, otherwise the labs
+that come with it, so commands work from any folder.
+
 ### Session persistence
 
 Sessions are JSON files (one per scenario id) under

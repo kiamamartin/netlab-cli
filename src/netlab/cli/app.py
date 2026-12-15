@@ -22,6 +22,7 @@ from netlab.diagram import render_diagram
 from netlab.persistence import SessionSnapshot
 from netlab.scenarios import (
     build_initial_state,
+    default_scenarios_dir,
     discover_scenarios,
     resolve_scenario,
     validate_requirements,
@@ -38,6 +39,18 @@ app = typer.Typer(
     help="NetLab CLI — Adaptive Cisco Networking Laboratory and Assessment Environment.",
     no_args_is_help=True,
 )
+
+
+# Commands always receive a Path: the callback fills in the default when they
+# run, because it depends on the current directory.
+ScenariosDir = Annotated[
+    Path,
+    typer.Option(
+        help="Directory containing scenario YAML files. Defaults to ./scenarios "
+        "if it exists, otherwise the labs that come with NetLab.",
+        callback=lambda value: value if value is not None else default_scenarios_dir(),
+    ),
+]
 
 
 def _guard[**P](func: Callable[P, None]) -> Callable[P, None]:
@@ -195,10 +208,7 @@ def list_scenarios(
             help="Render an ASCII topology diagram under each scenario.",
         ),
     ] = True,
-    scenarios_dir: Annotated[
-        Path,
-        typer.Option(help="Directory containing scenario YAML files."),
-    ] = Path("scenarios"),
+    scenarios_dir: ScenariosDir = None,  # type: ignore[assignment]
 ) -> None:
     """List available scenarios (invalid files are reported and skipped)."""
     difficulty_filter = _difficulty_filter(difficulty)
@@ -395,10 +405,7 @@ def list_devices(
     scenario_id: Annotated[
         str, typer.Option(help="Scenario id to inspect (run ``netlab list`` to see ids).")
     ],
-    scenarios_dir: Annotated[
-        Path,
-        typer.Option(help="Directory containing scenario YAML files."),
-    ] = Path("scenarios"),
+    scenarios_dir: ScenariosDir = None,  # type: ignore[assignment]
 ) -> None:
     """List the devices in a scenario (hostnames, types, interfaces).
 
@@ -456,10 +463,7 @@ def start_scenario(
             help="Start over, replacing any saved progress for this scenario.",
         ),
     ] = False,
-    scenarios_dir: Annotated[
-        Path,
-        typer.Option(help="Directory containing scenario YAML files."),
-    ] = Path("scenarios"),
+    scenarios_dir: ScenariosDir = None,  # type: ignore[assignment]
 ) -> None:
     """Load a scenario and start an interactive IOS-like session.
 
@@ -526,10 +530,7 @@ def console(
             help="Start over, replacing any saved progress for this scenario.",
         ),
     ] = False,
-    scenarios_dir: Annotated[
-        Path,
-        typer.Option(help="Directory containing scenario YAML files."),
-    ] = Path("scenarios"),
+    scenarios_dir: ScenariosDir = None,  # type: ignore[assignment]
 ) -> None:
     """Start an interactive IOS-like session on one device of a scenario.
 
@@ -579,10 +580,7 @@ def save(
             "Omitted when the scenario has one device."
         ),
     ] = None,
-    scenarios_dir: Annotated[
-        Path,
-        typer.Option(help="Directory containing scenario YAML files."),
-    ] = Path("scenarios"),
+    scenarios_dir: ScenariosDir = None,  # type: ignore[assignment]
 ) -> None:
     """Create the session file for a scenario (JSON, decision B12).
 
@@ -641,10 +639,7 @@ def resume(
             "hostname recorded at save time."
         ),
     ] = None,
-    scenarios_dir: Annotated[
-        Path,
-        typer.Option(help="Directory containing scenario YAML files."),
-    ] = Path("scenarios"),
+    scenarios_dir: ScenariosDir = None,  # type: ignore[assignment]
 ) -> None:
     """Resume a saved session (restores the saved network state).
 
@@ -706,10 +701,7 @@ def reset(
         bool,
         typer.Option("--all", help="Reset every saved session."),
     ] = False,
-    scenarios_dir: Annotated[
-        Path,
-        typer.Option(help="Directory containing scenario YAML files."),
-    ] = Path("scenarios"),
+    scenarios_dir: ScenariosDir = None,  # type: ignore[assignment]
 ) -> None:
     """Reset saved sessions: soft (back to initial state) or hard (deleted).
 
@@ -814,10 +806,7 @@ def status(
         typer.Option("--scenario-id", help="Scenario id (alternative to the "
                      "positional argument)."),
     ] = None,
-    scenarios_dir: Annotated[
-        Path,
-        typer.Option(help="Directory containing scenario YAML files."),
-    ] = Path("scenarios"),
+    scenarios_dir: ScenariosDir = None,  # type: ignore[assignment]
 ) -> None:
     """Show saved sessions: what is on disk, its score, and what to do next.
 
@@ -898,10 +887,7 @@ def assess(
         typer.Option("--scenario-id", help="Scenario id (alternative to the "
                      "positional argument)."),
     ] = None,
-    scenarios_dir: Annotated[
-        Path,
-        typer.Option(help="Directory containing scenario YAML files."),
-    ] = Path("scenarios"),
+    scenarios_dir: ScenariosDir = None,  # type: ignore[assignment]
 ) -> None:
     """Grade a saved session outside the device shell.
 

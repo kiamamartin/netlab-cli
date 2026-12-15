@@ -35,6 +35,24 @@ from netlab.scenarios.schema import (
 
 _YAML_SUFFIXES = (".yaml", ".yml")
 
+# The build copies the repository's scenarios/ here (see pyproject.toml). A
+# development install has no copy and reads the repository folder instead.
+PACKAGED_SCENARIOS_DIR = Path(__file__).parent / "library"
+_CHECKOUT_SCENARIOS_DIR = Path(__file__).parents[3] / "scenarios"
+
+
+def default_scenarios_dir() -> Path:
+    """Where labs come from when no directory is given.
+
+    A ``scenarios`` folder in the current directory wins, so a repository or
+    an author's own collection is used in place; otherwise the bundled labs.
+    """
+    local = Path("scenarios")
+    for directory in (local, PACKAGED_SCENARIOS_DIR, _CHECKOUT_SCENARIOS_DIR):
+        if directory.is_dir():
+            return directory
+    return local
+
 
 def _scenario_error(path: Path | None, message: str) -> ScenarioError:
     prefix = f"{path}: " if path is not None else ""
@@ -274,6 +292,7 @@ def validate_requirements(scenario: Scenario) -> list[str]:
 
 __all__ = [
     "build_initial_state",
+    "default_scenarios_dir",
     "discover_scenarios",
     "load_scenario_file",
     "parse_scenario",

@@ -26,6 +26,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/netlab"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"scenarios" = "netlab/scenarios/library"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

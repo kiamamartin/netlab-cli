@@ -269,7 +269,9 @@ class TestResetAllOutsideRepo:
         _save_progress()
         before = session_path(LAB).read_bytes()
         monkeypatch.chdir(tmp_path)
-        result = runner.invoke(app, ["reset", "--all"])
+        result = runner.invoke(
+            app, ["reset", "--all", "--scenarios-dir", str(tmp_path)]
+        )
         assert result.exit_code == 1
         assert LAB in result.output
         assert session_path(LAB).read_bytes() == before
