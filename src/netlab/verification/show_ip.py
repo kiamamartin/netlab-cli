@@ -65,13 +65,15 @@ def _config_lines(device: Device) -> list[str]:
             if applied is not None:
                 lines.append(f" ip access-group {applied} {direction}")
         lines.extend(f" ip helper-address {address}" for address in interface.helper_addresses)
+        if interface.nat is not None:
+            lines.append(f" ip nat {interface.nat}")
         if interface.ospf_cost is not None:
             lines.append(f" ip ospf cost {interface.ospf_cost}")
     if isinstance(device, Host) and device.default_gateway and not device.uses_dhcp:
         lines.append(f"ip default-gateway {device.default_gateway}")
     if isinstance(device, Router):
         # Imported here: netlab.ios imports this module.
-        from netlab.ios import dhcp, ospf
+        from netlab.ios import dhcp, nat, ospf
         from netlab.ios.acl import config_lines
 
         lines.extend(ospf.config_lines(device))
@@ -82,6 +84,7 @@ def _config_lines(device: Device) -> list[str]:
         lines.extend(dhcp.config_lines(device))
         for access_list in device.access_lists.values():
             lines.extend(config_lines(access_list))
+        lines.extend(nat.config_lines(device))
     return lines
 
 

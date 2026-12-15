@@ -8,6 +8,7 @@ from netlab.core.enums import DeviceType
 from netlab.devices.acl import AccessList
 from netlab.devices.base import Device
 from netlab.devices.dhcp import DhcpBinding, DhcpExclusion, DhcpPool
+from netlab.devices.nat import NatConfig, NatFlow
 from netlab.devices.ospf import OspfProcess
 
 
@@ -32,6 +33,8 @@ class Router(Device):
     device_type: DeviceType = DeviceType.ROUTER
     static_routes: list[StaticRoute] = Field(default_factory=list)
     ospf: OspfProcess | None = None
+    nat: NatConfig = NatConfig()
+    nat_flows: list[NatFlow] = Field(default_factory=list)
     access_lists: dict[str, AccessList] = Field(default_factory=dict)
     dhcp_pools: dict[str, DhcpPool] = Field(default_factory=dict)
     dhcp_excluded: list[DhcpExclusion] = Field(default_factory=list)

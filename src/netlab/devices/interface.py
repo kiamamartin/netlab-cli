@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from ipaddress import IPv4Address
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -169,6 +170,8 @@ class Interface(BaseModel):
     # DHCP servers that requests are passed on to (routers)
     helper_addresses: list[IPv4Address] = Field(default_factory=list)
     ospf_cost: int | None = Field(default=None, ge=1, le=65535)  # None: from the speed
+
+    nat: Literal["inside", "outside"] | None = None  # side of address translation
 
     # Subinterface state (routers)
     parent: str | None = None  # canonical name of the physical parent

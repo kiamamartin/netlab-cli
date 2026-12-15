@@ -50,6 +50,7 @@ class SkillTag(StrEnum):
     ACCESS_LISTS = "access-lists"
     DHCP = "dhcp"
     OSPF = "ospf"
+    NAT = "nat"
     DEFAULT_GATEWAY = "default-gateway"
     MANAGEMENT = "management"
     SSH = "ssh"
@@ -509,6 +510,31 @@ class OspfPassiveRequirement(RequirementBase):
             raise ValueError(str(exc)) from exc
 
 
+class NatSourceRequirement(RequirementBase):
+    """The address ``destination`` sees traffic from ``source`` come from."""
+
+    type: Literal["nat_source"] = "nat_source"
+    source: str
+    destination: str
+    first_address: IPv4Address
+    last_address: IPv4Address | None = None  # None: only the first one
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.last_address is not None and self.last_address < self.first_address:
+            raise ValueError("last_address is below first_address")
+        return self
+
+
+class NatPublishedRequirement(RequirementBase):
+    """A host that can be reached from outside at a translated address."""
+
+    type: Literal["nat_published"] = "nat_published"
+    source: str
+    destination: str
+    address: IPv4Address
+
+
 def parse_traffic(value: str) -> tuple[str, int | None]:
     """``icmp`` -> ``("icmp", None)``; ``tcp/80`` -> ``("tcp", 80)``."""
     protocol, slash, port = value.partition("/")
@@ -553,7 +579,9 @@ Requirement = Annotated[
     | DhcpClientRequirement
     | OspfNeighborRequirement
     | OspfRouteRequirement
-    | OspfPassiveRequirement,
+    | OspfPassiveRequirement
+    | NatSourceRequirement
+    | NatPublishedRequirement,
     Field(discriminator="type"),
 ]
 

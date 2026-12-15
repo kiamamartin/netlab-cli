@@ -32,6 +32,8 @@ from netlab.scenarios.schema import (
     DeviceSpec,
     InitialConfigurationSpec,
     InitialInterfaceSpec,
+    NatPublishedRequirement,
+    NatSourceRequirement,
     OspfNeighborRequirement,
     Scenario,
     TopologySpec,
@@ -348,6 +350,12 @@ _REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
     "ospf_route": (DeviceType.ROUTER,),
     "ospf_passive": (DeviceType.ROUTER,),
 }
+_BETWEEN_DEVICES = (
+    ConnectivityRequirement,
+    AccessPolicyRequirement,
+    NatSourceRequirement,
+    NatPublishedRequirement,
+)
 # Interfaces without hardware: the student creates them during the lab.
 _VIRTUAL_INTERFACES = ("Loopback", "Vlan")
 
@@ -366,7 +374,7 @@ def validate_requirements(scenario: Scenario) -> list[str]:
     }
 
     for requirement in scenario.requirements:
-        if isinstance(requirement, ConnectivityRequirement | AccessPolicyRequirement):
+        if isinstance(requirement, _BETWEEN_DEVICES):
             ends = (requirement.source, requirement.destination)
             unknown = [name for name in ends if name not in devices]
             problems.extend(f"{requirement.id}: unknown device {name!r}" for name in unknown)

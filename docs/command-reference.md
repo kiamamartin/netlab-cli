@@ -125,6 +125,9 @@ The last 100 accepted commands are remembered until the session ends.
 | `show ip ospf interface brief` | routers | Interfaces that take part in OSPF, with area, cost and number of neighbours |
 | `show ip protocols` | routers | OSPF settings: router ID, networks and passive interfaces |
 | `show access-lists [<name>]` | routers | Access lists with sequence numbers. Also `show ip access-lists` |
+| `show ip nat translations` | routers | Static translations, and those that `ping` and `telnet` used |
+| `show ip nat statistics` | routers | Inside and outside interfaces, rules and pools. No counters |
+| `clear ip nat translation *` | routers | Forget the translations in use; static ones stay |
 | `show ip dhcp binding` | routers | Addresses handed out, with the client's name |
 | `clear ip dhcp binding *\|<address>` | routers | Forget leases. Clients keep their address until they ask again |
 | `ping <address>` | all | Five echos: `!` answered, `.` lost |
@@ -142,6 +145,10 @@ The last 100 accepted commands are remembered until the session ends.
 | `interface <interface>` | all | Configure an interface; `gi0/1` and `gi 0/1` both work. Creates subinterfaces, loopbacks and VLAN interfaces |
 | `vlan <id>` | switches | Create or configure a VLAN. `no` deletes it; its ports keep the assignment |
 | `ip route <network> <mask> <next-hop> [<distance>]` | routers | Add a static route. `0.0.0.0 0.0.0.0` is the default route, and a higher distance makes a backup. `no` removes the routes that match |
+| `ip nat inside source static <inside> <outside>` | routers | Give one host its own outside address, in both directions |
+| `ip nat pool <name> <first> <last> netmask <mask>` | routers | Outside addresses to hand out; `prefix-length <n>` works too |
+| `ip nat inside source list <acl> pool <name> [overload]` | routers | Translate what the access list permits to the pool. One rule per access list |
+| `ip nat inside source list <acl> interface <interface> [overload]` | routers | Translate to the address of this interface, always shared |
 | `router ospf <process-id>` | routers | Configure OSPF in its own mode; `no` stops it. One process per router |
 | `access-list <number> permit\|deny\|remark ...` | routers | Add to a numbered list: 1-99 and 1300-1999 are standard, 100-199 and 2000-2699 extended. `no access-list <number>` deletes the whole list |
 | `ip access-list standard\|extended <name>` | routers | Edit a list in its own mode; `no` deletes it |
@@ -156,6 +163,7 @@ The last 100 accepted commands are remembered until the session ends.
 | `shutdown` / `no shutdown` | all | Turn the interface off / on |
 | `ip address <address> <mask>` | all | Set the address; the mask may be `/24`. `no ip address` clears it |
 | `encapsulation dot1q <vlan>` | routers | 802.1Q tag of a subinterface |
+| `ip nat inside`, `ip nat outside` | routers | Side of this interface for address translation |
 | `ip ospf cost <cost>` | routers | Cost of sending from this interface; `no` restores the default |
 | `ip access-group <name> in\|out` | routers | Apply an access list; `no` takes it off |
 | `ip helper-address <address>` | routers | Pass DHCP requests on to this server; may be repeated. `no` removes one, or all |
@@ -191,6 +199,16 @@ A source or destination is `any`, `host <address>`, `<address> <wildcard>` or, i
 - A list applied `out` does not stop what the router itself sends.
 - OSPF packets are stopped too, which ends the neighbour relation. `permit ospf any any` lets them in.
 - DHCP requests come from `0.0.0.0`, so an inbound list needs `permit udp any any eq bootps`.
+
+### Address translation
+
+A packet is translated when it arrives on an `inside` interface and leaves by an `outside` one. Static
+translations come first, then the first rule whose access list permits the packet. An access list
+on the outside interface therefore sees the outside addresses.
+
+Without `overload`, every inside host the rule covers needs its own address from the pool. Hosts
+get them in order of their address, whoever sends first. When the pool is used up, the rest get no
+answer. Only static translations let someone outside start a connection.
 
 ### OSPF configuration
 
@@ -236,6 +254,7 @@ Hosts are set up directly at the prompt, in user or privileged EXEC:
 
 - **Interfaces:** no counters, MAC addresses or speeds.
 - **Routes:** a next hop is required; exit interfaces are not supported.
+- **NAT:** no port forwarding (`static tcp`), `ip nat outside source`, timeouts or counters.
 - **OSPF:** no routes between areas, so keep everything in one. The router with the highest ID is
   always the DR. No priorities, timers or authentication, and no `ip ospf <process> area <n>`.
 - **Access lists:** `eq` is the only port test, and there are no match counters.

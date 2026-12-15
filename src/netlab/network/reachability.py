@@ -12,13 +12,17 @@ A router checks access lists on the way: ``in`` when a packet arrives on the
 interface and ``out`` when it is passed on, but not ``out`` on what the router
 sends itself. Nothing remembers connections, so replies are checked as well.
 
+A router with ``ip nat`` changes addresses between its inside and outside. On
+the way in that happens after the access list and before routing; on the way out
+after routing and before the access list.
+
 Not modelled: spanning tree (a loop is simply walked once), DTP (a port with no
 mode set is an access port, decision B8) and proxy ARP.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from ipaddress import IPv4Address, IPv4Network
 
 from netlab.core.enums import DeviceType, SwitchportMode
@@ -28,6 +32,15 @@ from netlab.devices.host import Host
 from netlab.devices.interface import Interface
 from netlab.devices.router import Router
 from netlab.devices.switch import Switch
+from netlab.network.nat import (
+    NoAddressLeft,
+    answers_for,
+    is_translated_address,
+    remember,
+    static_local,
+    translate_source,
+    why_untranslated,
+)
 from netlab.network.ospf import why_no_ospf_route
 from netlab.network.routing import connected_interface, connected_networks, route_hops
 from netlab.network.state import NetworkState
@@ -73,13 +86,12 @@ def connect_to_port(
     ``None`` means no answer at all. Services are not modelled: a server
     accepts every port and any other device refuses.
     """
-    target = IPv4Address(address)
-    if _blocker(state, state.device(source), target, traffic=Traffic("tcp", port)):
+    traffic = Traffic("tcp", port)
+    device, target = state.device(source), IPv4Address(address)
+    if _blocker(state, device, target, traffic=traffic):
         return None
-    return any(
-        device.device_type is DeviceType.SERVER and _owns(state, device, target)
-        for device in state.topology.devices.values()
-    )
+    answering = _send(state, device, target, traffic, _Trace())[0].device
+    return answering.device_type is DeviceType.SERVER
 
 
 def why_unreachable(
@@ -115,74 +127,119 @@ def _obstacle(
     return reasons[0] if reasons else _Blocked(f"{goal.node_id} has no IP address")
 
 
+@dataclass(frozen=True)
+class _Arrival:
+    """A device that receives a packet, and the packet as it looks by then."""
+
+    device: Device
+    packet: Packet
+
+
+@dataclass
+class _Trace:
+    """What the routers on the way did to the addresses of a packet."""
+
+    # (router, protocol, outside address) -> inside address, for the replies
+    inside: dict[tuple[str, str, IPv4Address], IPv4Address] = field(default_factory=dict)
+    translated: list[tuple[Router, Packet]] = field(default_factory=list)
+    untranslated: list[str] = field(default_factory=list)
+
+
 def _blocker(
     state: NetworkState,
     device: Device,
     target: IPv4Address,
     goal: Device | None = None,
     traffic: Traffic = PING,
+    trace: _Trace | None = None,
 ) -> _Blocked | None:
     """Why ``target`` gives no answer; with ``goal``, that device must answer."""
+    trace = _Trace() if trace is None else trace
     try:
-        if _owns(state, device, target):
-            answering = device
-        else:
-            # The echo carries the address of the interface it left from.
-            senders = {hop[0].ip_address for hop in _next_hops(state, device, target)}
-            client_port = None if traffic.port is None else _CLIENT_PORT
-            request = Packet(_UNKNOWN, target, traffic.protocol, client_port, traffic.port)
-            answering = _deliver(state, device, request)
+        arrivals = _send(state, device, target, traffic, trace)
     except _Blocked as blocked:
         return blocked
+    answering = arrivals[0].device
     if goal is not None and answering is not goal:
         return _Blocked(
             f"{answering.node_id} and {goal.node_id} both have the address {target}"
         )
     if answering is device:
         return None
-    for sender in sorted(address for address in senders if address is not None):
+    requests = {(a.packet.source, a.packet.destination): a.packet for a in arrivals}
+    for (sender, asked), request in sorted(requests.items(), key=lambda item: item[0]):
         reply = Packet(
-            target, sender, traffic.protocol, traffic.port, client_port, is_reply=True
+            asked, sender, traffic.protocol, traffic.port, request.source_port, is_reply=True
         )
         try:
-            receiver = _deliver(state, answering, reply)
+            answers = _walk(state, answering, reply, trace)
         except _Blocked as blocked:
-            return type(blocked)(f"{answering.node_id} cannot reply: {blocked}")
-        if receiver is not device:
-            return _Blocked(
-                f"{device.node_id} and {receiver.node_id} both have the address {sender}"
-            )
+            why = "".join(f" ({reason})" for reason in trace.untranslated[:1])
+            return type(blocked)(f"{answering.node_id} cannot reply: {blocked}{why}")
+        for answer in answers:
+            if answer.device is not device:
+                return _Blocked(
+                    f"{device.node_id} and {answer.device.node_id} both have the address {sender}"
+                )
+            if answer.packet.source != target:
+                return _Blocked(
+                    f"the answer comes from {answer.packet.source} instead of {target}, "
+                    f"so {device.node_id} ignores it"
+                )
     return None
 
 
-def _deliver(
-    state: NetworkState, device: Device, packet: Packet, visited: tuple[str, ...] = ()
-) -> Device:
-    """Follow a packet from ``device``; returns the device that receives it.
+def _send(
+    state: NetworkState, device: Device, target: IPv4Address, traffic: Traffic, trace: _Trace
+) -> list[_Arrival]:
+    """Send a request; it carries the address of the interface it leaves from."""
+    client_port = None if traffic.port is None else _CLIENT_PORT
+    request = Packet(_UNKNOWN, target, traffic.protocol, client_port, traffic.port)
+    return _walk(state, device, request, trace)
+
+
+def _deliver(state: NetworkState, device: Device, packet: Packet) -> Device:
+    """Follow a packet from ``device``; returns the device that receives it."""
+    return _walk(state, device, packet, _Trace())[0].device
+
+
+def _walk(
+    state: NetworkState,
+    device: Device,
+    packet: Packet,
+    trace: _Trace,
+    arrived: Interface | None = None,
+    visited: tuple[str, ...] = (),
+) -> list[_Arrival]:
+    """Follow a packet from ``device`` by every way it can take.
 
     Equally good routes share the traffic, so every one of them has to work.
     """
+    if isinstance(device, Router) and arrived is not None and arrived.nat == "outside":
+        packet = _to_inside(device, packet, trace)
     target = packet.destination
     if _owns(state, device, target):
-        return device
+        return [_Arrival(device, packet)]
     if device.node_id in visited:
         raise _Blocked(f"packets for {target} go round in a loop")
     # Only routers pass on packets that are not their own.
     if visited and not isinstance(device, Router):
         raise _Blocked(f"{device.node_id} is not a router, so it cannot pass packets on")
-    receivers: dict[str, Device] = {}
+    arrivals: list[_Arrival] = []
     for interface, next_address in _next_hops(state, device, target):
         if packet.source == _UNKNOWN:
             assert interface.ip_address is not None
             sent = replace(packet, source=interface.ip_address)
         else:
             sent = packet
-        if visited:
+        if arrived is not None:
+            assert isinstance(device, Router)
+            sent = _to_outside(state, device, arrived, interface, sent, trace)
             _filter(device, interface, "out", sent)
         owners = [
             (node_id, name)
             for node_id, name in _segment(state, device, interface)
-            if state.get_interface(node_id, name).ip_address == next_address
+            if _answers(state.device(node_id), state.get_interface(node_id, name), next_address)
         ]
         if len(owners) > 1:
             raise _Blocked(f"more than one device has the address {next_address}")
@@ -191,12 +248,109 @@ def _deliver(
             role = "" if next_address == target else f", the {kind} of {device.node_id}"
             raise _Blocked(_why_no_owner(state, device, interface, next_address, role))
         neighbour = state.device(owners[0][0])
-        _filter(neighbour, neighbour.get_interface(owners[0][1]), "in", sent)
-        receiver = _deliver(state, neighbour, sent, (*visited, device.node_id))
-        receivers[receiver.node_id] = receiver
-    if len(receivers) > 1:
+        port = neighbour.get_interface(owners[0][1])
+        _filter(neighbour, port, "in", sent)
+        arrivals += _walk(state, neighbour, sent, trace, port, (*visited, device.node_id))
+    if len({arrival.device.node_id for arrival in arrivals}) > 1:
         raise _Blocked(f"more than one device has the address {target}")
-    return next(iter(receivers.values()))
+    return arrivals
+
+
+# --- Address translation ----------------------------------------------------------
+
+
+def seen_as(
+    state: NetworkState, source: str, destination: str
+) -> tuple[list[IPv4Address], str | None]:
+    """The addresses ``destination`` sees a ping from ``source`` come from.
+
+    With it comes the reason there are none, or the reason they were not
+    translated.
+    """
+    device, goal = state.device(source), state.device(destination)
+    reason: str | None = f"{goal.node_id} has no IP address"
+    for interface in goal.interfaces.values():
+        if interface.ip_address is None:
+            continue
+        trace = _Trace()
+        try:
+            arrivals = _send(state, device, interface.ip_address, PING, trace)
+        except _Blocked as blocked:
+            reason = str(blocked)
+            continue
+        return (
+            sorted({arrival.packet.source for arrival in arrivals}),
+            next(iter(trace.untranslated), None),
+        )
+    return [], reason
+
+
+def why_not_at(
+    state: NetworkState, source: str, address: IPv4Address, destination: str
+) -> str | None:
+    """What stops ``source`` reaching ``destination`` at a translated ``address``."""
+    obstacle = _blocker(state, state.device(source), address, state.device(destination))
+    return None if obstacle is None else str(obstacle)
+
+
+def remember_translations(
+    state: NetworkState, source: str, address: str | IPv4Address, traffic: Traffic = PING
+) -> None:
+    """Enter traffic that was really sent in the translation tables on its way."""
+    trace = _Trace()
+    _blocker(state, state.device(source), IPv4Address(address), traffic=traffic, trace=trace)
+    for router, packet in trace.translated:
+        remember(
+            router, packet.protocol, packet.source, packet.destination, packet.destination_port
+        )
+
+
+def _answers(device: Device, interface: Interface, address: IPv4Address) -> bool:
+    return interface.ip_address == address or (
+        isinstance(device, Router) and answers_for(device, interface, address)
+    )
+
+
+def _to_inside(router: Router, packet: Packet, trace: _Trace) -> Packet:
+    """Put the inside address back on a packet that comes in from outside."""
+    outside = packet.destination
+    local = trace.inside.get((router.node_id, packet.protocol, outside))
+    if local is None or not packet.is_reply:
+        local = static_local(router, outside)
+    if local is not None:
+        return replace(packet, destination=local)
+    if is_translated_address(router, outside):
+        raise _Blocked(
+            f"{router.node_id} only uses {outside} for traffic that starts inside; "
+            "a static translation works in both directions"
+        )
+    return packet
+
+
+def _to_outside(
+    state: NetworkState,
+    router: Router,
+    arrived: Interface,
+    leaving: Interface,
+    packet: Packet,
+    trace: _Trace,
+) -> Packet:
+    """Translate the source of a packet that goes from inside to outside."""
+    outside = None
+    if (arrived.nat, leaving.nat) == ("inside", "outside"):
+        try:
+            outside = translate_source(state, router, packet)
+        except NoAddressLeft as error:
+            raise _Blocked(str(error)) from error
+    if outside is None:
+        reason = why_untranslated(router, arrived, leaving, packet)
+        if reason is not None and not packet.is_reply:
+            trace.untranslated.append(reason)
+        return packet
+    if not packet.is_reply:
+        trace.inside[router.node_id, packet.protocol, outside] = packet.source
+        trace.translated.append((router, packet))
+    return replace(packet, source=outside)
 
 
 # --- Access lists ---------------------------------------------------------------
@@ -456,6 +610,9 @@ __all__ = [
     "Traffic",
     "can_ping",
     "connect_to_port",
+    "remember_translations",
+    "seen_as",
     "stopped_by_access_list",
+    "why_not_at",
     "why_unreachable",
 ]

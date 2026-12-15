@@ -20,6 +20,8 @@ from netlab.grading.checks import (
     check_host_ip,
     check_interface_mode,
     check_ip_address,
+    check_nat_published,
+    check_nat_source,
     check_ospf_neighbor,
     check_ospf_passive,
     check_ospf_route,
@@ -52,6 +54,8 @@ _REGISTRY: dict[str, ValidatorFn] = {
     "ospf_neighbor": check_ospf_neighbor,
     "ospf_route": check_ospf_route,
     "ospf_passive": check_ospf_passive,
+    "nat_source": check_nat_source,
+    "nat_published": check_nat_published,
 }
 
 

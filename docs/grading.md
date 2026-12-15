@@ -23,6 +23,7 @@ A check earns **half** when:
 | The trunk works but its allowed VLANs were never limited | `trunk_allowed_vlans` |
 | The address is in the right subnet but is not the right one | `ip_address` |
 | The route is configured but not in use | `static_route` |
+| The address is translated, but to another one than asked for | `nat_source` |
 | The network is learned, but not only by the path asked for | `ospf_route` |
 | The lease has a wrong address, gateway or DNS server | `dhcp_client` |
 | Only part of the traffic is treated as the policy says | `access_policy` |

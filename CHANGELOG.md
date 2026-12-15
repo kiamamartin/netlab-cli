@@ -7,6 +7,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- Address translation: `ip nat inside` and `outside`, `ip nat inside source` with `static`
+  or `list` and a pool or interface, `overload`, `show ip nat translations`,
+  `show ip nat statistics` and `clear ip nat translation *`. `ping`, `telnet`, access
+  lists, hints and grading see the translated addresses.
+- A lab on NAT, `ccna-nat-001`, and `nat_source` and `nat_published` requirements for lab
+  authors.
 - OSPF in a single area: `router ospf` with `network`, `router-id`,
   `passive-interface` and `default-information originate`, `ip ospf cost`, and
   `show ip ospf neighbor`, `show ip ospf interface brief` and `show ip protocols`.

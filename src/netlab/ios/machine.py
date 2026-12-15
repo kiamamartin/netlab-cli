@@ -49,9 +49,11 @@ from netlab.ios.commands import (
 )
 from netlab.ios.dhcp import DhcpClientMixin, DhcpConfigMixin
 from netlab.ios.errors import render_error
+from netlab.ios.nat import NatConfigMixin
 from netlab.ios.ospf import OspfConfigMixin
 from netlab.ios.parser import CommandRegistry
 from netlab.ios.transitions import SessionExit, exit_target, prompt_for
+from netlab.network.reachability import Traffic, remember_translations
 from netlab.network.state import NetworkState
 from netlab.scenarios.schema import Scenario
 from netlab.verification.ping import ping, telnet
@@ -503,6 +505,7 @@ class CliSession(
     RouterConfigMixin,
     DhcpConfigMixin,
     OspfConfigMixin,
+    NatConfigMixin,
     HostConfigMixin,
     DhcpClientMixin,
 ):
@@ -965,10 +968,14 @@ class CliSession(
         return show_vlan_brief(self._state, self._device)
 
     def _cmd_ping(self, argument: object) -> str:
+        remember_translations(self._state, self._device.node_id, str(argument))
         return ping(self._state, self._device, str(argument))
 
     def _cmd_telnet(self, argument: object) -> str:
         address, port = argument  # type: ignore[misc]
+        remember_translations(
+            self._state, self._device.node_id, str(address), Traffic("tcp", port)
+        )
         return telnet(self._state, self._device, str(address), port)
 
     def _cmd_ip_access_list(self, argument: object) -> str:
@@ -1141,6 +1148,20 @@ class CliSession(
                     "no ip helper-address": self.cmd_no_helper_address,
                     "clear ip dhcp binding": self.cmd_clear_dhcp_binding,
                     "show ip dhcp binding": self.cmd_show_dhcp_binding,
+                    # Address translation
+                    "ip nat inside": self.cmd_nat_side_inside,
+                    "ip nat outside": self.cmd_nat_side_outside,
+                    "no ip nat inside": self.cmd_no_nat_side_inside,
+                    "no ip nat outside": self.cmd_no_nat_side_outside,
+                    "ip nat inside source static": self.cmd_nat_static,
+                    "no ip nat inside source static": self.cmd_no_nat_static,
+                    "ip nat inside source list": self.cmd_nat_rule,
+                    "no ip nat inside source list": self.cmd_no_nat_rule,
+                    "ip nat pool": self.cmd_nat_pool,
+                    "no ip nat pool": self.cmd_no_nat_pool,
+                    "show ip nat translations": self.cmd_show_nat_translations,
+                    "show ip nat statistics": self.cmd_show_nat_statistics,
+                    "clear ip nat translation": self.cmd_clear_nat,
                     # OSPF
                     "router ospf": self._cmd_router_ospf,
                     "no router ospf": self.cmd_no_router_ospf,

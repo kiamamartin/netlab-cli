@@ -30,7 +30,13 @@ from netlab.network.ospf import (
     why_no_ospf_route,
     why_not_neighbors,
 )
-from netlab.network.reachability import Traffic, stopped_by_access_list, why_unreachable
+from netlab.network.reachability import (
+    Traffic,
+    seen_as,
+    stopped_by_access_list,
+    why_not_at,
+    why_unreachable,
+)
 from netlab.network.routing import active_static_routes, routing_table
 from netlab.network.state import NetworkState
 from netlab.scenarios.schema import (
@@ -42,6 +48,8 @@ from netlab.scenarios.schema import (
     HostIpRequirement,
     InterfaceModeRequirement,
     IpAddressRequirement,
+    NatPublishedRequirement,
+    NatSourceRequirement,
     OspfNeighborRequirement,
     OspfPassiveRequirement,
     OspfRouteRequirement,
@@ -693,6 +701,42 @@ def check_ospf_passive(state: NetworkState, requirement: object) -> CheckOutcome
     return CheckOutcome(passed=True, expected=expected, actual=expected)
 
 
+def check_nat_source(state: NetworkState, requirement: object) -> CheckOutcome:
+    """Half if the address is translated, but to another one than asked for."""
+    req: NatSourceRequirement = requirement  # type: ignore[assignment]
+    last = req.last_address or req.first_address
+    wanted = str(req.first_address)
+    if last != req.first_address:
+        wanted += f" to {last}"
+    expected = f"{req.destination} sees {req.source} as {wanted}"
+    seen, reason = seen_as(state, req.source, req.destination)
+    if not seen:
+        return CheckOutcome.fail(expected, "no traffic arrives", detail=reason or "")
+    actual = f"{req.destination} sees {req.source} as {' and '.join(str(a) for a in seen)}"
+    if all(req.first_address <= address <= last for address in seen):
+        return CheckOutcome(passed=True, expected=expected, actual=actual)
+    own = {i.ip_address for i in _device(state, req.source).interfaces.values()}
+    if own & set(seen):
+        return CheckOutcome.fail(
+            expected, actual, detail=reason or "no router on the way translates addresses"
+        )
+    return CheckOutcome.partial(
+        expected, actual, fraction=0.5,
+        detail="Translated, but to another address: check which ip nat inside source "
+        "command covers this host, and its pool or interface",
+    )
+
+
+def check_nat_published(state: NetworkState, requirement: object) -> CheckOutcome:
+    req: NatPublishedRequirement = requirement  # type: ignore[assignment]
+    _device(state, req.source), _device(state, req.destination)
+    expected = f"{req.source} can reach {req.destination} at {req.address}"
+    reason = why_not_at(state, req.source, req.address, req.destination)
+    if reason is not None:
+        return CheckOutcome.fail(expected, "no reply", detail=reason)
+    return CheckOutcome(passed=True, expected=expected, actual="replies received")
+
+
 __all__ = [
     "CheckOutcome",
     "Validator",
@@ -700,6 +744,8 @@ __all__ = [
     "check_access_vlan",
     "check_connectivity",
     "check_dhcp_client",
+    "check_nat_published",
+    "check_nat_source",
     "check_ospf_neighbor",
     "check_ospf_passive",
     "check_ospf_route",
