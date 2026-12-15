@@ -194,7 +194,7 @@ class TestSessionFraming:
         assert "Resume with: netlab resume ccna-vlan-001" in out
         # The session states how to terminate — and that terminating saves.
         assert "Quit: 'exit' at the SW1> prompt" in out
-        assert "Save: automatic when the session ends" in out
+        assert "Save: automatic after every command" in out
 
     def test_pipe_exit_still_ends_session(self) -> None:
         # EOF (no exit command) terminates too; the farewell still renders.

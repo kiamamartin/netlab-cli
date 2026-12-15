@@ -156,6 +156,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 - Unit tests for the domain model and CLI entry point.
 
 ### Changed
+- `netlab start` / `netlab console` refuse to run over saved progress and point
+  at `netlab resume`; `--fresh` starts over deliberately.
+- Progress is saved after every accepted command, not only on exit, and session
+  files are replaced atomically.
+- `Device.node_id` is the fixed lab identity; `hostname` is configuration only.
 - `netlab save` no longer rebuilds-and-overwrites: it creates a session from
   the scenario's initial state only when none exists, and reports (without
   touching the file) when progress is already saved — interactive sessions
@@ -166,6 +171,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   clauses are gone.
 
 ### Fixed
+- Starting a lab that had saved progress overwrote it on exit.
+- Two terminals on the same lab overwrote each other's work; the second is now
+  refused.
+- Renaming a device (`hostname`) made the saved session impossible to load and
+  broke `show` output that depends on links. Saves already affected load again.
+- A rejected command could still change state, leaving a session that saved but
+  never loaded. Commands now apply completely or not at all.
+- `switchport mode access` failed on a trunk with an explicit encapsulation.
+- `netlab reset --all` ignored `--scenarios-dir` and deleted sessions whose
+  scenario it could not find; they are now kept and reported.
 - `netlab save` could only ever snapshot the scenario's *initial* state (it
   rebuilds from YAML in a separate process), so student progress could never
   reach disk; sessions now auto-save on exit, and `netlab save` refuses to

@@ -79,7 +79,7 @@ def show_ip_interface_brief(state: NetworkState, device: Device) -> str:
         interface = device.get_interface(name)
         width = max(width, len(interface.short_name))
         address = interface.cidr if interface.has_ip else "unassigned"
-        if state.interface_is_up(device.hostname, name):
+        if state.interface_is_up(device.node_id, name):
             status = protocol = "up"
         elif not interface.admin_enabled:
             status, protocol = "administratively down", "down"

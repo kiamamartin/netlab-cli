@@ -140,6 +140,19 @@ Sessions are JSON files (one per scenario id) under
 `~/.local/share/netlab/sessions/`, overridable via `NETLAB_SESSIONS_DIR`
 (decision B12):
 
+- **Auto-save while working**: the state is written after every accepted
+  command, so a closed terminal or killed process keeps everything up to the
+  last one. A failed autosave warns once and the session continues. Files are
+  replaced in one step; an interrupted write leaves the previous save intact.
+- **Starting never overwrites**: `netlab start` / `netlab console` refuse when
+  the lab already has a save and point at `netlab resume <id>`. `--fresh`
+  discards the save and starts over.
+- **One session per lab**: opening or resetting a lab that is open in another
+  terminal is refused, because each session saves the whole network. `status`
+  and `assess` still work.
+- **Renaming is safe**: sessions, links and grading identify a device by its
+  scenario name (`Device.node_id`). `hostname` only changes the prompt and
+  configuration, so `--device` always takes the scenario name.
 - **Auto-save on exit**: every termination path — `exit` at the `>` prompt,
   `Ctrl-C`/`Ctrl-D` on an empty line, pipe EOF — writes the session's *final*
   network state to disk before the farewell renders. A failed save surfaces
@@ -153,7 +166,9 @@ Sessions are JSON files (one per scenario id) under
   device, save time, current score of the saved state, and the
   resume/assess/reset commands to run next.
 - `netlab reset <id>` soft-resets (pristine state, keeping the recorded
-  device hostname) or `--hard` deletes; `--all` acts on every saved session.
+  device hostname) or `--hard` deletes; `--all` acts on every saved
+  session. A soft `--all` leaves a session untouched, reports it and exits 1
+  when its scenario is not found in `--scenarios-dir`.
 - Command buffers are deliberately not persisted (see "Command history").
 
 ### Topology diagrams
@@ -282,5 +297,8 @@ Configuration utility):
 % Ambiguous command.
 % Invalid interface type and number.
 ```
+
+A rejected command changes nothing: the session restores the device to its state
+before the command.
 
 Exact IOS fidelity is not the goal; consistent, explainable behavior is.

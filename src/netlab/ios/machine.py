@@ -10,6 +10,7 @@ network state only through the domain models.
 from __future__ import annotations
 
 import os
+import pickle
 import shutil
 import sys
 import termios
@@ -655,7 +656,7 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
             f"(registry has {sorted(self._handlers)})"
         )
         try:
-            output = self._handlers[command.verb](argument)
+            output = self._run_atomically(self._handlers[command.verb], argument)
         except SessionExit:
             self._record(stripped, ok=True)
             raise
@@ -674,6 +675,30 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
             return f"% {exc.message}"
         self._record(stripped, ok=True)
         return output
+
+    def _run_atomically(
+        self, handler: Callable[[object], str], argument: object
+    ) -> str:
+        """Run ``handler``; if it raises, undo everything it changed.
+
+        Pydantic's ``validate_assignment`` runs model validators *after* the
+        new value is stored, so a rejected command would otherwise leave an
+        invalid device behind — one that saves but can never be loaded. The
+        device object is restored in place because the topology shares it.
+        """
+        # Pickled, not deep-copied: ~14x cheaper with full VLAN sets, and
+        # only a failing command pays for the rebuild.
+        before = pickle.dumps(self._device)
+        mode, context = self.mode, self._context
+        try:
+            return handler(argument)
+        except SessionExit:
+            raise
+        except Exception:
+            self._device.__dict__.clear()
+            self._device.__dict__.update(pickle.loads(before).__dict__)
+            self.mode, self._context = mode, context
+            raise
 
     def _record(self, raw: str, *, ok: bool, error: str | None = None) -> None:
         self.history.append(
@@ -888,6 +913,7 @@ def run_console(
     lines: Iterable[str] | None = None,
     write: Callable[[str], None] = lambda s: None,
     scenario: Scenario | None = None,
+    on_success: Callable[[], None] | None = None,
 ) -> None:
     """Run an interactive device session over ``lines``/``write``.
 
@@ -900,7 +926,8 @@ def run_console(
     at column 0. The editor supports cursor movement, prompt-aware wrapping
     with continuation indent, and ↑/↓ command-buffer traversal over a
     session-scoped, in-memory history. ``scenario`` enables
-    ``assess``/``submit``.
+    ``assess``/``submit``. ``on_success`` is called after every accepted
+    command (the CLI saves progress there).
 
     Ends on ``exit`` in user EXEC (raising :class:`SessionExit`), on Ctrl-C or
     Ctrl-D on an empty line (TTY), or on end of input (pipe).
@@ -956,6 +983,8 @@ def run_console(
             output = session.execute(line)
             if output:
                 write(f"{output}\n")
+            if on_success is not None and line.strip() and session.history[-1].ok:
+                on_success()
     finally:
         if input_mode is _InputMode.TTY:
             session._disable_raw_mode()

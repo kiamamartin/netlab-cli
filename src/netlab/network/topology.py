@@ -35,8 +35,8 @@ class Topology(BaseModel):
     @model_validator(mode="after")
     def _validate(self) -> Topology:
         for key, device in self.devices.items():
-            if key != device.hostname:
-                raise ValueError(f"device {device.hostname!r} stored under mismatched key {key!r}")
+            if key != device.node_id:
+                raise ValueError(f"device {device.node_id!r} stored under mismatched key {key!r}")
         used: set[tuple[str, str]] = set()
         for link in self.links:
             for endpoint in (link.source, link.destination):
@@ -59,7 +59,11 @@ class Topology(BaseModel):
         return self
 
     def device(self, hostname: str) -> Device:
-        """Return the device; raises :class:`UnknownDeviceError` otherwise."""
+        """Return the device; raises :class:`UnknownDeviceError` otherwise.
+
+        Lookups here and below take the scenario's device name
+        (``Device.node_id``), which a ``hostname`` command never changes.
+        """
         device = self.devices.get(hostname)
         if device is None:
             raise UnknownDeviceError(f"unknown device {hostname!r}")

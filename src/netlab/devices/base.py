@@ -61,11 +61,17 @@ class Device(BaseModel):
     Interfaces are stored in a dict keyed by their canonical name; a model
     validator keeps keys and names consistent and requires subinterface parents
     to exist, whether the device was built incrementally or from a snapshot.
+
+    ``node_id`` is the device's fixed identity in the lab: topology keys,
+    links, requirements and session files all use it. ``hostname`` is only
+    configuration, so a student may rename a device without detaching it. It
+    defaults to the hostname the device is created with.
     """
 
     model_config = ConfigDict(validate_assignment=True, extra="forbid")
 
     device_type: DeviceType
+    node_id: str = ""
     hostname: str
     interfaces: dict[str, Interface] = Field(default_factory=dict)
     startup_config: Config | None = None
@@ -77,6 +83,10 @@ class Device(BaseModel):
 
     @model_validator(mode="after")
     def _validate_interfaces(self) -> Device:
+        if not self.node_id:
+            # Bypass validate_assignment: assigning here would re-enter this
+            # validator.
+            object.__setattr__(self, "node_id", self.hostname)
         for key, interface in self.interfaces.items():
             if key != interface.name:
                 raise ValueError(

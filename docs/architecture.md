@@ -61,7 +61,7 @@ Domain objects never depend on the terminal UI; the CLI depends on the domain, n
 | `netlab.scenarios` | Scenario schema, YAML loader, fail-early validation, initial-state builder | ✅ implemented |
 | `netlab.grading` | Deterministic engine: requirement→validator registry, `Assessment` model, scoring, report renderer; golden/negative gated | ✅ implemented |
 | `netlab.verification` | Show renderers (`show vlan brief`, `show interfaces trunk`, `show ip interface brief`, running/startup config) generated from state | ✅ core renderers implemented; expanding with simulation |
-| `netlab.persistence` | Session save/resume (JSON, decision B12), auto-save on session exit, `netlab status`; later SQLite records | ✅ implemented |
+| `netlab.persistence` | Session save/resume (JSON, decision B12), auto-save after every command and on exit, `netlab status`; later SQLite records | ✅ implemented |
 | `netlab.telemetry` | Command history, skill mastery (Phase 5+) | ⏳ deferred |
 | `netlab.instructor` | AI instructor consuming structured assessment evidence (Phase 6) | ⏳ deferred |
 | `netlab.cml` | CML/hardware execution backends (Phase 9+) | ⏳ deferred |
@@ -70,7 +70,8 @@ Modules are created only when they have a defined responsibility (no placeholder
 
 ## Domain concepts
 
-- **Device** — hostname (IOS rules), device type, interfaces, startup-config snapshot. Subclasses:
+- **Device** — `node_id` (fixed scenario name used by links, grading and saves), hostname
+  (configurable, IOS rules), device type, interfaces, startup-config snapshot. Subclasses:
   `Switch` (VLAN database), `Router`, `Host` (PC/Server, default gateway).
 - **Interface** — canonical long name (`GigabitEthernet0/1`, `GigabitEthernet0/0/0.10`, `Vlan10`),
   description, administrative state, switchport mode/access/native/allowed VLANs, IPv4

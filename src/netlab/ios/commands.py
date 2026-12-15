@@ -175,7 +175,12 @@ class SwitchConfigMixin:
         return self.session.selected_interface()
 
     def cmd_switchport_mode(self, mode: object) -> str:
-        self._interface().switchport_mode = mode  # type: ignore[assignment]
+        interface = self._interface()
+        if mode is not SwitchportMode.TRUNK:
+            # An explicit encapsulation is only valid on a trunk, so leaving
+            # trunk mode drops it instead of making the command fail.
+            interface.trunk_encapsulation = TrunkEncapsulation.NEGOTIATE
+        interface.switchport_mode = mode  # type: ignore[assignment]
         return ""
 
     def cmd_switchport_access_vlan(self, vlan_id: object) -> str:

@@ -20,15 +20,18 @@ those modules do not exist yet and must never leak into session files.
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import os
 import shutil
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from netlab.core.errors import DomainError
+from netlab.core.errors import DomainError, NetLabError
 from netlab.network.state import NetworkState
 from netlab.network.topology import Topology
 
@@ -79,18 +82,57 @@ def session_path(scenario_id: str) -> Path:
     return sessions_dir() / f"{scenario_id}.json"
 
 
+@contextlib.contextmanager
+def session_lock(scenario_id: str) -> Iterator[None]:
+    """Hold the only writable session on a lab.
+
+    Each session keeps the whole network in memory and saves all of it, so two
+    at once would overwrite each other. The operating system releases the lock
+    when the process ends, however it ends; the empty lock file stays behind
+    because removing it would race with another process opening it.
+    """
+    path = session_path(scenario_id).with_name(f".{scenario_id}.lock")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        file = path.open("w")
+    except OSError as exc:
+        raise PersistenceError(f"could not lock session {scenario_id!r}: {exc}") from exc
+    with file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise PersistenceError(
+                f"{scenario_id} is open in another terminal; exit that session first"
+            ) from exc
+        except OSError as exc:
+            raise PersistenceError(
+                f"could not lock session {scenario_id!r}: {exc}"
+            ) from exc
+        yield
+
+
 def save_session(scenario_id: str, hostname: str, state: NetworkState) -> Path:
     """Write ``state`` as the saved session for ``scenario_id``.
 
     Returns the path written. The directory is created on demand; a corrupt
-    pre-existing file is overwritten rather than blocking the save.
+    pre-existing file is overwritten rather than blocking the save. The file
+    is replaced in one step, so an interrupted save leaves the previous one
+    intact.
     """
     snapshot = SessionSnapshot.capture(scenario_id, hostname, state)
     path = session_path(scenario_id)
+    # Not *.json, so a leftover can never be listed as a session.
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(snapshot.model_dump_json(indent=2), encoding="utf-8")
+        with temporary.open("w", encoding="utf-8") as file:
+            file.write(snapshot.model_dump_json(indent=2))
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, path)
     except OSError as exc:
+        with contextlib.suppress(OSError):
+            temporary.unlink(missing_ok=True)
         raise PersistenceError(
             f"could not save session {scenario_id!r} to {path}: {exc}"
         ) from exc
@@ -160,6 +202,8 @@ def _restore_state(dump: dict) -> NetworkState:
             raise ValueError(
                 f"unknown device_type {device_dump.get('device_type')!r}"
             )
+        # Saves written before node_id existed: the topology key is the id.
+        device_dump.setdefault("node_id", hostname)
         re_typed[hostname] = cls.model_validate(device_dump)
     dump["topology"]["devices"] = re_typed
     topology = Topology.model_validate(dump["topology"])
@@ -240,14 +284,16 @@ def reset_session(scenario_id: str, scenario_dir: Path, *, hard: bool) -> str:
     _path, scenario = resolve_scenario(scenario_dir, scenario_id)
     if hard:
         if has_session(scenario_id):
-            delete_session(scenario_id)
+            with session_lock(scenario_id):
+                delete_session(scenario_id)
             return (
                 f"Session for {scenario_id!r} deleted; "
                 "the next start begins from the scenario's initial state."
             )
         return f"No saved session for {scenario_id!r}; nothing to delete."
     # Soft reset: rebuild the pristine state and persist it over the save.
-    _soft_reset(scenario_id, scenario)
+    with session_lock(scenario_id):
+        _soft_reset(scenario_id, scenario)
     return (
         f"Session for {scenario_id!r} reset to the scenario's initial state."
     )
@@ -276,8 +322,18 @@ def _soft_reset(scenario_id: str, scenario) -> None:
     save_session(scenario_id, hostname, state)
 
 
-def reset_all_sessions(*, hard: bool) -> int:
-    """Reset every saved session; returns how many were affected."""
+def reset_all_sessions(
+    *,
+    hard: bool,
+    scenario_dir: Path = Path("scenarios"),
+    on_skip: Callable[[str, str], None] | None = None,
+) -> int:
+    """Reset every saved session; returns how many were affected.
+
+    A soft reset rebuilds each lab from its scenario. A session whose scenario
+    cannot be loaded from ``scenario_dir`` is left untouched and reported
+    through ``on_skip(scenario_id, reason)`` — only ``hard`` deletes.
+    """
     directory = sessions_dir()
     if not directory.is_dir():
         return 0
@@ -286,20 +342,13 @@ def reset_all_sessions(*, hard: bool) -> int:
         scenario_id = path.stem
         try:
             if hard:
-                delete_session(scenario_id)
-            else:
-                # Soft reset needs the scenario; fall back to deletion when it
-                # is no longer discoverable.
-                from netlab.scenarios import resolve_scenario
-
-                try:
-                    _p, scenario = resolve_scenario(Path("scenarios"), scenario_id)
-                except Exception:
+                with session_lock(scenario_id):
                     delete_session(scenario_id)
-                    count += 1
-                    continue
-                _soft_reset(scenario_id, scenario)
-        except PersistenceError:
+            else:
+                reset_session(scenario_id, scenario_dir, hard=False)
+        except NetLabError as exc:
+            if on_skip is not None:
+                on_skip(scenario_id, str(exc))
             continue
         count += 1
     return count
@@ -328,6 +377,7 @@ __all__ = [
     "reset_all_sessions",
     "reset_session",
     "save_session",
+    "session_lock",
     "session_path",
     "sessions_dir",
     "wipe_sessions_dir",

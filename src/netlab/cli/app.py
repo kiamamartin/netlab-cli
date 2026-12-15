@@ -300,8 +300,47 @@ def _session_banner(
     )
     ui.hint(
         "Save",
-        "automatic when the session ends — quitting never loses work",
+        "automatic after every command — quitting never loses work",
     )
+
+
+def _refuse_to_overwrite(scenario_id: str, hostname: str, *, fresh: bool) -> None:
+    """Stop before a new session would replace saved progress.
+
+    Sessions save themselves, so starting a lab that already has a save would
+    overwrite it. ``--fresh`` is the explicit way to ask for that.
+    """
+    from netlab.persistence import has_session
+
+    if fresh or not has_session(scenario_id):
+        return
+    ui.error(f"{scenario_id} already has saved progress.")
+    ui.hint("Continue with", f"netlab resume {scenario_id} --device {hostname}")
+    ui.hint("Start over with", f"netlab start {scenario_id} --fresh")
+    raise typer.Exit(code=1)
+
+
+def _autosaver(scenario_id: str, hostname: str, state: object) -> Callable[[], None]:
+    """A callback that saves ``state`` after each accepted command.
+
+    This is what survives a closed terminal or a killed process. A failure
+    warns once instead of ending the lab: the final save in
+    :func:`_end_session` still reports it as an error.
+    """
+    from netlab import persistence
+
+    warned = False
+
+    def save() -> None:
+        nonlocal warned
+        try:
+            persistence.save_session(scenario_id, hostname, state)
+        except persistence.PersistenceError as exc:
+            if not warned:
+                ui.warning(f"Autosave failed, progress is not on disk: {exc}")
+            warned = True
+
+    return save
 
 
 def _end_session(scenario_id: str, hostname: str, state: object) -> None:
@@ -379,6 +418,13 @@ def start_scenario(
             "scenario has one device — use ``netlab devices`` to see choices."
         ),
     ] = None,
+    fresh: Annotated[
+        bool,
+        typer.Option(
+            "--fresh",
+            help="Start over, replacing any saved progress for this scenario.",
+        ),
+    ] = False,
     scenarios_dir: Annotated[
         Path,
         typer.Option(help="Directory containing scenario YAML files."),
@@ -395,9 +441,11 @@ def start_scenario(
 
         netlab start ccna-vlan-001              # connects to the default device
         netlab start ccna-vlan-001 --device SW1 # connects to SW1 specifically
+        netlab start ccna-vlan-001 --fresh      # discards saved progress
         netlab devices ccna-vlan-001            # list devices before choosing
     """
     from netlab.ios import SessionExit, run_console
+    from netlab.persistence import session_lock
 
     scenario_id = _resolve_scenario_id(
         scenario_argument, scenario_id_option, command="start"
@@ -411,13 +459,22 @@ def start_scenario(
             + "\n".join(f"  - {p}" for p in problems)
         )
     hostname = _pick_device(scenario, device)
-    _session_banner(scenario, hostname)
-    state = build_initial_state(scenario)
-    try:
-        run_console(state, hostname, sys.stdin, _console_write, scenario=scenario)
-    except SessionExit:
-        pass
-    _end_session(scenario.id, hostname, state)
+    with session_lock(scenario.id):
+        _refuse_to_overwrite(scenario.id, hostname, fresh=fresh)
+        _session_banner(scenario, hostname)
+        state = build_initial_state(scenario)
+        try:
+            run_console(
+                state,
+                hostname,
+                sys.stdin,
+                _console_write,
+                scenario=scenario,
+                on_success=_autosaver(scenario.id, hostname, state),
+            )
+        except SessionExit:
+            pass
+        _end_session(scenario.id, hostname, state)
 
 
 @app.command()
@@ -443,6 +500,13 @@ def console(
             "to see choices."
         ),
     ] = None,
+    fresh: Annotated[
+        bool,
+        typer.Option(
+            "--fresh",
+            help="Start over, replacing any saved progress for this scenario.",
+        ),
+    ] = False,
     scenarios_dir: Annotated[
         Path,
         typer.Option(help="Directory containing scenario YAML files."),
@@ -460,19 +524,29 @@ def console(
         netlab console --scenario ccna-vlan-001          # device chosen automatically
     """
     from netlab.ios import SessionExit, run_console
+    from netlab.persistence import session_lock
 
     scenario_id = _resolve_scenario_id(
         scenario_argument, scenario_id_option, command="console"
     )
     _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
     hostname = _pick_device(scenario, device)
-    _session_banner(scenario, hostname)
-    state = build_initial_state(scenario)
-    try:
-        run_console(state, hostname, sys.stdin, _console_write, scenario=scenario)
-    except SessionExit:
-        pass
-    _end_session(scenario.id, hostname, state)
+    with session_lock(scenario.id):
+        _refuse_to_overwrite(scenario.id, hostname, fresh=fresh)
+        _session_banner(scenario, hostname)
+        state = build_initial_state(scenario)
+        try:
+            run_console(
+                state,
+                hostname,
+                sys.stdin,
+                _console_write,
+                scenario=scenario,
+                on_success=_autosaver(scenario.id, hostname, state),
+            )
+        except SessionExit:
+            pass
+        _end_session(scenario.id, hostname, state)
 
 
 @app.command()
@@ -577,28 +651,36 @@ def resume(
         netlab resume ccna-vlan-001 --device R1
     """
     from netlab.ios import SessionExit, run_console
-    from netlab.persistence import load_session
+    from netlab.persistence import load_session, session_lock
 
     scenario_id = _resolve_scenario_id(
         scenario_argument, scenario_id_option, command="resume"
     )
-    _snapshot, state = load_session(scenario_id)
-    _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
-    hostname = device if device is not None else _snapshot.hostname
-    names = [spec.name for spec in scenario.topology.devices]
-    if hostname not in names:
-        from netlab.persistence import PersistenceError
+    with session_lock(scenario_id):
+        _snapshot, state = load_session(scenario_id)
+        _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
+        hostname = device if device is not None else _snapshot.hostname
+        names = [spec.name for spec in scenario.topology.devices]
+        if hostname not in names:
+            from netlab.persistence import PersistenceError
 
-        raise PersistenceError(
-            f"saved device {hostname!r} is not part of scenario "
-            f"{scenario_id!r} (devices: {', '.join(names)})"
-        )
-    _session_banner(scenario, hostname, resumed=True)
-    try:
-        run_console(state, hostname, sys.stdin, _console_write, scenario=scenario)
-    except SessionExit:
-        pass
-    _end_session(scenario.id, hostname, state)
+            raise PersistenceError(
+                f"saved device {hostname!r} is not part of scenario "
+                f"{scenario_id!r} (devices: {', '.join(names)})"
+            )
+        _session_banner(scenario, hostname, resumed=True)
+        try:
+            run_console(
+                state,
+                hostname,
+                sys.stdin,
+                _console_write,
+                scenario=scenario,
+                on_success=_autosaver(scenario.id, hostname, state),
+            )
+        except SessionExit:
+            pass
+        _end_session(scenario.id, hostname, state)
 
 
 @app.command()
@@ -645,10 +727,19 @@ def reset(
     from netlab.persistence import reset_all_sessions, reset_session
 
     if reset_all:
-        count = reset_all_sessions(hard=hard)
+        skipped: list[tuple[str, str]] = []
+        count = reset_all_sessions(
+            hard=hard,
+            scenario_dir=scenarios_dir,
+            on_skip=lambda skipped_id, reason: skipped.append((skipped_id, reason)),
+        )
         ui.success(
             f"Reset {count} saved session(s) ({'hard' if hard else 'soft'})."
         )
+        for skipped_id, reason in skipped:
+            ui.error(f"{skipped_id} left unchanged: {reason}")
+        if skipped:
+            raise typer.Exit(code=1)
         return
     scenario_id = _resolve_scenario_id(
         scenario_argument, scenario_id_option, command="reset"

@@ -88,7 +88,7 @@ def show_interfaces_trunk(state: NetworkState, device: Device) -> str:
     first: list[str] = []
     for name in trunks:
         interface = device.get_interface(name)
-        status = "trunking" if state.interface_is_up(device.hostname, name) else "down"
+        status = "trunking" if state.interface_is_up(device.node_id, name) else "down"
         if interface.trunk_encapsulation is TrunkEncapsulation.DOT1Q:
             admin_encapsulation = "802.1q"
         elif interface.trunk_encapsulation is TrunkEncapsulation.ISL:
