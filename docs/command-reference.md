@@ -245,6 +245,7 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 | `show interfaces [<if>]` | State, description, IPv4 address and 802.1Q tag per interface. No counters, MAC addresses or speeds: they are not simulated | ✅ implemented |
 | `show interfaces trunk` | Trunk ports: mode/encapsulation/status, allowed-and-active VLANs | ✅ implemented |
 | `show ip interface brief` | Interface IPv4 + up/down table (derived operational state) | ✅ implemented |
+| `ping <addr>` | Five echos, `!` answered or `.` lost. Works on every device, in both EXEC modes and with `do`. Follows VLANs, trunks, subinterfaces and default gateways, there and back; static routes are not modelled. Gives no reason for a failure | ✅ implemented |
 | `show mac address-table` | MAC table (populated once L2 simulation exists) | ⏳ planned |
 | `copy running-config startup-config` | Snapshot running state into startup-config | ✅ implemented (privileged EXEC) |
 | `assess` / `submit` `[--hints]` | Run the deterministic grader against current state and render the assessment report. `--hints` adds how to fix each lost point | ✅ implemented (privileged EXEC; requires a scenario-backed session) |
@@ -257,7 +258,7 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 | `interface <if>` | Enter interface config (accepts `gi0/1` and `gi 0/1`) | ✅ implemented |
 | `vlan <id>` | Create/select VLAN → VLAN config mode (switches) | ✅ implemented |
 | `no vlan <id>` | Delete a VLAN (not VLAN 1). Ports assigned to it keep the assignment, as on IOS | ✅ implemented |
-| `do <command>` | Run `show`, `copy`, `assess` or `submit` from any configuration mode | ✅ implemented |
+| `do <command>` | Run `show`, `ping`, `copy`, `assess` or `submit` from any configuration mode | ✅ implemented |
 | `exit` / `end` | Leave mode / all configuration modes | ✅ implemented |
 
 ### VLAN configuration

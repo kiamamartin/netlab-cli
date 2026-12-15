@@ -48,8 +48,8 @@ def show_vlan_brief(state: NetworkState, device: Device) -> str:
     ]
     port_of: dict[int, list[str]] = {}
     for name in device.interface_names:
-        if "." in name:
-            continue  # switches have no subinterfaces in this model
+        if "." in name or device.get_interface(name).is_virtual:
+            continue  # only physical ports are members of a VLAN
         port_of.setdefault(_effective_vlan(device, name), []).append(
             device.get_interface(name).short_name
         )

@@ -222,6 +222,20 @@ class Interface(BaseModel):
         return "." in self.name
 
     @property
+    def is_virtual(self) -> bool:
+        """Loopbacks and VLAN interfaces, which have no cable."""
+        return self.name.startswith(("Loopback", "Vlan"))
+
+    def carries_vlan(self, vlan_id: int) -> bool:
+        """Whether a switch port is a member of ``vlan_id``.
+
+        A port with no mode set behaves as an access port.
+        """
+        if self.switchport_mode is SwitchportMode.TRUNK:
+            return vlan_id in self.allowed_vlans
+        return vlan_id == self.access_vlan
+
+    @property
     def short_name(self) -> str:
         return short_interface_name(self.name)
 

@@ -486,7 +486,7 @@ def host_specs() -> list:
 
 
 def show_specs() -> list:
-    """``show`` verification commands, available to every device in both EXEC modes."""
+    """``show`` and ``ping``, available to every device in both EXEC modes."""
     from netlab.core.enums import ConfigMode
     from netlab.ios.parser import CommandSpec, validate_interface_tokens
 
@@ -515,6 +515,14 @@ def show_specs() -> list:
                     name="show ip interface brief",
                     mode=exec_mode,
                     pattern=("sh", "ip", "i", "b"),
+                ),
+                CommandSpec(
+                    name="ping",
+                    mode=exec_mode,
+                    pattern=("pi",),
+                    argument="A.B.C.D",
+                    argument_validator=validate_gateway_argument,
+                    description="Test whether an address answers",
                 ),
                 CommandSpec(name="show running-config", mode=exec_mode, pattern=("sh", "ru")),
                 CommandSpec(name="show startup-config", mode=exec_mode, pattern=("sh", "st")),

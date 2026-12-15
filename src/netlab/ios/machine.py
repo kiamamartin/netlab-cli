@@ -49,6 +49,7 @@ from netlab.ios.parser import CommandRegistry
 from netlab.ios.transitions import SessionExit, exit_target, prompt_for
 from netlab.network.state import NetworkState
 from netlab.scenarios.schema import Scenario
+from netlab.verification.ping import ping
 from netlab.verification.show import show_interfaces_trunk, show_vlan_brief
 from netlab.verification.show_ip import (
     show_interfaces,
@@ -724,7 +725,7 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
         if not rest.strip():
             raise IncompleteCommandError("incomplete command", position=len(raw))
         command, argument = self.registry.resolve(rest, ConfigMode.PRIVILEGED_EXEC)
-        if command.verb.split()[0] not in ("show", "copy", "assess", "submit"):
+        if command.verb.split()[0] not in ("show", "copy", "ping", "assess", "submit"):
             raise InvalidInputError(
                 "not available with 'do'", position=len(rest) - len(rest.lstrip())
             )
@@ -902,6 +903,9 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
     def _cmd_show_vlan_brief(self, _argument: object) -> str:
         return show_vlan_brief(self._state, self._device)
 
+    def _cmd_ping(self, argument: object) -> str:
+        return ping(self._state, self._device, str(argument))
+
     def _cmd_show_interfaces(self, argument: object) -> str:
         only = None if argument is None else str(argument)
         return show_interfaces(self._state, self._device, only)
@@ -955,6 +959,7 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
             "help": self._cmd_help,
             "?": self._cmd_help,
             # Verification (available to every device)
+            "ping": self._cmd_ping,
             "show vlan brief": self._cmd_show_vlan_brief,
             "show interfaces": self._cmd_show_interfaces,
             "show interfaces trunk": self._cmd_show_interfaces_trunk,

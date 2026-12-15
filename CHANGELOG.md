@@ -7,6 +7,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- `ping <address>` on every device. The result follows from the configuration:
+  VLANs, trunks, subinterfaces and default gateways, in both directions.
 - Sessions remember the lab version they were started on; `resume`, `assess` and
   `status` warn when the lab has changed since.
 - The assessment report shows what was expected and what was found for every lost
@@ -190,6 +192,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   clauses are gone.
 
 ### Fixed
+- Loopback and VLAN interfaces always showed as down, and VLAN interfaces were
+  listed as ports in `show vlan brief`.
 - "Correct subnet" credit and mask hints assumed every network was a /24.
 - A wrong address on a shut interface earned half credit.
 - Shutting down a port left the other end of the link showing up.

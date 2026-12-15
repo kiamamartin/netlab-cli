@@ -12,6 +12,7 @@ from netlab.core.errors import (
 )
 from netlab.devices.base import Device
 from netlab.devices.interface import canonical_interface_name
+from netlab.devices.switch import Switch
 from netlab.network.link import Endpoint, Link
 
 
@@ -93,16 +94,35 @@ class Topology(BaseModel):
 
         Subinterfaces follow their physical parent. This is never stored,
         preventing divergence between administrative and operational state.
+
+        Interfaces without a cable differ: a loopback is up unless shut, and a
+        VLAN interface needs its VLAN to exist with at least one live port.
         """
         iface = self.device(hostname).get_interface(interface)
         if not iface.admin_enabled:
             return False
         if iface.is_subinterface:
             return self.interface_is_up(hostname, iface.parent or "")
+        if iface.is_virtual:
+            return iface.name.startswith("Loopback") or self._vlan_is_live(
+                self.device(hostname), int(iface.name.removeprefix("Vlan"))
+            )
         link = self.link_for(hostname, iface.name)
         if link is None or link.status != LinkStatus.UP:
             return False
         return all(
             self.device(end.device).get_interface(end.interface).admin_enabled
             for end in (link.source, link.destination)
+        )
+
+    def _vlan_is_live(self, device: Device, vlan_id: int) -> bool:
+        return (
+            isinstance(device, Switch)
+            and vlan_id in device.vlans
+            and any(
+                not port.is_virtual
+                and port.carries_vlan(vlan_id)
+                and self.interface_is_up(device.node_id, port.name)
+                for port in device.interfaces.values()
+            )
         )

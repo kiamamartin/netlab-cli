@@ -55,7 +55,7 @@ Domain objects never depend on the terminal UI; the CLI depends on the domain, n
 |---|---|---|
 | `netlab.core` | Shared primitives: configuration modes, `Command`, error taxonomy | ✅ implemented |
 | `netlab.devices` | `Device`, `Switch`, `Router`, `Host`, `Interface`, `VLAN`, configuration snapshots | ✅ implemented |
-| `netlab.network` | `Endpoint`, `Link`, `Topology` (validated), `NetworkState` aggregate | ✅ implemented |
+| `netlab.network` | `Endpoint`, `Link`, `Topology` (validated), `NetworkState` aggregate, `reachability` (who can ping whom, derived from state) | ✅ implemented |
 | `netlab.cli` | Typer application, `netlab` console script, verbatim console writer (inline prompts), presentation layer (`netlab.cli.ui`) | ✅ `version`/`list`/`devices`/`start`/`console`/`save`/`resume`/`reset`/`status`/`assess` |
 | `netlab.ios` | Mode state machine, parser, command registry, IOS-style errors; console loop with raw-input/cooked-output line editor (prompt-anchored redraws, ↑/↓ command-buffer traversal with prefix recall) and show renderers | ✅ stage 3 implemented + milestone: console rendering & buffer traversal |
 | `netlab.scenarios` | Scenario schema, YAML loader, fail-early validation, initial-state builder | ✅ implemented |
@@ -80,7 +80,8 @@ Modules are created only when they have a defined responsibility (no placeholder
 - **Link** — two endpoints (device + canonical interface) and link status. Topology validation
   guarantees endpoints exist and each interface belongs to at most one link.
 - **Topology** — devices + links; computes derived operational state
-  (`interface_is_up = admin up ∧ connected ∧ link up ∧ far end admin up`).
+  (`interface_is_up = admin up ∧ connected ∧ link up ∧ far end admin up`;
+  loopbacks are up unless shut, VLAN interfaces follow their VLAN's ports).
 - **NetworkState** — the authoritative aggregate handed to verification, grading, and (later)
   the AI instructor.
 - **Config** — frozen snapshot of a device's configuration; startup-config is one of these, captured

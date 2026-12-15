@@ -1,5 +1,6 @@
 """Verification engine: show commands rendered from authoritative state."""
 
+from netlab.verification.ping import ping
 from netlab.verification.show import show_interfaces_trunk, show_vlan_brief
 from netlab.verification.show_ip import (
     show_interfaces,
@@ -9,6 +10,7 @@ from netlab.verification.show_ip import (
 )
 
 __all__ = [
+    "ping",
     "show_interfaces",
     "show_interfaces_trunk",
     "show_ip_interface_brief",
