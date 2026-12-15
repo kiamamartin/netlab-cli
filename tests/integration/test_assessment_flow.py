@@ -94,7 +94,7 @@ def test_pipeline_scenario_to_assessment() -> None:
             "ip address 192.168.20.1 255.255.255.0", "end",
         ],
         "PC-A": ["ip address 192.168.10.10 255.255.255.0", "ip default-gateway 192.168.10.1"],
-        "PC-B": ["ip address 192.168.20.10 255.255.255.0"],
+        "PC-B": ["ip address 192.168.20.10 255.255.255.0", "ip default-gateway 192.168.20.1"],
     }
     for hostname, commands in sessions.items():
         session = CliSession(state, hostname)

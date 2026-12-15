@@ -153,7 +153,7 @@ def test_first_milestone_scenario_loads() -> None:
     assert scenario.difficulty.value == "beginner"
     assert len(scenario.topology.devices) == 4
     assert len(scenario.topology.links) == 3
-    assert len(scenario.requirements) == 15
+    assert len(scenario.requirements) == 16
     assert sum(r.points for r in scenario.requirements) == scenario.grading.total == 100
     assert scenario.points_by_category == {
         "VLAN Configuration": 20,

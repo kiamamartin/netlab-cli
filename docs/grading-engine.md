@@ -71,15 +71,16 @@ runtime:
 | Access VLAN assigned but `switchport mode access` never issued | 0.5 |
 | Trunk up, required VLANs flow, allowed list never pruned (default 1–4094) | 0.5 |
 | Correct subnet, wrong host address | 0.5 |
-| Interface configured but `shutdown` (doc §25 critical error) | 0.5 on the IP requirement |
+| Correct address, access VLAN or port mode, but the interface is down: shut, its parent or the other end shut, or the link down (doc §25 critical error) | 0.5 on that requirement |
 
 Deliberate non-credit rules (regression-tested):
 
 - A port still in default `NONE` mode earns **nothing** on trunk/native/allowed
   checks — absence of configuration is not progress.
-- Default state values never earn points: an unconfigured scenario scores 0,
-  even where a default (native VLAN 1, all-VLAN allowed list) coincides with a
-  requirement.
+- Default state values never earn points, even where a default (native VLAN 1,
+  all-VLAN allowed list) coincides with a requirement. A lab that starts blank
+  scores 0; one that comes partly configured (`ccna-trunk-002`) starts with the
+  points its `initial_state` already satisfies.
 
 ## Deterministic guarantees
 
@@ -98,7 +99,7 @@ Deliberate non-credit rules (regression-tested):
 
 - **Golden** — the doc §74 router-on-a-stick configuration, executed through
   the real CLI engine, scores **100/100** with zero failed/partial checks.
-- **Zero baseline** — a fresh scenario start scores exactly 0.
+- **Zero baseline** — a fresh start of this lab scores exactly 0.
 - **Negative mutations** — each deliberate defect (missing VLAN, wrong name,
   wrong access VLAN, trunk as access, wrong native VLAN, missing subinterface,
   wrong encapsulation, wrong IP, wrong mask, shutdown, wrong host IP/gateway)

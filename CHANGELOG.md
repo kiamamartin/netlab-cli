@@ -164,6 +164,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 - Unit tests for the domain model and CLI entry point.
 
 ### Changed
+- Correct addresses, access VLANs and port modes earn half when their interface
+  is down for any reason; only a shut interface with an address counted before.
+- `ccna-vlan-001` (version 2) also grades PC-B's default gateway. Host Addressing
+  is still worth 15 points.
 - `netlab start` / `netlab console` refuse to run over saved progress and point
   at `netlab resume`; `--fresh` starts over deliberately.
 - Progress is saved after every accepted command, not only on exit, and session
@@ -179,6 +183,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   clauses are gone.
 
 ### Fixed
+- "Correct subnet" credit and mask hints assumed every network was a /24.
+- A wrong address on a shut interface earned half credit.
 - Shutting down a port left the other end of the link showing up.
 - `ip address` accepted wildcard masks (`0.0.0.255` became /24) and addresses no
   interface can use, such as the network address. The error now says why.

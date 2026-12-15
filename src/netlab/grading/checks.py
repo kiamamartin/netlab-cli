@@ -13,6 +13,7 @@ runtime. Pure functions over state: same state in, same outcome out.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from ipaddress import IPv4Address, IPv4Network
 from typing import Protocol
 
 from netlab.core.enums import SwitchportMode
@@ -78,6 +79,53 @@ def _device(state: NetworkState, hostname: str) -> Device:
         return state.device(hostname)
     except Exception as exc:  # unknown device — loader validation prevents this
         raise GradingError(f"grading: unknown device {hostname!r}") from exc
+
+
+def _network(address: IPv4Address, prefix: int) -> IPv4Network:
+    return IPv4Network((address, prefix), strict=False)
+
+
+def _down_reason(state: NetworkState, hostname: str, name: str) -> str | None:
+    """Why a configured interface carries no traffic, or ``None`` if it can.
+
+    Interfaces without a cable (loopbacks, SVIs, ports the lab leaves
+    unconnected) are only judged on being shut down: the student has no way to
+    connect them.
+    """
+    device = _device(state, hostname)
+    interface = device.get_interface(name)
+    chain = [interface]
+    if interface.parent is not None:
+        chain.append(device.get_interface(interface.parent))
+    for part in chain:
+        if not part.admin_enabled:
+            return f"{part.name} is shut down; configure: no shutdown"
+    port = chain[-1].name
+    far_end = state.connected_endpoint(hostname, port)
+    if far_end is None or state.interface_is_up(hostname, port):
+        return None
+    if not state.get_interface(far_end.device, far_end.interface).admin_enabled:
+        return (
+            f"the other end of the link, {far_end.device} {far_end.interface}, "
+            "is shut down"
+        )
+    return "the link is down"
+
+
+def _pass_if_up(
+    state: NetworkState, hostname: str, name: str, expected: str, actual: str
+) -> CheckOutcome:
+    """Full credit for a correct interface that is up, half when it is down.
+
+    Doc §25 lists a shut interface as a critical error: correct configuration
+    that cannot pass traffic must not earn full credit.
+    """
+    reason = _down_reason(state, hostname, name)
+    if reason is None:
+        return CheckOutcome(passed=True, expected=expected, actual=actual)
+    return CheckOutcome.partial(
+        f"{expected} with the interface up", f"{actual} but down", fraction=0.5, detail=reason
+    )
 
 
 # --- Validators (one per requirement type) ---------------------------------------
@@ -173,10 +221,8 @@ def check_interface_mode(state: NetworkState, requirement: object) -> CheckOutco
         return CheckOutcome.fail(
             f"switchport mode {expected_mode.value}", f"switchport mode {actual_mode.value}"
         )
-    return CheckOutcome(
-        passed=True,
-        expected=expected_mode.value,
-        actual=actual_mode.value,
+    return _pass_if_up(
+        state, req.device, req.interface, expected_mode.value, actual_mode.value
     )
 
 
@@ -189,10 +235,12 @@ def check_access_vlan(state: NetworkState, requirement: object) -> CheckOutcome:
     access_vlan: int = interface.access_vlan  # type: ignore[attr-defined]
     mode: SwitchportMode = interface.switchport_mode  # type: ignore[attr-defined]
     if access_vlan == req.vlan_id and mode is SwitchportMode.ACCESS:
-        return CheckOutcome(
-            passed=True,
-            expected=f"access VLAN {req.vlan_id}",
-            actual=f"access VLAN {access_vlan}",
+        return _pass_if_up(
+            state,
+            req.device,
+            req.interface,
+            f"access VLAN {req.vlan_id}",
+            f"access VLAN {access_vlan}",
         )
     if access_vlan == req.vlan_id:
         # Right VLAN, wrong mode: half the concept demonstrated (doc §24).
@@ -299,17 +347,8 @@ def check_ip_address(state: NetworkState, requirement: object) -> CheckOutcome:
         return CheckOutcome.fail(
             f"{req.address}/{req.prefix}",
             "no address configured",
-            detail=f"Configure: ip address {req.address} 255.255.255.0",
-        )
-    if not interface.admin_enabled:
-        # Doc §25 lists 'shutdown interface' as a critical error: a
-        # configured address on an administratively down interface must not
-        # earn full credit (the interface cannot pass traffic).
-        return CheckOutcome.partial(
-            f"{req.address}/{req.prefix} with the interface up",
-            f"{interface.ip_address}/{interface.prefix_length} but administratively down",
-            fraction=0.5,
-            detail="interface is shut down; configure: no shutdown",
+            detail=f"Configure: ip address {req.address} "
+            f"{_network(req.address, req.prefix).netmask}",
         )
     actual = f"{interface.ip_address}/{interface.prefix_length}"
     if interface.ip_address != req.address or interface.prefix_length != req.prefix:
@@ -318,8 +357,7 @@ def check_ip_address(state: NetworkState, requirement: object) -> CheckOutcome:
         if (
             interface.ip_address is not None
             and interface.prefix_length == req.prefix
-            and str(interface.ip_address).rsplit(".", 1)[0]
-            == str(req.address).rsplit(".", 1)[0]
+            and interface.ip_address in _network(req.address, req.prefix)
         ):
             return CheckOutcome.partial(
                 f"{req.address}/{req.prefix}",
@@ -328,8 +366,8 @@ def check_ip_address(state: NetworkState, requirement: object) -> CheckOutcome:
                 detail="correct subnet, wrong host address",
             )
         return CheckOutcome.fail(f"{req.address}/{req.prefix}", actual)
-    return CheckOutcome(
-        passed=True, expected=f"{req.address}/{req.prefix}", actual=actual
+    return _pass_if_up(
+        state, req.device, req.interface, f"{req.address}/{req.prefix}", actual
     )
 
 
@@ -381,13 +419,14 @@ def check_host_ip(state: NetworkState, requirement: object) -> CheckOutcome:
         return CheckOutcome.fail(
             f"{req.address}/{req.prefix}",
             "no address configured",
-            detail=f"Configure from EXEC: ip address {req.address} 255.255.255.0",
+            detail=f"Configure from EXEC: ip address {req.address} "
+            f"{_network(req.address, req.prefix).netmask}",
         )
     actual = f"{interface.ip_address}/{interface.prefix_length}"
     if interface.ip_address != req.address or interface.prefix_length != req.prefix:
         return CheckOutcome.fail(f"{req.address}/{req.prefix}", actual)
-    return CheckOutcome(
-        passed=True, expected=f"{req.address}/{req.prefix}", actual=actual
+    return _pass_if_up(
+        state, req.device, req.interface, f"{req.address}/{req.prefix}", actual
     )
 
 
