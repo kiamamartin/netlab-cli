@@ -23,6 +23,7 @@ class ConfigMode(StrEnum):
     STANDARD_ACL_CONFIG = "standard-acl-config"
     EXTENDED_ACL_CONFIG = "extended-acl-config"
     DHCP_CONFIG = "dhcp-config"
+    ROUTER_CONFIG = "router-config"
 
 
 class SwitchportMode(StrEnum):

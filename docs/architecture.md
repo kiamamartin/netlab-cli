@@ -28,7 +28,7 @@ commands → parser → handlers → NetworkState ─┬→ show, ping, telnet
 |---|---|
 | `netlab.core` | Configuration modes, device types, `Command` and the error classes |
 | `netlab.devices` | `Switch`, `Router`, `PC`, `Server`, interfaces, VLANs, access lists and DHCP settings |
-| `netlab.network` | `Topology` and `NetworkState`; `routing` builds routing tables, `reachability` follows traffic, `dhcp` finds an address for a host |
+| `netlab.network` | `Topology` and `NetworkState`; `switching` floods frames by VLAN, `ospf` finds neighbours and shortest paths, `routing` builds routing tables, `reachability` follows traffic, `dhcp` finds an address for a host |
 | `netlab.ios` | The command line: parser, modes, handlers, error messages and the line editor |
 | `netlab.verification` | Text of the `show` commands, `ping` and `telnet` |
 | `netlab.scenarios` | The lab format, the YAML loader and the starting state |

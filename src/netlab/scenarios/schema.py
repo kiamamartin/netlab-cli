@@ -49,6 +49,7 @@ class SkillTag(StrEnum):
     STATIC_ROUTING = "static-routing"
     ACCESS_LISTS = "access-lists"
     DHCP = "dhcp"
+    OSPF = "ospf"
     DEFAULT_GATEWAY = "default-gateway"
     MANAGEMENT = "management"
     SSH = "ssh"
@@ -475,6 +476,39 @@ class DhcpClientRequirement(RequirementBase):
         return self
 
 
+class OspfNeighborRequirement(RequirementBase):
+    """Two routers that are OSPF neighbours."""
+
+    type: Literal["ospf_neighbor"] = "ospf_neighbor"
+    device: str
+    neighbor: str
+
+
+class OspfRouteRequirement(RequirementBase):
+    """A router that learned a network by OSPF, optionally by one path only."""
+
+    type: Literal["ospf_route"] = "ospf_route"
+    device: str
+    network: IPv4Network
+    next_hop: IPv4Address | None = None
+
+
+class OspfPassiveRequirement(RequirementBase):
+    """An interface that OSPF advertises without looking for neighbours."""
+
+    type: Literal["ospf_passive"] = "ospf_passive"
+    device: str
+    interface: str
+
+    @field_validator("interface", mode="after")
+    @classmethod
+    def _canonical(cls, value: str) -> str:
+        try:
+            return canonical_interface_name(value)
+        except Exception as exc:
+            raise ValueError(str(exc)) from exc
+
+
 def parse_traffic(value: str) -> tuple[str, int | None]:
     """``icmp`` -> ``("icmp", None)``; ``tcp/80`` -> ``("tcp", 80)``."""
     protocol, slash, port = value.partition("/")
@@ -516,7 +550,10 @@ Requirement = Annotated[
     | StaticRouteRequirement
     | ConnectivityRequirement
     | AccessPolicyRequirement
-    | DhcpClientRequirement,
+    | DhcpClientRequirement
+    | OspfNeighborRequirement
+    | OspfRouteRequirement
+    | OspfPassiveRequirement,
     Field(discriminator="type"),
 ]
 

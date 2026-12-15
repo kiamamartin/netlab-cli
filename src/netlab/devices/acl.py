@@ -12,7 +12,7 @@ from netlab.core.errors import InvalidOperationError
 
 ANY = 0xFFFFFFFF
 AclKind = Literal["standard", "extended"]
-Protocol = Literal["ip", "icmp", "tcp", "udp"]
+Protocol = Literal["ip", "icmp", "tcp", "udp", "ospf"]
 
 # IOS shows these ports by name; all others, such as 22 and 443, as numbers.
 PORT_NAMES: dict[str, dict[str, int]] = {

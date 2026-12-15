@@ -12,8 +12,10 @@ from ipaddress import IPv4Address, IPv4Network
 from netlab.devices.base import Device
 from netlab.devices.interface import Interface
 from netlab.devices.router import Router, StaticRoute
+from netlab.network.ospf import OspfRoute, ospf_routes
 from netlab.network.state import NetworkState
 
+Route = StaticRoute | OspfRoute
 Hop = tuple[Interface, IPv4Address | None]
 """Outgoing interface and next-hop address; ``None`` when directly connected."""
 
@@ -48,14 +50,32 @@ def connected_interface(
 
 
 def active_static_routes(state: NetworkState, router: Router) -> list[StaticRoute]:
-    """The static routes in the routing table, in configured order.
+    """The static routes in the routing table, in configured order."""
+    return [r for r in routing_table(state, router) if isinstance(r, StaticRoute)]
+
+
+def routing_table(state: NetworkState, router: Router) -> list[Route]:
+    """Every static and OSPF route in use; static ones first, in configured order."""
+
+    def has_default(other: Router) -> bool:
+        """Whether ``other`` has a default route of its own to pass on."""
+        own = _table(state, other, ospf_routes(state, other))
+        return any(isinstance(r, StaticRoute) and r.network.prefixlen == 0 for r in own)
+
+    return _table(state, router, ospf_routes(state, router, has_default))
+
+
+def _table(state: NetworkState, router: Router, learned: list[OspfRoute]) -> list[Route]:
+    """The best of the static and ``learned`` routes.
 
     A route is used only if its next hop can be reached, no connected network
     is the same, and no usable route to the same network has a lower
     administrative distance.
     """
     connected = {network for _interface, network in connected_networks(state, router)}
-    candidates = [r for r in router.static_routes if r.network not in connected]
+    candidates: list[Route] = [
+        r for r in (*router.static_routes, *learned) if r.network not in connected
+    ]
     while True:
         best: dict[IPv4Network, int] = {}
         for route in candidates:
@@ -73,30 +93,30 @@ def active_static_routes(state: NetworkState, router: Router) -> list[StaticRout
 
 def route_hops(state: NetworkState, router: Router, target: IPv4Address) -> list[Hop]:
     """Every equally good way ``router`` can send a packet for ``target``."""
-    return _lookup(state, router, active_static_routes(state, router), target, None, ())
+    return _lookup(state, router, routing_table(state, router), target, None, ())
 
 
 def _lookup(
     state: NetworkState,
     router: Router,
-    table: list[StaticRoute],
+    table: list[Route],
     address: IPv4Address,
     asking: StaticRoute | None,
     seen: tuple[StaticRoute, ...],
 ) -> list[Hop]:
     """Longest-prefix match, following next hops to a connected interface."""
-    static = [route for route in table if address in route.network]
-    longest = max((route.network.prefixlen for route in static), default=-1)
+    routes = [route for route in table if address in route.network]
+    longest = max((route.network.prefixlen for route in routes), default=-1)
     interface = connected_interface(state, router, address)
     if interface is not None and (interface.prefix_length or 0) >= longest:
         return [(interface, None)]
-    if not static:
+    if not routes:
         if asking is not None:
             raise _Unusable(asking)
         return []
     return [
         hop
-        for route in static
+        for route in routes
         if route.network.prefixlen == longest
         for hop in _resolve(state, router, table, route, seen)
     ]
@@ -105,10 +125,12 @@ def _lookup(
 def _resolve(
     state: NetworkState,
     router: Router,
-    table: list[StaticRoute],
-    route: StaticRoute,
+    table: list[Route],
+    route: Route,
     seen: tuple[StaticRoute, ...],
 ) -> list[Hop]:
+    if isinstance(route, OspfRoute):  # its next hop is a neighbour
+        return [(router.get_interface(route.interface), route.next_hop)]
     if route in seen:
         raise _Unusable(route)
     hops = _lookup(state, router, table, route.next_hop, route, (*seen, route))
@@ -120,4 +142,5 @@ __all__ = [
     "connected_interface",
     "connected_networks",
     "route_hops",
+    "routing_table",
 ]

@@ -53,6 +53,9 @@ _TOPICS = {
     "connectivity": "Connectivity",
     "access_policy": "Access lists",
     "dhcp_client": "DHCP",
+    "ospf_neighbor": "OSPF",
+    "ospf_route": "OSPF",
+    "ospf_passive": "OSPF",
 }
 
 

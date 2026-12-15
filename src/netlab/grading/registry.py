@@ -20,6 +20,9 @@ from netlab.grading.checks import (
     check_host_ip,
     check_interface_mode,
     check_ip_address,
+    check_ospf_neighbor,
+    check_ospf_passive,
+    check_ospf_route,
     check_static_route,
     check_subinterface_encapsulation,
     check_trunk_allowed_vlans,
@@ -46,6 +49,9 @@ _REGISTRY: dict[str, ValidatorFn] = {
     "connectivity": check_connectivity,
     "access_policy": check_access_policy,
     "dhcp_client": check_dhcp_client,
+    "ospf_neighbor": check_ospf_neighbor,
+    "ospf_route": check_ospf_route,
+    "ospf_passive": check_ospf_passive,
 }
 
 

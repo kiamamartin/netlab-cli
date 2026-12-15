@@ -17,6 +17,7 @@ _PROMPTS: dict[ConfigMode, str] = {
     ConfigMode.STANDARD_ACL_CONFIG: "{name}(config-std-nacl)#",
     ConfigMode.EXTENDED_ACL_CONFIG: "{name}(config-ext-nacl)#",
     ConfigMode.DHCP_CONFIG: "{name}(dhcp-config)#",
+    ConfigMode.ROUTER_CONFIG: "{name}(config-router)#",
 }
 
 _EXIT_TARGET: dict[ConfigMode, ConfigMode] = {
@@ -25,6 +26,7 @@ _EXIT_TARGET: dict[ConfigMode, ConfigMode] = {
     ConfigMode.STANDARD_ACL_CONFIG: ConfigMode.GLOBAL_CONFIG,
     ConfigMode.EXTENDED_ACL_CONFIG: ConfigMode.GLOBAL_CONFIG,
     ConfigMode.DHCP_CONFIG: ConfigMode.GLOBAL_CONFIG,
+    ConfigMode.ROUTER_CONFIG: ConfigMode.GLOBAL_CONFIG,
     ConfigMode.GLOBAL_CONFIG: ConfigMode.PRIVILEGED_EXEC,
     ConfigMode.PRIVILEGED_EXEC: ConfigMode.USER_EXEC,
 }

@@ -120,7 +120,10 @@ The last 100 accepted commands are remembered until the session ends.
 | `show ip interface brief` | all | Addresses and state, one line each |
 | `show vlan brief` | switches | VLANs and their ports. Trunks are listed under their native VLAN |
 | `show interfaces trunk` | switches | Trunks, with their native and allowed VLANs |
-| `show ip route` | routers | Connected, local and static routes in use. A route whose next hop cannot be reached is left out |
+| `show ip route` | routers | Connected, local, static and OSPF routes in use. A route whose next hop cannot be reached is left out |
+| `show ip ospf neighbor` | routers | OSPF neighbours and their role on the link. No timers |
+| `show ip ospf interface brief` | routers | Interfaces that take part in OSPF, with area, cost and number of neighbours |
+| `show ip protocols` | routers | OSPF settings: router ID, networks and passive interfaces |
 | `show access-lists [<name>]` | routers | Access lists with sequence numbers. Also `show ip access-lists` |
 | `show ip dhcp binding` | routers | Addresses handed out, with the client's name |
 | `clear ip dhcp binding *\|<address>` | routers | Forget leases. Clients keep their address until they ask again |
@@ -139,6 +142,7 @@ The last 100 accepted commands are remembered until the session ends.
 | `interface <interface>` | all | Configure an interface; `gi0/1` and `gi 0/1` both work. Creates subinterfaces, loopbacks and VLAN interfaces |
 | `vlan <id>` | switches | Create or configure a VLAN. `no` deletes it; its ports keep the assignment |
 | `ip route <network> <mask> <next-hop> [<distance>]` | routers | Add a static route. `0.0.0.0 0.0.0.0` is the default route, and a higher distance makes a backup. `no` removes the routes that match |
+| `router ospf <process-id>` | routers | Configure OSPF in its own mode; `no` stops it. One process per router |
 | `access-list <number> permit\|deny\|remark ...` | routers | Add to a numbered list: 1-99 and 1300-1999 are standard, 100-199 and 2000-2699 extended. `no access-list <number>` deletes the whole list |
 | `ip access-list standard\|extended <name>` | routers | Edit a list in its own mode; `no` deletes it |
 | `ip dhcp excluded-address <first> [<last>]` | routers | Addresses DHCP must not hand out; `no` undoes it |
@@ -152,6 +156,7 @@ The last 100 accepted commands are remembered until the session ends.
 | `shutdown` / `no shutdown` | all | Turn the interface off / on |
 | `ip address <address> <mask>` | all | Set the address; the mask may be `/24`. `no ip address` clears it |
 | `encapsulation dot1q <vlan>` | routers | 802.1Q tag of a subinterface |
+| `ip ospf cost <cost>` | routers | Cost of sending from this interface; `no` restores the default |
 | `ip access-group <name> in\|out` | routers | Apply an access list; `no` takes it off |
 | `ip helper-address <address>` | routers | Pass DHCP requests on to this server; may be repeated. `no` removes one, or all |
 | `switchport mode access\|trunk` | switches | Port mode |
@@ -173,7 +178,7 @@ The last 100 accepted commands are remembered until the session ends.
 | Command | Effect |
 |---|---|
 | `[<seq>] permit\|deny <source>` | Standard entry |
-| `[<seq>] permit\|deny ip\|icmp\|tcp\|udp <source> [eq <port>] <destination> [eq <port>]` | Extended entry. `icmp` may end in `echo` or `echo-reply`, `tcp` in `established` |
+| `[<seq>] permit\|deny ip\|icmp\|tcp\|udp\|ospf <source> [eq <port>] <destination> [eq <port>]` | Extended entry. `icmp` may end in `echo` or `echo-reply`, `tcp` in `established` |
 | `remark <text>` | Comment |
 | `no <seq>` / `no <entry>` | Remove one entry |
 
@@ -184,7 +189,23 @@ A source or destination is `any`, `host <address>`, `<address> <wildcard>` or, i
 - A list that is empty or does not exist lets everything through.
 - Connections are not remembered, so replies have to be permitted too.
 - A list applied `out` does not stop what the router itself sends.
+- OSPF packets are stopped too, which ends the neighbour relation. `permit ospf any any` lets them in.
 - DHCP requests come from `0.0.0.0`, so an inbound list needs `permit udp any any eq bootps`.
+
+### OSPF configuration
+
+| Command | Effect |
+|---|---|
+| `network <address> <wildcard> area <n>` | Run OSPF on the interfaces with an address in this range. The closest match decides the area |
+| `passive-interface <interface>` | Advertise its network, but look for no neighbours |
+| `router-id <address>` | Name of the router in OSPF. Without it, the highest loopback address, or else the highest address |
+| `default-information originate [always]` | Pass on the default route, if there is one or `always` |
+
+`no` undoes each one. Two routers become neighbours when both run OSPF on the link, not passive, in
+the same area and network, with different router IDs. The path with the lowest total cost wins and
+equal paths share the traffic. The default cost is 1, 10 on `Ethernet` and 64 on `Serial`.
+
+There are no timers: every change takes effect at once, including a new router ID.
 
 ### DHCP pool configuration
 
@@ -215,6 +236,8 @@ Hosts are set up directly at the prompt, in user or privileged EXEC:
 
 - **Interfaces:** no counters, MAC addresses or speeds.
 - **Routes:** a next hop is required; exit interfaces are not supported.
+- **OSPF:** no routes between areas, so keep everything in one. The router with the highest ID is
+  always the DR. No priorities, timers or authentication, and no `ip ospf <process> area <n>`.
 - **Access lists:** `eq` is the only port test, and there are no match counters.
 - **Services:** servers accept every TCP port, and other devices refuse.
 - **DHCP:** leases do not expire, names are not resolved, and router interfaces cannot be clients.

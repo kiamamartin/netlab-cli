@@ -49,6 +49,7 @@ from netlab.ios.commands import (
 )
 from netlab.ios.dhcp import DhcpClientMixin, DhcpConfigMixin
 from netlab.ios.errors import render_error
+from netlab.ios.ospf import OspfConfigMixin
 from netlab.ios.parser import CommandRegistry
 from netlab.ios.transitions import SessionExit, exit_target, prompt_for
 from netlab.network.state import NetworkState
@@ -93,6 +94,7 @@ _CONFIG_MODES = (
     ConfigMode.STANDARD_ACL_CONFIG,
     ConfigMode.EXTENDED_ACL_CONFIG,
     ConfigMode.DHCP_CONFIG,
+    ConfigMode.ROUTER_CONFIG,
 )
 _ACL_MODES = (ConfigMode.STANDARD_ACL_CONFIG, ConfigMode.EXTENDED_ACL_CONFIG)
 
@@ -500,6 +502,7 @@ class CliSession(
     SwitchConfigMixin,
     RouterConfigMixin,
     DhcpConfigMixin,
+    OspfConfigMixin,
     HostConfigMixin,
     DhcpClientMixin,
 ):
@@ -982,6 +985,23 @@ class CliSession(
         self.mode = ConfigMode.DHCP_CONFIG
         return ""
 
+    def _cmd_router_ospf(self, process_id: object) -> str:
+        self.open_ospf(int(str(process_id)))
+        self._context = None
+        self.mode = ConfigMode.ROUTER_CONFIG
+        return ""
+
+    def _cmd_network(self, argument: object) -> str:
+        """``network`` exists in two modes."""
+        if self.mode is ConfigMode.ROUTER_CONFIG:
+            return self.cmd_ospf_network(argument)
+        return self.cmd_pool_network(argument)
+
+    def _cmd_no_network(self, argument: object) -> str:
+        if self.mode is ConfigMode.ROUTER_CONFIG:
+            return self.cmd_no_ospf_network(argument)
+        return self.cmd_no_pool_network(argument)
+
     def _cmd_show_access_lists(self, argument: object) -> str:
         only = None if argument is None else str(argument)
         return show_access_lists(self.require_router(), only)
@@ -1109,11 +1129,11 @@ class CliSession(
                     "no ip dhcp excluded-address": self.cmd_no_dhcp_excluded,
                     "ip dhcp pool": self._cmd_ip_dhcp_pool,
                     "no ip dhcp pool": self.cmd_no_dhcp_pool,
-                    "network": self.cmd_pool_network,
+                    "network": self._cmd_network,
                     "default-router": self.cmd_pool_router,
                     "dns-server": self.cmd_pool_dns,
                     "domain-name": self.cmd_pool_domain,
-                    "no network": self.cmd_no_pool_network,
+                    "no network": self._cmd_no_network,
                     "no default-router": self.cmd_no_pool_router,
                     "no dns-server": self.cmd_no_pool_dns,
                     "no domain-name": self.cmd_no_pool_domain,
@@ -1121,6 +1141,20 @@ class CliSession(
                     "no ip helper-address": self.cmd_no_helper_address,
                     "clear ip dhcp binding": self.cmd_clear_dhcp_binding,
                     "show ip dhcp binding": self.cmd_show_dhcp_binding,
+                    # OSPF
+                    "router ospf": self._cmd_router_ospf,
+                    "no router ospf": self.cmd_no_router_ospf,
+                    "router-id": self.cmd_router_id,
+                    "no router-id": self.cmd_no_router_id,
+                    "passive-interface": self.cmd_passive_interface,
+                    "no passive-interface": self.cmd_no_passive_interface,
+                    "default-information originate": self.cmd_default_originate,
+                    "no default-information originate": self.cmd_no_default_originate,
+                    "ip ospf cost": self.cmd_ospf_cost,
+                    "no ip ospf cost": self.cmd_no_ospf_cost,
+                    "show ip ospf neighbor": self.cmd_show_ospf_neighbor,
+                    "show ip ospf interface brief": self.cmd_show_ospf_interfaces,
+                    "show ip protocols": self.cmd_show_ip_protocols,
                 }
             )
         if isinstance(self._device, Host):

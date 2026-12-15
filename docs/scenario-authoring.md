@@ -109,6 +109,9 @@ without output, so a typo is reported instead of becoming a hidden fault.
 | `subinterface_encapsulation` | `device`, `interface`, `vlan_id` | 802.1Q tag on a router subinterface |
 | `static_route` | `device`, `network` (`192.168.20.0/24`), `next_hop` | Route is in the router's routing table; half the points if it is configured but not in use |
 | `access_policy` | `source`, `destination` (a PC or server), `deny`, optional `allow`; lists of `icmp`, `tcp/<port>`, `udp/<port>` | An access list stops everything in `deny` and nothing in `allow`; half if only partly. Traffic that fails for another reason does not count as stopped |
+| `ospf_neighbor` | `device`, `neighbor` (routers) | The two are OSPF neighbours |
+| `ospf_route` | `device`, `network`, optional `next_hop` | Router learned the network by OSPF, and only by way of `next_hop` if given; half if by another path |
+| `ospf_passive` | `device`, `interface` | Interface takes part in OSPF and is passive |
 | `dhcp_client` | `device`, `first_address`, `last_address`, `gateway`, optional `dns_server` | Host has an address from DHCP in this range with these settings; half if a setting is wrong |
 | `connectivity` | `source`, `destination` (a PC or server) | `source` gets a ping reply from `destination` |
 

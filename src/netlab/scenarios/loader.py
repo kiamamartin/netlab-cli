@@ -32,6 +32,7 @@ from netlab.scenarios.schema import (
     DeviceSpec,
     InitialConfigurationSpec,
     InitialInterfaceSpec,
+    OspfNeighborRequirement,
     Scenario,
     TopologySpec,
 )
@@ -343,6 +344,9 @@ _REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
     "dhcp_client": _HOST,
     "subinterface_encapsulation": (DeviceType.ROUTER,),
     "static_route": (DeviceType.ROUTER,),
+    "ospf_neighbor": (DeviceType.ROUTER,),
+    "ospf_route": (DeviceType.ROUTER,),
+    "ospf_passive": (DeviceType.ROUTER,),
 }
 # Interfaces without hardware: the student creates them during the lab.
 _VIRTUAL_INTERFACES = ("Loopback", "Vlan")
@@ -393,6 +397,15 @@ def validate_requirements(scenario: Scenario) -> list[str]:
                 f"{requirement.id}: {requirement.type} needs a {wanted}, "
                 f"but {device} is a {kind.value}"
             )
+            continue
+        if isinstance(requirement, OspfNeighborRequirement):
+            other = devices.get(requirement.neighbor)
+            is_router = other is not None and other.type is DeviceType.ROUTER
+            if not is_router or requirement.neighbor == device:
+                problems.append(
+                    f"{requirement.id}: neighbor must be another router, "
+                    f"not {requirement.neighbor!r}"
+                )
             continue
         interface = getattr(requirement, "interface", None)
         if interface is None:

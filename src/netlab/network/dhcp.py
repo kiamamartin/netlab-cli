@@ -22,10 +22,10 @@ from netlab.network.reachability import (
     _deliver,
     _filter,
     _label,
-    _segment,
     _why_down,
 )
 from netlab.network.state import NetworkState
+from netlab.network.switching import _segment
 
 _CLIENT, _SERVER = 68, 67
 _DISCOVER = Packet(

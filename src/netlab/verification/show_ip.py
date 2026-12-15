@@ -9,7 +9,8 @@ from netlab.devices.base import Device
 from netlab.devices.host import Host, Server
 from netlab.devices.router import Router
 from netlab.devices.switch import Switch
-from netlab.network.routing import active_static_routes, connected_networks
+from netlab.network.ospf import OspfRoute
+from netlab.network.routing import connected_networks, routing_table
 from netlab.network.state import NetworkState
 
 
@@ -64,17 +65,20 @@ def _config_lines(device: Device) -> list[str]:
             if applied is not None:
                 lines.append(f" ip access-group {applied} {direction}")
         lines.extend(f" ip helper-address {address}" for address in interface.helper_addresses)
+        if interface.ospf_cost is not None:
+            lines.append(f" ip ospf cost {interface.ospf_cost}")
     if isinstance(device, Host) and device.default_gateway and not device.uses_dhcp:
         lines.append(f"ip default-gateway {device.default_gateway}")
     if isinstance(device, Router):
+        # Imported here: netlab.ios imports this module.
+        from netlab.ios import dhcp, ospf
+        from netlab.ios.acl import config_lines
+
+        lines.extend(ospf.config_lines(device))
         for route in device.static_routes:
             line = f"ip route {route.network.network_address} {route.network.netmask}"
             distance = f" {route.distance}" if route.distance != 1 else ""
             lines.append(f"{line} {route.next_hop}{distance}")
-        # Imported here: netlab.ios imports this module.
-        from netlab.ios import dhcp
-        from netlab.ios.acl import config_lines
-
         lines.extend(dhcp.config_lines(device))
         for access_list in device.access_lists.values():
             lines.extend(config_lines(access_list))
@@ -169,18 +173,25 @@ def show_ip_route(state: NetworkState, router: Router) -> str:
         if network.prefixlen < 32:
             table[IPv4Network(f"{interface.ip_address}/32")] = ("L", where)
     default = ""
-    for route in active_static_routes(state, router):
-        code = "S"
+    learned = False
+    for route in routing_table(state, router):
+        if isinstance(route, OspfRoute):
+            learned = True
+            code = "O*E2" if route.external else "O"
+            way = f"[{route.distance}/{route.metric}] via {route.next_hop}, {route.interface}"
+        else:
+            code = "S" if route.network.prefixlen else "S*"
+            way = f"[{route.distance}/0] via {route.next_hop}"
         if route.network.prefixlen == 0:
-            code, default = "S*", default or str(route.next_hop)
-        ways = table.setdefault(route.network, (code, []))[1]
-        ways.append(f"[{route.distance}/0] via {route.next_hop}")
+            default = default or str(route.next_hop)
+        table.setdefault(route.network, (code, []))[1].append(way)
 
     groups: dict[IPv4Network, list[IPv4Network]] = {}
     for network in sorted(table):
         groups.setdefault(_major_network(network), []).append(network)
     lines = [
         "Codes: L - local, C - connected, S - static, * - candidate default",
+        *(["       O - OSPF, E2 - OSPF external type 2"] if learned else []),
         "",
         f"Gateway of last resort is {default} to network 0.0.0.0"
         if default

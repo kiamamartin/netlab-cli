@@ -96,10 +96,11 @@ A good order is from top to bottom.
 | `ccna-tshoot-002` Three Tickets, One Server | troubleshooting | 25 min | Three faults in a switched network |
 | `ccna-route-001` Connect Two Offices | intermediate | 20 min | Static routes |
 | `ccna-tshoot-003` Lost Between Offices | troubleshooting | 25 min | Three routing faults across three routers |
+| `ccna-ospf-001` Let the Routers Talk | intermediate | 25 min | OSPF neighbours, costs and a backup line |
 | `ccna-acl-001` Guests Keep Out | intermediate | 25 min | Access lists |
 | `ccna-dhcp-001` Addresses for Everyone | intermediate | 25 min | DHCP pools and a relay |
 | `ccna-tshoot-004` Monday Morning | troubleshooting | 30 min | Four DHCP and access list faults |
-| `ccna-exam-001` Build the Company Network | exam | 60 min | Everything above, from scratch |
+| `ccna-exam-001` Build the Company Network | exam | 60 min | VLANs, static routes, DHCP and access lists, from scratch |
 
 You can also [write your own](docs/scenario-authoring.md): a lab is one YAML file.
 
@@ -127,13 +128,13 @@ Sessions and scores are kept in `~/.local/share/netlab/sessions/` on your comput
 | Area | Supported |
 |---|---|
 | Switching | VLANs, access ports, 802.1Q trunks with native and allowed VLANs |
-| Routing | Connected, static, default and backup routes; router-on-a-stick |
+| Routing | Connected, static, default and backup routes; OSPF in one area; router-on-a-stick |
 | Security | Standard and extended access lists, numbered and named |
 | Services | DHCP server, relay and clients |
 | Testing | `ping`, `telnet` to a port, and `show` commands |
 
-Not simulated yet: spanning tree, EtherChannel, routing protocols such as OSPF, NAT, IPv6, MAC and
-ARP tables, and traffic counters. NetLab teaches how configuration changes behaviour; it does not
+Not simulated yet: spanning tree, EtherChannel, OSPF between areas, other routing protocols, NAT,
+IPv6, MAC and ARP tables, and traffic counters. NetLab teaches how configuration changes behaviour; it does not
 copy every detail of IOS.
 
 ## How it works
@@ -174,7 +175,7 @@ Early design documents are kept in [docs/history](docs/history/README.md).
 ## Roadmap
 
 - More labs, including a second exam.
-- More of the CCNA: spanning tree, EtherChannel, OSPF and NAT.
+- More of the CCNA: spanning tree, EtherChannel and NAT.
 - An optional AI instructor that explains results. It will never grade or change the network.
 - Running labs on Cisco Modeling Labs or real devices.
 

@@ -156,6 +156,7 @@ class TestRegistry:
             "trunk_native_vlan", "trunk_allowed_vlans", "ip_address",
             "host_ip", "host_gateway", "subinterface_encapsulation",
             "static_route", "connectivity", "access_policy", "dhcp_client",
+        "ospf_neighbor", "ospf_route", "ospf_passive",
         }
         assert set(registered_types()) == expected
 

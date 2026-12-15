@@ -24,8 +24,14 @@ from netlab.devices.interface import format_vlan_list
 from netlab.devices.router import Router
 from netlab.devices.switch import Switch
 from netlab.network.dhcp import why_no_address
+from netlab.network.ospf import (
+    OspfRoute,
+    ospf_interfaces,
+    why_no_ospf_route,
+    why_not_neighbors,
+)
 from netlab.network.reachability import Traffic, stopped_by_access_list, why_unreachable
-from netlab.network.routing import active_static_routes
+from netlab.network.routing import active_static_routes, routing_table
 from netlab.network.state import NetworkState
 from netlab.scenarios.schema import (
     AccessPolicyRequirement,
@@ -36,6 +42,9 @@ from netlab.scenarios.schema import (
     HostIpRequirement,
     InterfaceModeRequirement,
     IpAddressRequirement,
+    OspfNeighborRequirement,
+    OspfPassiveRequirement,
+    OspfRouteRequirement,
     StaticRouteRequirement,
     SubinterfaceEncapsulationRequirement,
     TrunkAllowedVlansRequirement,
@@ -615,6 +624,75 @@ def check_dhcp_client(state: NetworkState, requirement: object) -> CheckOutcome:
     )
 
 
+def check_ospf_neighbor(state: NetworkState, requirement: object) -> CheckOutcome:
+    req: OspfNeighborRequirement = requirement  # type: ignore[assignment]
+    device, other = _device(state, req.device), _device(state, req.neighbor)
+    expected = f"{req.device} and {req.neighbor} are OSPF neighbours"
+    if not isinstance(device, Router) or not isinstance(other, Router):
+        return CheckOutcome.fail(expected, "not two routers")
+    reason = why_not_neighbors(state, device, other)
+    if reason is not None:
+        return CheckOutcome.fail(expected, "not neighbours", detail=reason)
+    return CheckOutcome(passed=True, expected=expected, actual=expected)
+
+
+def check_ospf_route(state: NetworkState, requirement: object) -> CheckOutcome:
+    """Half if the network is learned, but not only by the path asked for."""
+    req: OspfRouteRequirement = requirement  # type: ignore[assignment]
+    device = _device(state, req.device)
+    expected = f"{req.network} learned by OSPF"
+    if req.next_hop is not None:
+        expected += f" via {req.next_hop}"
+    if not isinstance(device, Router):
+        return CheckOutcome.fail(expected, f"{req.device} is not a router")
+    routes = [r for r in routing_table(state, device) if r.network == req.network]
+    hops = sorted(r.next_hop for r in routes if isinstance(r, OspfRoute))
+    if not hops:
+        if routes:
+            return CheckOutcome.fail(
+                expected, "a static route is used instead",
+                detail=f"Remove it: no ip route {req.network.network_address} "
+                f"{req.network.netmask}",
+            )
+        reason = why_no_ospf_route(state, device, req.network.network_address)
+        if device.ospf is None:
+            reason = f"{req.device} does not run OSPF"
+        return CheckOutcome.fail(
+            expected, "not in the routing table",
+            detail=reason or f"no router that {req.device} hears by OSPF has this network",
+        )
+    actual = f"{req.network} learned by OSPF via {' and '.join(str(hop) for hop in hops)}"
+    if req.next_hop is not None and hops != [req.next_hop]:
+        return CheckOutcome.partial(
+            expected, actual, fraction=0.5,
+            detail="The path with the lowest total cost wins. Change a cost with "
+            "ip ospf cost on the interface that sends the traffic",
+        )
+    return CheckOutcome(passed=True, expected=expected, actual=actual)
+
+
+def check_ospf_passive(state: NetworkState, requirement: object) -> CheckOutcome:
+    req: OspfPassiveRequirement = requirement  # type: ignore[assignment]
+    device = _device(state, req.device)
+    expected = f"{req.device} {req.interface} takes part in OSPF as a passive interface"
+    if not isinstance(device, Router) or device.ospf is None:
+        return CheckOutcome.fail(
+            expected, f"{req.device} does not run OSPF",
+            detail="Start it with router ospf and a network statement",
+        )
+    if req.interface not in {i.name for i, _area in ospf_interfaces(state, device)}:
+        return CheckOutcome.fail(
+            expected, "the interface does not take part in OSPF",
+            detail="Cover its address with a network statement, and check that it is up",
+        )
+    if req.interface not in device.ospf.passive:
+        return CheckOutcome.fail(
+            expected, "the interface looks for neighbours",
+            detail=f"Configure under router ospf: passive-interface {req.interface}",
+        )
+    return CheckOutcome(passed=True, expected=expected, actual=expected)
+
+
 __all__ = [
     "CheckOutcome",
     "Validator",
@@ -622,6 +700,9 @@ __all__ = [
     "check_access_vlan",
     "check_connectivity",
     "check_dhcp_client",
+    "check_ospf_neighbor",
+    "check_ospf_passive",
+    "check_ospf_route",
     "check_host_gateway",
     "check_host_ip",
     "check_interface_mode",

@@ -7,6 +7,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- OSPF in a single area: `router ospf` with `network`, `router-id`,
+  `passive-interface` and `default-information originate`, `ip ospf cost`, and
+  `show ip ospf neighbor`, `show ip ospf interface brief` and `show ip protocols`.
+  Learned routes appear in `show ip route`, and `ping`, hints and grading follow them.
+  Access lists can match `ospf`.
+- A lab on OSPF with a backup line, `ccna-ospf-001`, and `ospf_neighbor`, `ospf_route`
+  and `ospf_passive` requirements for lab authors.
 - An exam lab, `ccna-exam-001`: one company network from scratch, with VLANs, a trunk,
   routing, DHCP and access lists.
 - F4 in `netlab tui` shows the objectives in the console, for when the side panel is

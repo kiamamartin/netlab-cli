@@ -88,7 +88,7 @@ def parse_entry(tokens: list[str], kind: AclKind, start: int = 0) -> AclEntry:
         entry = AclEntry(action=action, source=_address(reader, kind))
     else:
         protocol = reader.take("protocol")
-        if protocol not in ("ip", "icmp", "tcp", "udp"):
+        if protocol not in ("ip", "icmp", "tcp", "udp", "ospf"):
             reader.index -= 1
             raise reader.error(f"unknown protocol {protocol!r}")
         source, source_port = _address(reader, kind), reader.port(protocol)

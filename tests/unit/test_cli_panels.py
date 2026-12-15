@@ -41,7 +41,10 @@ class TestLabList:
         assert output.startswith("╭─ NetLab ")
         for text in ("Department VLAN Deployment", "beginner", "20m", "–"):
             assert text in _row(output, LAB)
-        assert len(output.splitlines()) < 20
+        labs = len(list((SOURCE.parents[1]).rglob("*.yaml")))
+        rows = [line for line in output.splitlines() if "ccna-" in line]
+        assert len(rows) == labs
+        assert len(output.splitlines()) <= labs + 8  # frame and headings
         assert {len(line) for line in output.splitlines()} == {80}
 
     def test_shows_the_saved_score(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -64,7 +67,7 @@ class TestLabList:
         assert "Links:" not in _run("list")
         assert "Links:" not in _run("list", "--no-diagram")
         output = _run("list", "--diagram")
-        assert output.count("Links:") == 9
+        assert output.count("Links:") == 10
         # Seven or more devices do not fit in 80 columns.
         assert output.count("Too wide to draw here") == 2
 

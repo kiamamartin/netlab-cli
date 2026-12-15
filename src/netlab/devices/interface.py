@@ -168,6 +168,7 @@ class Interface(BaseModel):
     access_group_out: str | None = None
     # DHCP servers that requests are passed on to (routers)
     helper_addresses: list[IPv4Address] = Field(default_factory=list)
+    ospf_cost: int | None = Field(default=None, ge=1, le=65535)  # None: from the speed
 
     # Subinterface state (routers)
     parent: str | None = None  # canonical name of the physical parent

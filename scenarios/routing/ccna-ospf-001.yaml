@@ -1,0 +1,244 @@
+# NetLab scenario: ccna-ospf-001 — Let the Routers Talk
+#
+#            PC-B
+#             |
+#             R2
+#   10.0.12.0/30 \ 10.0.23.0/30
+#           /     \
+#   PC-A - R1 --- R3 - SRV1
+#          10.0.13.0/30 (slow backup line)
+#
+# All addresses are configured. The student runs OSPF in area 0, makes the
+# office ports passive and steers traffic over R2 with the cost of the line
+# between R1 and R3. That line still takes over when R2 fails.
+
+id: ccna-ospf-001
+title: Let the Routers Talk
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 25
+  skills:
+    - ospf
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+        - name: GigabitEthernet0/0/2
+    - name: R2
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+        - name: GigabitEthernet0/0/2
+    - name: R3
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+        - name: GigabitEthernet0/0/2
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-B
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: R1:Gi0/0/0
+      destination: R2:Gi0/0/0
+    - source: R2:Gi0/0/1
+      destination: R3:Gi0/0/0
+    - source: R1:Gi0/0/1
+      destination: R3:Gi0/0/1
+    - source: R1:Gi0/0/2
+      destination: PC-A:Ethernet0
+    - source: R2:Gi0/0/2
+      destination: PC-B:Ethernet0
+    - source: R3:Gi0/0/2
+      destination: SRV1:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: R1
+      interface: GigabitEthernet0/0/0
+      description: Link-to-R2
+      ip: { address: 10.0.12.1, prefix: 30 }
+    - device: R1
+      interface: GigabitEthernet0/0/1
+      description: Backup-to-R3
+      ip: { address: 10.0.13.1, prefix: 30 }
+    - device: R1
+      interface: GigabitEthernet0/0/2
+      description: Office-A
+      ip: { address: 192.168.10.1, prefix: 24 }
+    - device: R2
+      interface: GigabitEthernet0/0/0
+      description: Link-to-R1
+      ip: { address: 10.0.12.2, prefix: 30 }
+    - device: R2
+      interface: GigabitEthernet0/0/1
+      description: Link-to-R3
+      ip: { address: 10.0.23.1, prefix: 30 }
+    - device: R2
+      interface: GigabitEthernet0/0/2
+      description: Office-B
+      ip: { address: 192.168.20.1, prefix: 24 }
+    - device: R3
+      interface: GigabitEthernet0/0/0
+      description: Link-to-R2
+      ip: { address: 10.0.23.2, prefix: 30 }
+    - device: R3
+      interface: GigabitEthernet0/0/1
+      description: Backup-to-R1
+      ip: { address: 10.0.13.2, prefix: 30 }
+    - device: R3
+      interface: GigabitEthernet0/0/2
+      description: Servers
+      ip: { address: 192.168.30.1, prefix: 24 }
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 192.168.10.10, prefix: 24 }
+    - device: PC-B
+      interface: Ethernet0
+      ip: { address: 192.168.20.10, prefix: 24 }
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 192.168.30.10, prefix: 24 }
+  hosts:
+    - { device: PC-A, gateway: 192.168.10.1 }
+    - { device: PC-B, gateway: 192.168.20.1 }
+    - { device: SRV1, gateway: 192.168.30.1 }
+
+objectives:
+  - "Run OSPF in area 0 on R1, R2 and R3, so that each learns the networks of the others. Use no static routes."
+  - "Links: 10.0.12.0/30 (R1-R2), 10.0.23.0/30 (R2-R3) and 10.0.13.0/30 (R1-R3). Offices: 192.168.10.0/24 behind R1, 192.168.20.0/24 behind R2 and 192.168.30.0/24 behind R3. All addresses are set."
+  - "The office ports (Gi0/0/2 on each router) are advertised, but must not look for neighbours."
+  - "The line between R1 and R3 is slow. Traffic between their offices must go over R2 in both directions, and the slow line stays as a backup."
+  - "Check with `show ip ospf neighbor` and `show ip route`. Then shut a port on R2, see the backup take over, and turn the port on again."
+
+requirements:
+  # --- Neighbours (30 points) ---
+  - id: r1-r2
+    category: Neighbours
+    description: R1 and R2 must be OSPF neighbours
+    points: 10
+    type: ospf_neighbor
+    device: R1
+    neighbor: R2
+
+  - id: r2-r3
+    category: Neighbours
+    description: R2 and R3 must be OSPF neighbours
+    points: 10
+    type: ospf_neighbor
+    device: R2
+    neighbor: R3
+
+  - id: r1-r3
+    category: Neighbours
+    description: R1 and R3 must be OSPF neighbours
+    points: 10
+    type: ospf_neighbor
+    device: R1
+    neighbor: R3
+
+  # --- Routes (30 points) ---
+  - id: r1-to-servers
+    category: Routes
+    description: R1 must reach 192.168.30.0/24 over R2
+    points: 10
+    type: ospf_route
+    device: R1
+    network: 192.168.30.0/24
+    next_hop: 10.0.12.2
+
+  - id: r3-to-office-a
+    category: Routes
+    description: R3 must reach 192.168.10.0/24 over R2
+    points: 10
+    type: ospf_route
+    device: R3
+    network: 192.168.10.0/24
+    next_hop: 10.0.23.1
+
+  - id: r2-to-office-a
+    category: Routes
+    description: R2 must learn 192.168.10.0/24
+    points: 5
+    type: ospf_route
+    device: R2
+    network: 192.168.10.0/24
+
+  - id: r1-to-office-b
+    category: Routes
+    description: R1 must learn 192.168.20.0/24
+    points: 5
+    type: ospf_route
+    device: R1
+    network: 192.168.20.0/24
+
+  # --- Passive interfaces (15 points) ---
+  - id: r1-passive
+    category: Passive Interfaces
+    description: R1 Gi0/0/2 must be a passive interface
+    points: 5
+    type: ospf_passive
+    device: R1
+    interface: GigabitEthernet0/0/2
+
+  - id: r2-passive
+    category: Passive Interfaces
+    description: R2 Gi0/0/2 must be a passive interface
+    points: 5
+    type: ospf_passive
+    device: R2
+    interface: GigabitEthernet0/0/2
+
+  - id: r3-passive
+    category: Passive Interfaces
+    description: R3 Gi0/0/2 must be a passive interface
+    points: 5
+    type: ospf_passive
+    device: R3
+    interface: GigabitEthernet0/0/2
+
+  # --- Connectivity (25 points) ---
+  - id: pc-a-reaches-srv1
+    category: Connectivity
+    description: PC-A must reach SRV1
+    points: 10
+    type: connectivity
+    source: PC-A
+    destination: SRV1
+
+  - id: pc-b-reaches-srv1
+    category: Connectivity
+    description: PC-B must reach SRV1
+    points: 10
+    type: connectivity
+    source: PC-B
+    destination: SRV1
+
+  - id: pc-a-reaches-pc-b
+    category: Connectivity
+    description: PC-A must reach PC-B
+    points: 5
+    type: connectivity
+    source: PC-A
+    destination: PC-B
+
+grading:
+  total: 100

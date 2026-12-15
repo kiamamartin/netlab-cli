@@ -889,6 +889,7 @@ def base_specs(device_type: DeviceType | None) -> list:
     """
     from netlab.core.enums import ConfigMode
     from netlab.ios.dhcp import dhcp_host_specs, dhcp_router_specs
+    from netlab.ios.ospf import ospf_specs
     from netlab.ios.parser import (
         CommandSpec,
         validate_hostname_argument,
@@ -925,6 +926,7 @@ def base_specs(device_type: DeviceType | None) -> list:
             ConfigMode.STANDARD_ACL_CONFIG,
             ConfigMode.EXTENDED_ACL_CONFIG,
             ConfigMode.DHCP_CONFIG,
+            ConfigMode.ROUTER_CONFIG,
         ]
     for mode in config_modes:
         specs.append(CommandSpec(name="exit", mode=mode, pattern=("e",),
@@ -958,6 +960,7 @@ def base_specs(device_type: DeviceType | None) -> list:
     if router:
         specs.extend(router_specs())
         specs.extend(dhcp_router_specs())
+        specs.extend(ospf_specs())
     if device_type is None or device_type in (DeviceType.PC, DeviceType.SERVER):
         specs.extend(host_specs())
         specs.extend(dhcp_host_specs())
