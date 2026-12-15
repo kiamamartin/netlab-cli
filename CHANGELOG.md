@@ -7,6 +7,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- GitHub Actions runs the linter, the tests and a package install check on every
+  push and pull request.
 - Two troubleshooting labs, `ccna-tshoot-001` (one fault) and `ccna-tshoot-002`
   (three). `netlab list --difficulty` accepts `troubleshooting` and `exam`.
 - Labs can start with router subinterfaces already configured, using

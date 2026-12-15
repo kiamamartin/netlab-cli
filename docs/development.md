@@ -42,6 +42,11 @@ uv run ruff check .
 Type checking (mypy/pyright) is adopted before the IOS CLI milestone — see the quality gates in
 `docs/architecture-review.md`.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push and pull request. It lints and tests on Python 3.12
+and 3.14, then installs the built wheel and checks that the bundled labs are listed.
+
 ## Conventions
 
 - **Domain-first.** The CLI and application services depend on the domain; the domain depends on
