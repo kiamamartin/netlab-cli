@@ -56,6 +56,10 @@ initial_state:                 # optional pre-configuration (troubleshooting lab
       shutdown: true
       switchport: { mode: access, access_vlan: 10 }
       ip: { address: 192.168.10.5, prefix: 24 }
+    - device: R1
+      interface: Gi0/0/0.10      # subinterfaces are created here, with their 802.1Q tag
+      encapsulation: 10
+      ip: { address: 192.168.10.1, prefix: 24 }
   hosts:
     - { device: PC-A, gateway: 192.168.10.1 }
 
@@ -126,6 +130,19 @@ nothing. Pair it with specific requirements so that a nearly finished lab still 
 
 A file that fails any of this is refused when it loads: `netlab list` reports it and it cannot be
 started.
+
+## Troubleshooting labs
+
+Put a finished network in `initial_state` with the faults built in, and set
+`difficulty: troubleshooting`.
+
+- **Grade symptoms, not settings.** The report shows what was expected and found for every lost
+  point, so a check on the broken setting gives the answer away. `connectivity` checks only say
+  "no reply"; `--hints` names the cause.
+- **Let each fault earn points alone**, so students can repair them in any order.
+- **Add a few low-value checks that already pass**, so working around the design costs something.
+
+See `scenarios/troubleshooting/` for examples.
 
 ## Changing a published lab
 

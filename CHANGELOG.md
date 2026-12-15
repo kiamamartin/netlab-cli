@@ -7,6 +7,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- Two troubleshooting labs, `ccna-tshoot-001` (one fault) and `ccna-tshoot-002`
+  (three). `netlab list --difficulty` accepts `troubleshooting` and `exam`.
+- Labs can start with router subinterfaces already configured, using
+  `encapsulation` in `initial_state`.
 - `netlab tui <lab>` opens a lab full screen, with the network, the objectives and
   the console together. F1-F6 give help, switch device, submit and show hints, and
   the last submitted score stays on screen. It shares saved sessions with `start`

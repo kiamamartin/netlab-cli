@@ -126,11 +126,12 @@ def fail(message: str) -> NoReturn:
 
 
 def difficulty_style(difficulty: str) -> str:
-    """Rich style for a difficulty tag (beginner/intermediate/advanced)."""
+    """Rich style for a difficulty tag; unstyled levels are white."""
     return {
         "beginner": "green",
         "intermediate": "yellow",
         "advanced": "red",
+        "troubleshooting": "magenta",
     }.get(difficulty, "white")
 
 

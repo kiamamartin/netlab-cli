@@ -226,6 +226,7 @@ class InitialInterfaceSpec(BaseModel):
     description: str | None = None
     shutdown: bool | None = None
     switchport: InitialSwitchportSpec | None = None
+    encapsulation: int | None = Field(default=None, ge=MIN_VLAN, le=MAX_VLAN)  # 802.1Q tag
     ip: InitialIpSpec | None = None
 
     @field_validator("interface", mode="after")

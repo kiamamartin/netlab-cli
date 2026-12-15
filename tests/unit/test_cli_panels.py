@@ -41,7 +41,7 @@ class TestLabList:
         assert output.startswith("╭─ NetLab ")
         for text in ("Department VLAN Deployment", "beginner", "20m", "–"):
             assert text in _row(output, LAB)
-        assert len(output.splitlines()) < 12
+        assert len(output.splitlines()) < 20
         assert {len(line) for line in output.splitlines()} == {80}
 
     def test_shows_the_saved_score(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -63,7 +63,7 @@ class TestLabList:
         _terminal(monkeypatch)
         assert "Links:" not in _run("list")
         assert "Links:" not in _run("list", "--no-diagram")
-        assert _run("list", "--diagram").count("Links:") == 3
+        assert _run("list", "--diagram").count("Links:") == 5
 
     def test_broken_lab_is_still_reported(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

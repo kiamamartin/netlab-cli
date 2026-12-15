@@ -1,0 +1,202 @@
+# NetLab scenario: ccna-tshoot-002 — Three Tickets, One Server
+#
+# SPOILER: the faults are described below.
+#
+# Three PCs cannot reach SRV1, each for its own reason:
+#   PC-A  its default gateway is 192.168.10.254, which nobody has
+#   PC-B  R1 Gi0/0/0.20 tags VLAN 200 instead of VLAN 20
+#   PC-C  its switch port, SW1 Gi0/4, is shut down
+#
+# SRV1 itself is healthy, so every repair earns its 25 points on its own,
+# whatever order the student works in. Checks grade symptoms, not settings; see
+# ccna-tshoot-001 for why.
+#
+# Untouched, the lab scores 15: the checks that the design has been kept.
+
+id: ccna-tshoot-002
+title: Three Tickets, One Server
+version: 1
+
+difficulty: troubleshooting
+
+metadata:
+  estimated_minutes: 25
+  skills:
+    - troubleshooting
+    - vlan
+    - access-ports
+    - router-on-a-stick
+    - default-gateway
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+          description: Uplink-to-R1
+        - name: GigabitEthernet0/2
+          description: PC-A
+        - name: GigabitEthernet0/3
+          description: PC-B
+        - name: GigabitEthernet0/4
+          description: PC-C
+        - name: GigabitEthernet0/5
+          description: SRV1
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-B
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-C
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: R1:Gi0/0/0
+      destination: SW1:Gi0/1
+    - source: SW1:Gi0/2
+      destination: PC-A:Ethernet0
+    - source: SW1:Gi0/3
+      destination: PC-B:Ethernet0
+    - source: SW1:Gi0/4
+      destination: PC-C:Ethernet0
+    - source: SW1:Gi0/5
+      destination: SRV1:Ethernet0
+
+initial_state:
+  vlans:
+    - { device: SW1, vlan_id: 10, name: ADMIN }
+    - { device: SW1, vlan_id: 20, name: SALES }
+    - { device: SW1, vlan_id: 30, name: SERVERS }
+  interfaces:
+    - device: SW1
+      interface: GigabitEthernet0/1
+      switchport: { mode: trunk, allowed: "10,20,30" }
+    - device: SW1
+      interface: GigabitEthernet0/2
+      switchport: { mode: access, access_vlan: 10 }
+    - device: SW1
+      interface: GigabitEthernet0/3
+      switchport: { mode: access, access_vlan: 20 }
+    - device: SW1
+      interface: GigabitEthernet0/4
+      shutdown: true  # FAULT
+      switchport: { mode: access, access_vlan: 10 }
+    - device: SW1
+      interface: GigabitEthernet0/5
+      switchport: { mode: access, access_vlan: 30 }
+    - device: R1
+      interface: GigabitEthernet0/0/0.10
+      encapsulation: 10
+      ip: { address: 192.168.10.1, prefix: 24 }
+    - device: R1
+      interface: GigabitEthernet0/0/0.20
+      encapsulation: 200  # FAULT: should be 20
+      ip: { address: 192.168.20.1, prefix: 24 }
+    - device: R1
+      interface: GigabitEthernet0/0/0.30
+      encapsulation: 30
+      ip: { address: 192.168.30.1, prefix: 24 }
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 192.168.10.10, prefix: 24 }
+    - device: PC-B
+      interface: Ethernet0
+      ip: { address: 192.168.20.10, prefix: 24 }
+    - device: PC-C
+      interface: Ethernet0
+      ip: { address: 192.168.10.11, prefix: 24 }
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 192.168.30.10, prefix: 24 }
+  hosts:
+    - { device: PC-A, gateway: 192.168.10.254 }  # FAULT: should be .1
+    - { device: PC-B, gateway: 192.168.20.1 }
+    - { device: PC-C, gateway: 192.168.10.1 }
+    - { device: SRV1, gateway: 192.168.30.1 }
+
+objectives:
+  - "Trouble tickets: PC-A, PC-B and PC-C all report that they cannot reach SRV1 (192.168.30.10)."
+  - "The design: PC-A and PC-C are in VLAN 10, PC-B is in VLAN 20 and SRV1 is in VLAN 30."
+  - "VLAN 10 is 192.168.10.0/24, 20 is 192.168.20.0/24, 30 is 192.168.30.0/24; R1 is .1 in each."
+  - There are three separate faults. Find each one with ping and show commands.
+  - Fix them without changing the design, then confirm with ping before submitting.
+
+requirements:
+  # --- The tickets (75 points) ---
+  - id: pc-a-reaches-srv1
+    category: Trouble Tickets
+    description: PC-A must reach SRV1
+    points: 25
+    type: connectivity
+    source: PC-A
+    destination: SRV1
+
+  - id: pc-b-reaches-srv1
+    category: Trouble Tickets
+    description: PC-B must reach SRV1
+    points: 25
+    type: connectivity
+    source: PC-B
+    destination: SRV1
+
+  - id: pc-c-reaches-srv1
+    category: Trouble Tickets
+    description: PC-C must reach SRV1
+    points: 25
+    type: connectivity
+    source: PC-C
+    destination: SRV1
+
+  # --- Everything together (10 points) ---
+  - id: pc-a-reaches-pc-b
+    category: Between Departments
+    description: PC-A must reach PC-B
+    points: 10
+    type: connectivity
+    source: PC-A
+    destination: PC-B
+
+  # --- The design must survive the repair (15 points) ---
+  - id: r1-reaches-srv1
+    category: Design Kept
+    description: R1 must still reach SRV1
+    points: 5
+    type: connectivity
+    source: R1
+    destination: SRV1
+
+  - id: pc-b-stays-in-vlan20
+    category: Design Kept
+    description: SW1 Gi0/3 must stay an access port in VLAN 20
+    points: 5
+    type: access_vlan
+    device: SW1
+    interface: GigabitEthernet0/3
+    vlan_id: 20
+
+  - id: pc-a-keeps-its-address
+    category: Design Kept
+    description: PC-A must keep 192.168.10.10/24
+    points: 5
+    type: host_ip
+    device: PC-A
+    interface: Ethernet0
+    address: 192.168.10.10
+    prefix: 24
+
+grading:
+  total: 100

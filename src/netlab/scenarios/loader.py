@@ -181,7 +181,17 @@ def _apply_initial_interfaces(state: NetworkState, specs: list[InitialInterfaceS
     for spec in specs:
         try:
             device = state.device(spec.device)
+            if "." in spec.interface and spec.interface not in device.interfaces:
+                # Routers start without subinterfaces, so configuring one creates it.
+                if not isinstance(device, Router):
+                    raise TypeError(f"{spec.device} is not a router")
+                parent = device.get_interface(spec.interface.rsplit(".", 1)[0])
+                device.add_interface(Interface(name=spec.interface, parent=parent.name))
             interface = device.get_interface(spec.interface)
+            if spec.encapsulation is not None:
+                if not interface.is_subinterface:
+                    raise ValueError("encapsulation is only valid on subinterfaces")
+                interface.encapsulation_vlan = spec.encapsulation
             if spec.description is not None:
                 interface.description = spec.description
             if spec.shutdown is not None:

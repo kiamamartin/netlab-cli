@@ -27,7 +27,7 @@ from netlab.scenarios import (
     discover_scenarios,
     resolve_scenario,
 )
-from netlab.scenarios.schema import Scenario
+from netlab.scenarios.schema import Difficulty, Scenario
 
 
 def _version_callback(value: bool) -> None:
@@ -131,10 +131,10 @@ def _difficulty_filter(value: str | None) -> str | None:
     if value is None:
         return None
     lowered = value.lower()
-    if lowered not in ("beginner", "intermediate", "advanced"):
+    levels = [level.value for level in Difficulty]
+    if lowered not in levels:
         raise typer.BadParameter(
-            f"invalid difficulty {value!r} "
-            "(expected: beginner, intermediate or advanced)"
+            f"invalid difficulty {value!r} (expected: {', '.join(levels)})"
         )
     return lowered
 
@@ -214,7 +214,7 @@ def list_scenarios(
         typer.Option(
             case_sensitive=False,
             help="Only show scenarios with this difficulty "
-            "(beginner, intermediate or advanced).",
+            "(beginner, intermediate, advanced, exam or troubleshooting).",
         ),
     ] = None,
     diagram: Annotated[
