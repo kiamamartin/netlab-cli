@@ -10,6 +10,7 @@ passed as strings, Rich would read ``[brackets]`` in them as markup.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 
 from rich import box
@@ -20,11 +21,14 @@ from rich.text import Text
 
 from netlab.cli import ui
 from netlab.diagram import render_diagram
+from netlab.grading.models import Assessment
 from netlab.scenarios.schema import Scenario
 
 MIN_WIDTH = 80
 MAX_WIDTH = 100
 _ACCENT = "cyan"
+_BAR_WIDTH = 20
+_PROMPT = re.compile(r"(?P<host>[^(>#]+)(?P<mode>\([^)]*\))?(?P<rest>.*)")
 
 
 def enabled() -> bool:
@@ -136,4 +140,96 @@ def welcome(scenario: Scenario, hostname: str, *, resumed: bool = False) -> None
     ui.out.print(footer, highlight=False)
 
 
-__all__ = ["enabled", "lab_table", "score_style", "welcome"]
+def _bar(earned: int, possible: int) -> Text:
+    """Two different characters, so the bar also reads without colour."""
+    filled = _BAR_WIDTH * earned // possible if possible else 0
+    style = score_style(100 if earned >= possible else min(earned, 1))
+    return Text.assemble(("█" * filled, style), ("░" * (_BAR_WIDTH - filled), "bright_black"))
+
+
+def score_report(assessment: Assessment, hints: bool = False) -> str:
+    """The assessment as panels, returned as text for the session to print.
+
+    The score comes last so that a long list cannot scroll it out of view.
+    """
+    with ui.out.capture() as capture:
+        _to_fix_panel(assessment, hints=hints)
+        _score_panel(assessment)
+    return capture.get().rstrip("\n")
+
+
+def _score_panel(assessment: Assessment) -> None:
+    categories = Table.grid(padding=(0, 2))
+    categories.add_column()
+    categories.add_column(no_wrap=True)
+    categories.add_column(no_wrap=True, justify="right")
+    for category in assessment.categories:
+        categories.add_row(
+            Text(category.category),
+            _bar(category.earned, category.possible),
+            f"{category.earned}/{category.possible}",
+        )
+    passed = f"{len(assessment.passed_checks)} of {len(assessment.results)} checks passed"
+    _panel(
+        Group(Text(assessment.scenario_title, style="bold"), Text(), categories),
+        f"Score  {assessment.earned_points} / {assessment.total_points}",
+        style=score_style(assessment.percentage),
+        subtitle=passed,
+    )
+
+
+def _to_fix_panel(assessment: Assessment, *, hints: bool) -> None:
+    unmet = [*assessment.partial_checks, *assessment.failed_checks]
+    if not unmet:
+        return
+    rows = Table.grid(padding=(0, 1), expand=True)
+    rows.add_column(no_wrap=True)
+    rows.add_column(ratio=1)
+    rows.add_column(no_wrap=True, justify="right")
+    for result in unmet:
+        mark = Text("~", style="yellow") if result.is_partial else Text("✗", style="red")
+        rows.add_row(
+            mark,
+            Text(result.description or result.requirement_id, style="bold"),
+            Text(f"{result.points_earned}/{result.points_possible}", style="dim"),
+        )
+        facts = Table.grid(padding=(0, 2))
+        facts.add_column(no_wrap=True, style="dim")
+        facts.add_column()
+        for label, value, style in (
+            ("expected", result.expected, ""),
+            ("found", result.actual, ""),
+            ("hint", result.detail if hints else "", _ACCENT),
+        ):
+            if value:
+                facts.add_row(label, Text(value, style=style))
+        if facts.row_count:
+            # One width for every label column, with or without hints.
+            facts.columns[0].min_width = len("expected")
+            rows.add_row("", facts, "")
+    offer = not hints and any(result.detail for result in unmet)
+    _panel(rows, "To fix", style="red", subtitle="--hints shows how to fix these" if offer else "")
+
+
+def style_prompt(prompt: str) -> str:
+    """The prompt in colour blocks; its text stays exactly what IOS shows."""
+    match = _PROMPT.fullmatch(prompt)
+    assert match is not None
+    text = Text.assemble(
+        (match["host"], f"black on {_ACCENT}"),
+        (match["mode"] or "", "black on yellow"),
+        match["rest"],
+    )
+    with ui.out.capture() as capture:
+        ui.out.print(text, end="", soft_wrap=True, highlight=False)
+    return capture.get()
+
+
+__all__ = [
+    "enabled",
+    "lab_table",
+    "score_report",
+    "score_style",
+    "style_prompt",
+    "welcome",
+]

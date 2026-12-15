@@ -484,3 +484,36 @@ class TestSessionHistoryBuffer:
         session.execute(editor.get_text())
         # Duplicate submissions are retained (IOS-like history).
         assert list(session._buffer) == ["enable", "disable", "enable"]
+
+
+class _Recorder:
+    """Keeps the raw output stream."""
+
+    def __init__(self) -> None:
+        self.stream = ""
+
+    def write(self, text: str) -> None:
+        self.stream += text
+
+    def flush(self) -> None:
+        """Nothing is buffered."""
+
+
+@pytest.mark.parametrize("width", [20, 80])
+def test_coloured_prompt_moves_the_cursor_exactly_like_a_plain_one(
+    term_width, width: int
+) -> None:
+    term_width["columns"] = width
+    keys = [*"show ip interface brief", "\x01", *"do ", "\x05", "\x7f", "\x17", "\x03",
+            "\x1b[A", "\x1b[A", "\x1b[D", "x", "\x15", "\r"]
+    streams = []
+    for style in (str, lambda prompt: f"\x1b[30;46m{prompt}\x1b[0m"):
+        out = _Recorder()
+        editor = _TerminalEditor(io.StringIO(), ["enable", "configure terminal"], out, RENDERED)
+        editor.style_prompt = style
+        for key in keys:
+            editor.process(key)
+        streams.append(out.stream)
+    plain, coloured = streams
+    assert "\x1b[30;46m" in coloured
+    assert coloured.replace("\x1b[30;46m", "").replace("\x1b[0m", "") == plain

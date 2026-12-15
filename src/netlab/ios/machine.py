@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum, StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
@@ -57,6 +57,9 @@ from netlab.verification.show_ip import (
     show_running_config,
     show_startup_config,
 )
+
+if TYPE_CHECKING:  # grading is imported only when a lab is assessed
+    from netlab.grading.models import Assessment
 
 
 class _InputMode(Enum):
@@ -126,6 +129,9 @@ class _TerminalEditor:
         self.stdout = stdout or sys.stdout
         self.history = history  # written to by the session, read by the editor
         self.prompt = prompt
+        # Adds colour when the prompt is written. Cursor arithmetic always uses
+        # the plain prompt, so this must not change the visible text.
+        self.style_prompt: Callable[[str], str] = str
         self.state = _EditorState.EDIT
         self.text = ""
         self.cursor = 0
@@ -252,7 +258,7 @@ class _TerminalEditor:
         self.history_index = None
         self.search_prefix = None
         self.draft = ""
-        self.stdout.write(self.prompt)
+        self.stdout.write(self.style_prompt(self.prompt))
         self.stdout.flush()
         self._vis_row, self._vis_col = 0, len(self.prompt)
         self._render_rows = 1
@@ -302,7 +308,7 @@ class _TerminalEditor:
         prompt_len = len(self.prompt)
         cap = self._cap()
         chunks = [self.text[i : i + cap] for i in range(0, len(self.text), cap)] or [""]
-        parts = [self.prompt, chunks[0]]
+        parts = [self.style_prompt(self.prompt), chunks[0]]
         for chunk in chunks[1:]:
             parts.append("\n" + " " * prompt_len + chunk)
         end = prompt_len + len(self.text)
@@ -505,9 +511,11 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
         hostname: str,
         registry: CommandRegistry | None = None,
         scenario: Scenario | None = None,
+        render_report: Callable[[Assessment, bool], str] | None = None,
     ) -> None:
         self._state = state
         self._scenario = scenario
+        self._render_report = render_report
         self._device: Device = state.device(hostname)
         self.registry = registry or build_registry(self._device.device_type)
         self.mode = ConfigMode.USER_EXEC
@@ -941,8 +949,9 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
             raise InvalidInputError("no scenario is attached to this session")
         assert isinstance(scenario, Scenario)
         assessment = grade(scenario, self._state)
-        report = render_assessment(assessment, hints=bool(argument))
-        return report
+        if self._render_report is not None:
+            return self._render_report(assessment, bool(argument))
+        return render_assessment(assessment, hints=bool(argument))
 
     # --- Dispatch table ---------------------------------------------------------
 
@@ -1038,6 +1047,8 @@ def run_console(
     scenario: Scenario | None = None,
     on_success: Callable[[], None] | None = None,
     on_connect: Callable[[str], None] | None = None,
+    style_prompt: Callable[[str], str] = str,
+    render_report: Callable[[Assessment, bool], str] | None = None,
 ) -> None:
     """Run an interactive device session over ``lines``/``write``.
 
@@ -1053,11 +1064,14 @@ def run_console(
     ``assess``/``submit``. ``on_success`` is called after every accepted
     command (the CLI saves progress there). ``on_connect`` receives the device
     name when ``connect`` moves the session, before ``on_success``.
+    ``style_prompt`` may colour the prompt on a TTY without changing its text;
+    ``render_report`` replaces the plain report, given the assessment and
+    whether hints were asked for.
 
     Ends on ``exit`` in user EXEC (raising :class:`SessionExit`), on Ctrl-C or
     Ctrl-D on an empty line (TTY), or on end of input (pipe).
     """
-    session = CliSession(state, hostname, scenario=scenario)
+    session = CliSession(state, hostname, scenario=scenario, render_report=render_report)
 
     # Detect whether we are on a TTY and can use raw terminal mode.
     input_mode: _InputMode = _InputMode.PIPE
@@ -1081,6 +1095,7 @@ def run_console(
         session._terminal_editor = _TerminalEditor(
             sys.stdin, session._buffer, sys.stdout, session.prompt()
         )
+        session._terminal_editor.style_prompt = style_prompt
 
     try:
         while True:
@@ -1090,7 +1105,7 @@ def run_console(
                 # single-space separator) and the editor owns the rest of
                 # that row.
                 tty_prompt = f"{prompt} "
-                write(tty_prompt)
+                write(style_prompt(tty_prompt))
                 line, eof_requested = session._read_line(tty_prompt)
                 if eof_requested:
                     # Ctrl-C / Ctrl-D on an empty line ends the session,

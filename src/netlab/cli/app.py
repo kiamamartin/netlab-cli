@@ -434,6 +434,7 @@ def _run_session(
         nonlocal hostname
         hostname = device
 
+    framed = panels.enabled()
     try:
         run_console(
             state,
@@ -443,6 +444,8 @@ def _run_session(
             scenario=scenario,
             on_success=_autosaver(scenario.id, lambda: hostname, state, version),
             on_connect=connected,
+            style_prompt=panels.style_prompt if framed else str,
+            render_report=panels.score_report if framed else None,
         )
     except SessionExit:
         pass
@@ -959,7 +962,10 @@ def assess(
     _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
     _warn_if_changed(scenario, _snapshot.scenario_version)
     assessment = grade(scenario, state)
-    ui.line(render_assessment(assessment, hints=hints))
+    if panels.enabled():
+        typer.echo(panels.score_report(assessment, hints))
+    else:
+        ui.line(render_assessment(assessment, hints=hints))
 
 
 def main() -> None:

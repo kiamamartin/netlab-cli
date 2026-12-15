@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -127,3 +128,91 @@ def test_plain_text_when_piped_narrow_or_dumb(
     _terminal(monkeypatch)
     monkeypatch.setenv("TERM", "dumb")
     assert "╭" not in _run(*command)
+
+
+class TestScoreReport:
+    HALF_DONE = "enable\nconf t\nvlan 10\nvlan 20\ninterface gi0/1\nswitchport mode trunk\n"
+
+    def _panels(self, monkeypatch: pytest.MonkeyPatch, *options: str) -> str:
+        _run("start", LAB, "--device", "SW1", input=self.HALF_DONE)
+        _terminal(monkeypatch)
+        return _run("assess", LAB, *options)
+
+    def test_score_and_what_to_fix(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        output = self._panels(monkeypatch)
+        assert "/ 100" in _row(output, "╭─ Score ")
+        # A long list must not push the score out of view.
+        assert output.index("╭─ To fix ") < output.index("╭─ Score ")
+        assert "█" in _row(output, "VLAN Configuration")
+        assert "░" in _row(output, "Connectivity")
+        assert "0/10" in _row(output, "Connectivity")
+        assert "of 17 checks passed" in output
+        assert "✗ PC-A must reach PC-B" in output
+        assert "expected  PC-A can reach PC-B" in output
+        assert "found     no reply" in output
+        assert "~ SW1 Gi0/1 must allow VLANs 10 and 20" in output
+        assert "--hints" in output
+        assert {len(line) for line in output.splitlines()} == {80}
+
+    def test_hints(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        output = self._panels(monkeypatch, "--hints")
+        assert "hint      PC-B has no IP address" in output
+        assert "--hints" not in output
+
+    def test_same_facts_as_the_plain_report(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        _run("start", LAB, "--device", "SW1", input=self.HALF_DONE)
+        plain = _run("assess", LAB, "--hints")
+        _terminal(monkeypatch, width=100)
+        framed = " ".join(_run("assess", LAB, "--hints").replace("│", " ").split())
+        for label in ("expected:", "found:", "hint:"):
+            facts = [row.split(label, 1)[1].split() for row in plain.splitlines() if label in row]
+            assert facts
+            for fact in facts:
+                assert " ".join(fact) in framed
+
+    def test_perfect_score(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from netlab.cli import panels
+        from netlab.grading import grade
+        from netlab.scenarios import build_initial_state, load_scenario_file
+        from tests.scenarios.test_golden_ccna_vlan_001 import golden_configuration
+
+        scenario = load_scenario_file(SOURCE)
+        state = build_initial_state(scenario)
+        golden_configuration(state)
+        _terminal(monkeypatch)
+        output = Text.from_ansi(panels.score_report(grade(scenario, state))).plain
+        assert "100 / 100" in output
+        assert "17 of 17 checks passed" in output
+        assert "To fix" not in output
+        assert "--hints" not in output
+        assert "░" not in output
+
+    def test_inside_a_session(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        _terminal(monkeypatch)
+        output = _run(
+            "start", LAB, "--device", "SW1", input="enable\nsubmit\nconf t\ndo submit --hints\n"
+        )
+        assert output.count("╭─ Score ") == 2
+        assert output.count("╭─ To fix ") == 2
+        assert output.count("hint      PC-B has no IP address") == 1
+
+    def test_plain_when_piped(self) -> None:
+        _run("save", LAB, "--device", "SW1")
+        assert "NETLAB ASSESSMENT" in _run("assess", LAB)
+        piped = _run("resume", LAB, input="enable\nsubmit\n")
+        assert "NETLAB ASSESSMENT" in piped
+
+
+@pytest.mark.parametrize(
+    "prompt", ["SW1> ", "SW1# ", "SW1(config)# ", "CORE-1(config-if)# ", "R1(config-vlan)#"]
+)
+def test_prompt_colours_never_change_its_text(
+    monkeypatch: pytest.MonkeyPatch, prompt: str
+) -> None:
+    from netlab.cli import panels
+
+    _terminal(monkeypatch)
+    styled = panels.style_prompt(prompt)
+    assert "\x1b[" in styled
+    assert "\n" not in styled
+    assert re.sub(r"\x1b\[[\d;]*m", "", styled) == prompt

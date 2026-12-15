@@ -8,7 +8,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ### Added
 - Framed screens in terminals at least 80 columns wide: `netlab list` is a table
-  with saved scores, and starting a lab shows its network and objectives. Piped
+  with saved scores, starting a lab shows its network and objectives, and the
+  assessment shows score bars and what to fix. The prompt is coloured. Piped
   output and narrow windows keep the plain text.
 - Labs can grade reachability with a `connectivity` requirement ("PC-A must reach
   PC-B"). `--hints` names what is blocking the traffic.

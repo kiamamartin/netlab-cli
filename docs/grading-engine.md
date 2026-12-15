@@ -122,6 +122,9 @@ It performs no arithmetic — the label column is sized from the report's own
 content and the renderer has no terminal-width assumptions, so the same report
 works interactively, piped, and in tests.
 
+In a terminal at least 80 columns wide, `netlab.cli.panels.score_report` shows
+the same assessment as panels.
+
 In-session access: `assess` or `submit` in privileged EXEC (doc §55/§27). The
 session delegates to the engine and renders the result; it owns no scoring
 logic.
