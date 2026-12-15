@@ -42,6 +42,7 @@ To use `netlab` from any folder, install it as a tool with `uv tool install .`; 
 uv run netlab version
 uv run netlab list
 uv run netlab start ccna-vlan-001 --device SW1
+uv run netlab tui ccna-vlan-001    # the same lab, full screen
 uv run netlab status
 ```
 

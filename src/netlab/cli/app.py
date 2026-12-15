@@ -19,6 +19,7 @@ from rich.text import Text
 from netlab import __version__
 from netlab.cli import panels, ui
 from netlab.diagram import render_diagram
+from netlab.network.state import NetworkState
 from netlab.persistence import SessionSnapshot
 from netlab.scenarios import (
     build_initial_state,
@@ -26,6 +27,7 @@ from netlab.scenarios import (
     discover_scenarios,
     resolve_scenario,
 )
+from netlab.scenarios.schema import Scenario
 
 
 def _version_callback(value: bool) -> None:
@@ -357,19 +359,25 @@ def _refuse_to_overwrite(scenario_id: str, hostname: str, *, fresh: bool) -> Non
     raise typer.Exit(code=1)
 
 
-def _warn_if_changed(scenario: object, started_version: int | None) -> None:
-    """Say so when a lab was edited after this session began.
+def _changed_notice(scenario: object, started_version: int | None) -> str | None:
+    """What to say when a lab was edited after this session began.
 
     The saved work is graded by the lab as it is now, so the score can move
     without the student touching anything.
     """
     if started_version is None or started_version == scenario.version:
-        return
-    ui.warning(
+        return None
+    return (
         f"{scenario.id} has changed since you started it (version "
         f"{started_version}, now {scenario.version}), so your score may differ. "
         f"To start over on the new version: netlab reset {scenario.id}"
     )
+
+
+def _warn_if_changed(scenario: object, started_version: int | None) -> None:
+    notice = _changed_notice(scenario, started_version)
+    if notice is not None:
+        ui.warning(notice)
 
 
 def _autosaver(
@@ -698,26 +706,96 @@ def resume(
         netlab resume ccna-vlan-001
         netlab resume ccna-vlan-001 --device R1
     """
-    from netlab.persistence import load_session, session_lock
+    from netlab.persistence import session_lock
 
     scenario_id = _resolve_scenario_id(
         scenario_argument, scenario_id_option, command="resume"
     )
     with session_lock(scenario_id):
-        _snapshot, state = load_session(scenario_id)
-        _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
-        hostname = device if device is not None else _snapshot.hostname
-        names = [spec.name for spec in scenario.topology.devices]
-        if hostname not in names:
-            from netlab.persistence import PersistenceError
-
-            raise PersistenceError(
-                f"saved device {hostname!r} is not part of scenario "
-                f"{scenario_id!r} (devices: {', '.join(names)})"
-            )
+        scenario, hostname, state, version = _restore(scenarios_dir, scenario_id, device)
         _session_banner(scenario, hostname, resumed=True)
-        _warn_if_changed(scenario, _snapshot.scenario_version)
-        _run_session(scenario, hostname, state, _snapshot.scenario_version)
+        _warn_if_changed(scenario, version)
+        _run_session(scenario, hostname, state, version)
+
+
+def _restore(
+    scenarios_dir: Path, scenario_id: str, device: str | None
+) -> tuple[Scenario, str, NetworkState, int | None]:
+    """A saved session: ``(scenario, hostname, state, lab version it began on)``."""
+    from netlab.persistence import PersistenceError, load_session
+
+    snapshot, state = load_session(scenario_id)
+    _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
+    hostname = device if device is not None else snapshot.hostname
+    names = [spec.name for spec in scenario.topology.devices]
+    if hostname not in names:
+        raise PersistenceError(
+            f"saved device {hostname!r} is not part of scenario "
+            f"{scenario_id!r} (devices: {', '.join(names)})"
+        )
+    return scenario, hostname, state, snapshot.scenario_version
+
+
+def _is_interactive() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+@app.command()
+@_guard
+def tui(
+    scenario_argument: Annotated[
+        str | None,
+        typer.Argument(metavar="[SCENARIO-ID]", help="Scenario id to open."),
+    ] = None,
+    scenario_id_option: Annotated[
+        str | None,
+        typer.Option("--scenario-id", help="Scenario id (alternative to the "
+                     "positional argument)."),
+    ] = None,
+    device: Annotated[
+        str | None, typer.Option(help="Device hostname to connect to (e.g. SW1).")
+    ] = None,
+    scenarios_dir: ScenariosDir = None,  # type: ignore[assignment]
+) -> None:
+    """Open a lab full screen: network, objectives and console together.
+
+    Continues saved progress if there is any. ``start`` and ``resume`` open the
+    same session in the ordinary console.
+
+    Example::
+
+        netlab tui ccna-vlan-001
+    """
+    from netlab.persistence import has_session, save_session, session_lock
+
+    scenario_id = _resolve_scenario_id(scenario_argument, scenario_id_option, command="tui")
+    if not _is_interactive():
+        ui.fail(f"the full screen needs a terminal; use: netlab start {scenario_id}")
+
+    from netlab.cli.fullscreen import LabApp  # slow to load, so only when needed
+
+    with session_lock(scenario_id):
+        if has_session(scenario_id):
+            scenario, hostname, state, version = _restore(scenarios_dir, scenario_id, device)
+        else:
+            _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
+            hostname = _pick_device(scenario, device)
+            state, version = build_initial_state(scenario), scenario.version
+
+        def save(attached: str) -> None:
+            save_session(scenario_id, attached, state, version)
+
+        screen = LabApp(
+            scenario,
+            state,
+            hostname,
+            save=save,
+            notice=_changed_notice(scenario, version),
+        )
+        screen.run()
+        _end_session(scenario_id, screen.session.device.node_id, state, version)
+        if screen.return_code:
+            raise typer.Exit(code=screen.return_code)
 
 
 @app.command()

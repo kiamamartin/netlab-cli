@@ -129,6 +129,7 @@ a single rich printer plus a fixed message vocabulary, in the spirit of
 | `netlab list` / `netlab scenarios` | List available scenarios; invalid files are reported and skipped. In a terminal this is a table with saved scores (`--diagram` adds the topology diagrams). When piped it is plain text with the diagrams (`--no-diagram` hides them) | ✅ `netlab list` implemented |
 | `netlab console --scenario <id> --device <host>` | Interactive IOS-like session on one device of a scenario | ✅ implemented |
 | `netlab start <scenario>` | Load a scenario and start a managed lab session | ✅ implemented |
+| `netlab tui <id> [--device D]` | Open a lab full screen: network (● working link, ○ down), objectives and console. Continues saved progress if there is any. F3 shows or hides the side panels, which start hidden below 116 columns; Page Up/Down scroll; Ctrl-Q quits. Needs a terminal | ✅ implemented |
 | `netlab devices --scenario-id <id>` | List a scenario's devices and interfaces, followed by its topology diagram | ✅ implemented |
 | `netlab status [scenario]` | List every saved session, or detail one (device, save time, the score its saved state earns now, next-step hints) | ✅ implemented |
 | `netlab assess` / `netlab submit` | Run deterministic grading, show assessment; `--hints` adds the fixes | ✅ implemented (top-level `assess`; `submit` inside a session) |

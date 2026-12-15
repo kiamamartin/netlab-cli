@@ -1,0 +1,287 @@
+"""``netlab tui``: the same session engine and save file behind a full screen."""
+
+from __future__ import annotations
+
+import asyncio
+import subprocess
+import sys
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+import pytest
+from textual import events
+from textual.pilot import Pilot
+from typer.testing import CliRunner
+
+from netlab.cli import app as cli
+from netlab.cli.fullscreen import CommandInput, LabApp
+from netlab.core.errors import NetLabError
+from netlab.persistence import has_session, load_session, save_session, session_lock
+from netlab.scenarios import build_initial_state, load_scenario_file
+
+SCENARIOS_DIR = Path(__file__).parents[2] / "scenarios"
+LAB = "ccna-vlan-001"
+Script = Callable[[Pilot], Awaitable[None]]
+
+
+def _app(**options: object) -> LabApp:
+    scenario = load_scenario_file(SCENARIOS_DIR / "vlan" / f"{LAB}.yaml")
+    options.setdefault("save", lambda hostname: None)
+    return LabApp(scenario, build_initial_state(scenario), "SW1", **options)  # type: ignore[arg-type]
+
+
+def _drive(app: LabApp, script: Script, size: tuple[int, int] = (120, 40)) -> None:
+    async def run() -> None:
+        async with app.run_test(size=size) as pilot:
+            await pilot.pause()
+            await script(pilot)
+
+    asyncio.run(run())
+
+
+async def _type(pilot: Pilot, *commands: str) -> None:
+    for command in commands:
+        pilot.app.query_one(CommandInput).value = command
+        await pilot.press("enter")
+    await pilot.pause()
+
+
+def _log(app: LabApp) -> str:
+    return "\n".join(line.text.rstrip() for line in app.console_log.lines)
+
+
+class TestConsole:
+    def test_commands_change_the_network_and_echo(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            await pilot.press(*"enable", "enter")
+            await _type(pilot, "conf t", "vlan 10", "bogus", "do show vlan brief")
+            assert 10 in app.session.device.vlans  # type: ignore[attr-defined]
+            assert "SW1> enable\nSW1# conf t\nSW1(config)# vlan 10" in _log(app)
+            assert "% Invalid input detected at '^' marker.\n^" in _log(app)
+            assert "VLAN0010" in _log(app)
+            assert app.prompt_line == "SW1(config-vlan)# "
+
+        _drive(app, script)
+
+    def test_history(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            await _type(pilot, "enable", "show vlan brief")
+            field = app.query_one(CommandInput)
+            await pilot.press(*"pin", "up")
+            assert field.value == "show vlan brief"
+            await pilot.press("up", "up")
+            assert field.value == "enable"
+            await pilot.press("down", "down")
+            assert field.value == "pin"  # the unfinished line comes back
+
+        _drive(app, script)
+
+    def test_pasted_configuration_runs_line_by_line(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            field = app.query_one(CommandInput)
+            field.post_message(events.Paste("enable\nconf t\n!\nvlan 10\n name ADMIN\nvlan 2"))
+            await pilot.pause()
+            assert app.session.device.vlans[10].name == "ADMIN"  # type: ignore[attr-defined]
+            assert 2 not in app.session.device.vlans  # type: ignore[attr-defined]
+            assert field.value == "vlan 2"  # not finished until Enter
+
+        _drive(app, script)
+
+    def test_report_is_shown_in_the_console(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            await _type(pilot, "enable", "submit --hints")
+            for text in ("─ To fix ", "PC-B has no IP address", "─ Score ", "0 / 100"):
+                assert text in _log(app)
+
+        _drive(app, script)
+
+    def test_page_keys_scroll_the_console(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            await _type(pilot, "enable", "submit")
+            bottom = app.console_log.scroll_y
+            assert bottom > 0
+            await pilot.press("pageup")
+            assert app.console_log.scroll_y < bottom
+            await pilot.press("pagedown")
+            assert app.console_log.scroll_y == bottom
+
+        _drive(app, script, size=(120, 24))
+
+    def test_brackets_are_not_markup(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            await _type(pilot, "enable", "conf t", "interface gi0/1",
+                        "description [red]x[/red]", "do show running-config")
+            assert _log(app).count("description [red]x[/red]") == 2
+
+        _drive(app, script)
+
+
+class TestSidePanels:
+    def test_network_follows_the_session(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            assert "▶ SW1" in app.network_text.plain
+            assert "● Gi0/2 ─ PC-A Eth0" in app.network_text.plain
+            await _type(pilot, "enable", "conf t", "interface gi0/2", "shutdown")
+            assert "○ Gi0/2 ─ PC-A Eth0" in app.network_text.plain
+            assert "○ Eth0 ─ SW1 Gi0/2" in app.network_text.plain
+            await _type(pilot, "connect R1")
+            assert "▶ R1" in app.network_text.plain
+            assert "▶ SW1" not in app.network_text.plain
+
+        _drive(app, script)
+
+    @pytest.mark.parametrize(("width", "shown"), [(116, True), (115, False), (80, False)])
+    def test_map_never_squeezes_the_console(self, width: int, shown: bool) -> None:
+        """``show`` output is laid out for 80 columns."""
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            side = app.query_one("#side")
+            assert side.display is shown
+            assert app.console_log.scrollable_content_region.width >= 79
+            await pilot.press("f3")
+            assert side.display is not shown
+            assert app.query_one(CommandInput).has_focus
+
+        _drive(app, script, size=(width, 30))
+
+    def test_follows_resizes_until_the_student_chooses(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            side = app.query_one("#side")
+            await pilot.resize_terminal(90, 30)
+            assert not side.display
+            await pilot.resize_terminal(130, 30)
+            assert side.display
+            await pilot.press("f3")
+            await pilot.resize_terminal(140, 30)
+            assert not side.display
+
+        _drive(app, script)
+
+
+class TestSavingAndLeaving:
+    def test_saves_after_accepted_commands_only(self) -> None:
+        saved: list[str] = []
+        app = _app(save=saved.append)
+
+        async def script(pilot: Pilot) -> None:
+            await _type(pilot, "enable", "bogus", "", "! note", "connect R1")
+            assert saved == ["SW1", "R1"]
+
+        _drive(app, script)
+
+    def test_failed_save_is_reported_once(self) -> None:
+        def fail(hostname: str) -> None:
+            raise NetLabError("disk full")
+
+        app = _app(save=fail)
+
+        async def script(pilot: Pilot) -> None:
+            await _type(pilot, "enable", "disable")
+            assert _log(app).count("progress is not on disk: disk full") == 1
+
+        _drive(app, script)
+
+    @pytest.mark.parametrize("keys", [["ctrl+d"], ["ctrl+c"], ["ctrl+q"], [*"exit", "enter"]])
+    def test_ways_out(self, keys: list[str]) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            await pilot.press(*keys)
+            await pilot.pause()
+            assert not app.is_running
+
+        _drive(app, script)
+
+    def test_ctrl_c_only_clears_an_unfinished_line(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            await pilot.press(*"conf", "ctrl+c")
+            assert app.query_one(CommandInput).value == ""
+            assert app.is_running
+
+        _drive(app, script)
+
+    def test_notice_is_visible(self) -> None:
+        app = _app(notice="this lab has changed")
+
+        async def script(pilot: Pilot) -> None:
+            assert "this lab has changed" in _log(app)
+
+        _drive(app, script)
+
+
+class TestCommand:
+    @pytest.fixture()
+    def opened(self, monkeypatch: pytest.MonkeyPatch) -> list[LabApp]:
+        """Runs the command without drawing; the app types ``enable``."""
+        apps: list[LabApp] = []
+
+        def run(self: LabApp) -> None:
+            apps.append(self)
+            self.session.execute("enable")
+            with pytest.raises(NetLabError), session_lock(LAB):
+                pass
+
+        monkeypatch.setattr(LabApp, "run", run)
+        monkeypatch.setattr(cli, "_is_interactive", lambda: True)
+        return apps
+
+    @staticmethod
+    def _tui(*args: str, code: int = 0) -> str:
+        result = CliRunner().invoke(
+            cli.app, ["tui", *args, "--scenarios-dir", str(SCENARIOS_DIR)]
+        )
+        assert result.exit_code == code, result.output
+        return result.output
+
+    def test_starts_saves_and_says_farewell(self, opened: list[LabApp]) -> None:
+        assert "progress saved" in self._tui(LAB, "--device", "R1")
+        assert opened[0].session.device.node_id == "R1"
+        snapshot, _state = load_session(LAB)
+        assert snapshot.hostname == "R1"
+        assert snapshot.scenario_version == 3
+
+    def test_continues_saved_progress(self, opened: list[LabApp]) -> None:
+        state = build_initial_state(load_scenario_file(SCENARIOS_DIR / "vlan" / f"{LAB}.yaml"))
+        state.device("SW1").create_vlan(10)  # type: ignore[attr-defined]
+        save_session(LAB, "PC-A", state, 2)
+        self._tui(LAB)
+        assert opened[0].session.device.node_id == "PC-A"
+        snapshot, restored = load_session(LAB)
+        assert 10 in restored.device("SW1").vlans  # type: ignore[attr-defined]
+        assert snapshot.scenario_version == 2
+        assert "has changed since you started it" in (opened[0].notice or "")
+
+    def test_needs_a_terminal(self) -> None:
+        assert f"netlab start {LAB}" in self._tui(LAB, code=1)
+        assert not has_session(LAB)
+
+    def test_crash_keeps_progress_and_fails(
+        self, opened: list[LabApp], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(LabApp, "return_code", 1)
+        self._tui(LAB, code=1)
+        assert has_session(LAB)
+
+
+def test_other_commands_do_not_load_textual() -> None:
+    code = "import sys, netlab.cli.app; sys.exit('textual' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0

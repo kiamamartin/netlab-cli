@@ -7,6 +7,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- `netlab tui <lab>` opens a lab full screen, with the network, the objectives and
+  the console together. It shares saved sessions with `start` and `resume`. Adds
+  the `textual` dependency.
 - Framed screens in terminals at least 80 columns wide: `netlab list` is a table
   with saved scores, starting a lab shows its network and objectives, and the
   assessment shows score bars and what to fix. The prompt is coloured. Piped

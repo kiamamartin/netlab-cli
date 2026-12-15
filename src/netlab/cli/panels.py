@@ -40,19 +40,25 @@ def _width() -> int:
     return min(ui.out.width, MAX_WIDTH)
 
 
+def _framed(
+    content: RenderableType, title: str, *, style: str = _ACCENT, subtitle: str = ""
+) -> Panel:
+    return Panel(
+        content,
+        title=Text(title, style="bold"),
+        title_align="left",
+        subtitle=Text(subtitle, style="dim") if subtitle else None,
+        subtitle_align="right",
+        border_style=style,
+    )
+
+
 def _panel(
     content: RenderableType, title: str, *, style: str = _ACCENT, subtitle: str = ""
 ) -> None:
     ui.out.print(
-        Panel(
-            content,
-            title=Text(title, style="bold"),
-            title_align="left",
-            subtitle=Text(subtitle, style="dim") if subtitle else None,
-            subtitle_align="right",
-            border_style=style,
-            width=_width(),
-        ),
+        _framed(content, title, style=style, subtitle=subtitle),
+        width=_width(),
         highlight=False,
     )
 
@@ -153,12 +159,17 @@ def score_report(assessment: Assessment, hints: bool = False) -> str:
     The score comes last so that a long list cannot scroll it out of view.
     """
     with ui.out.capture() as capture:
-        _to_fix_panel(assessment, hints=hints)
-        _score_panel(assessment)
+        ui.out.print(score_panels(assessment, hints=hints), width=_width(), highlight=False)
     return capture.get().rstrip("\n")
 
 
-def _score_panel(assessment: Assessment) -> None:
+def score_panels(assessment: Assessment, *, hints: bool = False) -> Group:
+    """The assessment as panels that fill the width they are given."""
+    to_fix = _to_fix_panel(assessment, hints=hints)
+    return Group(*([to_fix] if to_fix else []), _score_panel(assessment))
+
+
+def _score_panel(assessment: Assessment) -> Panel:
     categories = Table.grid(padding=(0, 2))
     categories.add_column()
     categories.add_column(no_wrap=True)
@@ -170,7 +181,7 @@ def _score_panel(assessment: Assessment) -> None:
             f"{category.earned}/{category.possible}",
         )
     passed = f"{len(assessment.passed_checks)} of {len(assessment.results)} checks passed"
-    _panel(
+    return _framed(
         Group(Text(assessment.scenario_title, style="bold"), Text(), categories),
         f"Score  {assessment.earned_points} / {assessment.total_points}",
         style=score_style(assessment.percentage),
@@ -178,10 +189,10 @@ def _score_panel(assessment: Assessment) -> None:
     )
 
 
-def _to_fix_panel(assessment: Assessment, *, hints: bool) -> None:
+def _to_fix_panel(assessment: Assessment, *, hints: bool) -> Panel | None:
     unmet = [*assessment.partial_checks, *assessment.failed_checks]
     if not unmet:
-        return
+        return None
     rows = Table.grid(padding=(0, 1), expand=True)
     rows.add_column(no_wrap=True)
     rows.add_column(ratio=1)
@@ -208,26 +219,34 @@ def _to_fix_panel(assessment: Assessment, *, hints: bool) -> None:
             facts.columns[0].min_width = len("expected")
             rows.add_row("", facts, "")
     offer = not hints and any(result.detail for result in unmet)
-    _panel(rows, "To fix", style="red", subtitle="--hints shows how to fix these" if offer else "")
+    return _framed(
+        rows, "To fix", style="red", subtitle="--hints shows how to fix these" if offer else ""
+    )
 
 
-def style_prompt(prompt: str) -> str:
+def prompt_text(prompt: str) -> Text:
     """The prompt in colour blocks; its text stays exactly what IOS shows."""
     match = _PROMPT.fullmatch(prompt)
     assert match is not None
-    text = Text.assemble(
+    return Text.assemble(
         (match["host"], f"black on {_ACCENT}"),
         (match["mode"] or "", "black on yellow"),
         match["rest"],
     )
+
+
+def style_prompt(prompt: str) -> str:
+    """:func:`prompt_text` as terminal text for the line console."""
     with ui.out.capture() as capture:
-        ui.out.print(text, end="", soft_wrap=True, highlight=False)
+        ui.out.print(prompt_text(prompt), end="", soft_wrap=True, highlight=False)
     return capture.get()
 
 
 __all__ = [
     "enabled",
     "lab_table",
+    "prompt_text",
+    "score_panels",
     "score_report",
     "score_style",
     "style_prompt",
