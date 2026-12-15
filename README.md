@@ -39,10 +39,12 @@ installing, use `uv sync` once and then `uv run netlab ...`.
 ## Your first lab
 
 ```bash
-netlab tui                                # choose a lab on the start screen
-netlab tui ccna-vlan-001                  # or open one directly, as in the picture
+netlab tui                                # choose a lab on the start screen, pictured below
+netlab tui ccna-vlan-001                  # or open one directly, as pictured above
 netlab start ccna-vlan-001 --device SW1   # or as a plain console
 ```
+
+![The start screen with the logo, the labs with their scores, and details of one lab](docs/images/start.svg)
 
 All of them open the same lab and share its saved progress. The objectives say what the network should
 do; how you get there is up to you. A first step on the switch:

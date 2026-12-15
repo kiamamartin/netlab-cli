@@ -54,10 +54,11 @@ clear it. Each check in a troubleshooting lab counts towards the topic Troublesh
 
 ## Full-screen app
 
-`netlab tui` starts with the list of labs, with your current score for each. `↑` and `↓` choose,
-`Enter` opens the lab or continues it, and `q` quits. From 116 columns, a panel shows the topics,
+`netlab tui` opens the start screen. Each lab has a light: ○ not started, yellow for started, green
+for complete and red for unreadable progress. `↑` and `↓` choose, `Enter` opens the lab or continues
+it, and `q` quits. From 116 columns, a panel shows the topics,
 devices and objectives of the chosen lab. Leaving a lab leads back to the list, unless it was opened
-with `netlab tui <lab>`.
+with `netlab tui <lab>`. `TEXTUAL_ANIMATIONS=none` switches the moving parts off.
 
 A lab shows the network (● working link, ○ down), the objectives and the console together.
 

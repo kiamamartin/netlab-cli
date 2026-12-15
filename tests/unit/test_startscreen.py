@@ -15,7 +15,15 @@ from typer.testing import CliRunner
 
 from netlab.cli import app as cli
 from netlab.cli.fullscreen import LabApp
-from netlab.cli.startscreen import LEARNING_ORDER, StartApp
+from netlab.cli.startscreen import (
+    LEARNING_ORDER,
+    LOGO,
+    SMALL_LOGO,
+    TAGLINE,
+    StartApp,
+    cable_text,
+    logo_text,
+)
 from netlab.persistence import has_session, load_session, session_lock, session_path
 from netlab.scenarios import discover_scenarios
 
@@ -68,8 +76,11 @@ class TestScreen:
             assert "Connect Two Offices" in rows["ccna-route-001"]
             assert "intermediate" in rows["ccna-route-001"]
             assert "–" in rows["ccna-route-001"]
-            assert f"2 of {len(LABS)} labs started" in shown
-            assert "Enter opens" in shown
+            assert "1 complete  1 started" in shown
+            assert f"{len(LABS) - 2} to go" in shown
+            assert "Enter continues" in shown
+            assert (LOGO if size[1] >= 30 else SMALL_LOGO)[0].strip() in shown
+            assert TAGLINE in shown
 
         _drive(app, script, size)
 
@@ -83,6 +94,7 @@ class TestScreen:
             shown = _screen(app)
             assert "Guests may open the web page" not in shown
             assert "PC-A, PC-B, PC-C" in shown
+            assert "Enter starts" in shown
             await pilot.resize_terminal(80, 24)
             await pilot.pause()
             assert not app.query_one("#details").display
@@ -121,6 +133,68 @@ class TestScreen:
         _drive(app, script)
 
 
+class TestBranding:
+    @pytest.mark.parametrize("logo", [LOGO, SMALL_LOGO])
+    def test_logo_is_a_rectangle(self, logo: tuple[str, ...]) -> None:
+        assert len({len(line) for line in logo}) == 1
+        for lit in (0, 10, None):  # lighting up changes colours only
+            assert logo_text(logo, lit).plain == "\n".join(logo)
+
+    @pytest.mark.parametrize("width", [0, 40, 76, 116, 200])
+    def test_the_packet_moves_without_moving_the_cable(self, width: int) -> None:
+        still = cable_text(width).plain
+        assert len(still) == max(width, 24)
+        for packet in range(width + 5):
+            moving = cable_text(width, packet).plain
+            assert moving.replace("●", "─") == still
+        assert "●" not in still
+
+    @pytest.mark.parametrize("size", [(99, 40), (69, 40), (40, 15), (10, 5), (3, 2)])
+    def test_small_windows(self, size: tuple[int, int]) -> None:
+        app = _app(intro=True)
+
+        async def script(pilot: Pilot) -> None:
+            await pilot.resize_terminal(*size)
+            await pilot.press("down", "down")
+            await asyncio.sleep(0.2)
+            assert app.query_one("#logo").size.height <= len(SMALL_LOGO)
+            assert app.query_one("#hero").size.height <= 3
+            await pilot.resize_terminal(120, 40)  # and large again
+            await pilot.pause()
+            assert app.query_one("#logo").size.height == len(LOGO)
+            await pilot.press("enter")
+            await pilot.pause()
+
+        _drive(app, script)
+        assert app.return_value == LEARNING_ORDER[2]
+
+    def test_everything_comes_to_rest(self) -> None:
+        app = _app(intro=True)
+
+        async def script(pilot: Pilot) -> None:
+            assert app._logo_timer is not None
+            await pilot.press("down")
+            for _ in range(200):
+                await asyncio.sleep(0.05)
+                if app._packet is None and app._lit >= len(LOGO[0]):
+                    break
+            assert app._packet is None
+            assert app._lit >= len(LOGO[0])
+            assert "●" not in _screen(app)
+
+        _drive(app, script)
+
+    def test_animations_can_be_switched_off(self) -> None:
+        app = _app()
+        app.animation_level = "none"
+
+        async def script(pilot: Pilot) -> None:
+            await pilot.press("down")
+            assert app._packet is None
+
+        _drive(app, script)
+
+
 class TestCommand:
     @pytest.fixture()
     def shown(self, monkeypatch: pytest.MonkeyPatch) -> list[StartApp]:
@@ -148,6 +222,8 @@ class TestCommand:
         assert self._tui() == ""
         first, second = shown
         assert first._selected is None and first._notice is None
+        assert first._lit == 0  # the logo lights up once, not on every return
+        assert second._lit == len(LOGO[0])
         assert second._selected == "ccna-nat-001"
         assert "ccna-nat-001 is saved" in str(second._notice)
         assert {lab.id: score for lab, score in second.labs}["ccna-nat-001"] == 10

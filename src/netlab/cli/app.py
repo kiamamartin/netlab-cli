@@ -819,12 +819,15 @@ def _start_screen(scenarios_dir: Path) -> None:
         )
     snapshots, _problems = list_sessions()
     selected = next((snapshot.scenario_id for snapshot in snapshots), None)
+    intro = True
     while True:
         screen = StartApp(
             [(scenario, _saved_score(scenario)) for _path, scenario in loaded],
             selected=selected,
             notice=notice,
+            intro=intro,
         )
+        intro = False
         selected = screen.run()
         if screen.return_code:
             raise typer.Exit(code=screen.return_code)
