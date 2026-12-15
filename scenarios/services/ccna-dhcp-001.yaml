@@ -1,0 +1,138 @@
+# NetLab scenario: ccna-dhcp-001 — Addresses for Everyone
+#
+#   PC-A --- SW1 --- R1 ------------- R2 --- PC-C
+#   PC-B ---/        10.0.0.0/30
+#   192.168.10.0/24                   192.168.20.0/24
+#
+# R1 serves both offices. Its own office needs a pool; the office behind R2
+# also needs a relay, because a DHCP request is a broadcast and R2 does not
+# pass it on by itself. Routing between the offices already works.
+
+id: ccna-dhcp-001
+title: Addresses for Everyone
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 25
+  skills:
+    - dhcp
+    - default-gateway
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: R2
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-B
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-C
+      type: pc
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: R1:Gi0/0/0
+      destination: R2:Gi0/0/0
+    - source: R1:Gi0/0/1
+      destination: SW1:Gi0/1
+    - source: SW1:Gi0/2
+      destination: PC-A:Ethernet0
+    - source: SW1:Gi0/3
+      destination: PC-B:Ethernet0
+    - source: R2:Gi0/0/1
+      destination: PC-C:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: R1
+      interface: GigabitEthernet0/0/0
+      description: Link-to-R2
+      ip: { address: 10.0.0.1, prefix: 30 }
+    - device: R1
+      interface: GigabitEthernet0/0/1
+      description: Office-1
+      ip: { address: 192.168.10.1, prefix: 24 }
+    - device: R2
+      interface: GigabitEthernet0/0/0
+      description: Link-to-R1
+      ip: { address: 10.0.0.2, prefix: 30 }
+    - device: R2
+      interface: GigabitEthernet0/0/1
+      description: Office-2
+      ip: { address: 192.168.20.1, prefix: 24 }
+  routes:
+    - { device: R1, network: 192.168.20.0/24, next_hop: 10.0.0.2 }
+    - { device: R2, network: 192.168.10.0/24, next_hop: 10.0.0.1 }
+
+objectives:
+  - "Make R1 the DHCP server for both offices: 192.168.10.0/24 (PC-A and PC-B) and 192.168.20.0/24 (PC-C)."
+  - "In each office keep addresses .1 to .10 out of DHCP; they are for routers and printers."
+  - "Clients get the router of their own office (.1) as default gateway and 203.0.113.53 as DNS server."
+  - "PC-C is behind R2, which does not pass broadcasts on. Give R2 the address of the DHCP server, 10.0.0.1."
+  - "Run `ip address dhcp` on each PC, check with `ipconfig` and `show ip dhcp binding`, then ping PC-C from PC-A."
+
+requirements:
+  - id: pc-a-lease
+    category: Office 1
+    description: PC-A must get its settings from DHCP
+    points: 30
+    type: dhcp_client
+    device: PC-A
+    first_address: 192.168.10.11
+    last_address: 192.168.10.254
+    gateway: 192.168.10.1
+    dns_server: 203.0.113.53
+
+  - id: pc-b-lease
+    category: Office 1
+    description: PC-B must get its settings from DHCP
+    points: 20
+    type: dhcp_client
+    device: PC-B
+    first_address: 192.168.10.11
+    last_address: 192.168.10.254
+    gateway: 192.168.10.1
+    dns_server: 203.0.113.53
+
+  - id: pc-c-lease
+    category: Office 2
+    description: PC-C must get its settings from DHCP through R2
+    points: 30
+    type: dhcp_client
+    device: PC-C
+    first_address: 192.168.20.11
+    last_address: 192.168.20.254
+    gateway: 192.168.20.1
+    dns_server: 203.0.113.53
+
+  - id: offices-connected
+    category: Connectivity
+    description: PC-A must reach PC-C
+    points: 20
+    type: connectivity
+    source: PC-A
+    destination: PC-C
+
+grading:
+  total: 100

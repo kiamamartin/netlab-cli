@@ -33,6 +33,7 @@ from netlab.devices.interface import (
     validate_vlan_id,
 )
 from netlab.devices.router import StaticRoute
+from netlab.network.dhcp import release_address
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from netlab.ios.machine import CliSession
@@ -367,18 +368,27 @@ class HostConfigMixin:
     session: CliSession
 
     def cmd_host_ip_address(self, argument: object) -> str:
+        if argument is None:
+            return self.session.request_host_address()
         address, prefix = argument  # type: ignore[misc]
         require_host_address(address, prefix)
         interface = self.session.default_host_interface()
+        release_address(self.session.state, self.session.require_host())
         interface.set_ip(address, prefix)
         return ""
 
     def cmd_host_no_ip_address(self, _argument: object) -> str:
         self.session.default_host_interface().clear_ip()
+        release_address(self.session.state, self.session.require_host())
         return ""
 
     def cmd_host_gateway(self, address: object) -> str:
-        self.session.require_host().default_gateway = address  # type: ignore[assignment]
+        host = self.session.require_host()
+        if host.uses_dhcp:
+            raise InvalidOperationError(
+                "The gateway comes from DHCP; configure a static address first"
+            )
+        host.default_gateway = address  # type: ignore[assignment]
         return ""
 
 
@@ -756,6 +766,7 @@ def host_specs() -> list:
     not mode-based, so the commands are available in both EXEC modes.
     """
     from netlab.core.enums import ConfigMode
+    from netlab.ios.dhcp import validate_host_address
     from netlab.ios.parser import CommandSpec
 
     specs: list = []
@@ -766,10 +777,10 @@ def host_specs() -> list:
                     name="ip address",
                     mode=exec_mode,
                     pattern=("ip", "a"),
-                    argument="A.B.C.D MASK",
-                    argument_min=2,
+                    argument="A.B.C.D MASK|dhcp",
                     argument_max=2,
-                    multi_validator=validate_ip_address_mask,
+                    multi_validator=validate_host_address,
+                    description="Set the address, or ask for one by DHCP",
                 ),
                 CommandSpec(
                     name="no ip address", mode=exec_mode, pattern=("no", "ip", "a")
@@ -877,6 +888,7 @@ def base_specs(device_type: DeviceType | None) -> list:
     ``None`` registers everything (used by tests and tooling).
     """
     from netlab.core.enums import ConfigMode
+    from netlab.ios.dhcp import dhcp_host_specs, dhcp_router_specs
     from netlab.ios.parser import (
         CommandSpec,
         validate_hostname_argument,
@@ -909,7 +921,11 @@ def base_specs(device_type: DeviceType | None) -> list:
     router = device_type is None or device_type is DeviceType.ROUTER
     config_modes = [ConfigMode.GLOBAL_CONFIG, ConfigMode.INTERFACE_CONFIG, ConfigMode.VLAN_CONFIG]
     if router:
-        config_modes += [ConfigMode.STANDARD_ACL_CONFIG, ConfigMode.EXTENDED_ACL_CONFIG]
+        config_modes += [
+            ConfigMode.STANDARD_ACL_CONFIG,
+            ConfigMode.EXTENDED_ACL_CONFIG,
+            ConfigMode.DHCP_CONFIG,
+        ]
     for mode in config_modes:
         specs.append(CommandSpec(name="exit", mode=mode, pattern=("e",),
                                  description="Leave this mode"))
@@ -941,8 +957,10 @@ def base_specs(device_type: DeviceType | None) -> list:
         specs.extend(switch_specs())
     if router:
         specs.extend(router_specs())
+        specs.extend(dhcp_router_specs())
     if device_type is None or device_type in (DeviceType.PC, DeviceType.SERVER):
         specs.extend(host_specs())
+        specs.extend(dhcp_host_specs())
     specs.extend(show_specs())
     return specs
 

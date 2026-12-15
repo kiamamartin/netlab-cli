@@ -166,6 +166,8 @@ class Interface(BaseModel):
     # Names of the access lists applied (routers); the lists need not exist
     access_group_in: str | None = None
     access_group_out: str | None = None
+    # DHCP servers that requests are passed on to (routers)
+    helper_addresses: list[IPv4Address] = Field(default_factory=list)
 
     # Subinterface state (routers)
     parent: str | None = None  # canonical name of the physical parent

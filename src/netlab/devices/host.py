@@ -14,6 +14,8 @@ class Host(Device):
     """
 
     default_gateway: IPv4Address | None = None
+    dns_server: IPv4Address | None = None  # only learned by DHCP
+    uses_dhcp: bool = False
 
 
 class PC(Host):

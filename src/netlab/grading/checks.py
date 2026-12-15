@@ -23,6 +23,7 @@ from netlab.devices.host import Host
 from netlab.devices.interface import format_vlan_list
 from netlab.devices.router import Router
 from netlab.devices.switch import Switch
+from netlab.network.dhcp import why_no_address
 from netlab.network.reachability import Traffic, stopped_by_access_list, why_unreachable
 from netlab.network.routing import active_static_routes
 from netlab.network.state import NetworkState
@@ -30,6 +31,7 @@ from netlab.scenarios.schema import (
     AccessPolicyRequirement,
     AccessVlanRequirement,
     ConnectivityRequirement,
+    DhcpClientRequirement,
     HostGatewayRequirement,
     HostIpRequirement,
     InterfaceModeRequirement,
@@ -573,12 +575,53 @@ def check_access_policy(state: NetworkState, requirement: object) -> CheckOutcom
     return CheckOutcome.partial(expected, actual, fraction=0.5, detail=detail)
 
 
+def check_dhcp_client(state: NetworkState, requirement: object) -> CheckOutcome:
+    """Full credit for a correct lease, half for one with a wrong setting."""
+    req: DhcpClientRequirement = requirement  # type: ignore[assignment]
+    device = _device(state, req.device)
+    expected = f"address {req.first_address} to {req.last_address}, gateway {req.gateway}"
+    if req.dns_server is not None:
+        expected += f", DNS server {req.dns_server}"
+    if not isinstance(device, Host):
+        return CheckOutcome.fail(expected, f"{req.device} is not an end host")
+    interface = next(iter(device.interfaces.values()), None)
+    renew = f"run ip address dhcp on {req.device}"
+    if interface is None or not device.uses_dhcp or interface.ip_address is None:
+        has_static = interface is not None and interface.has_ip
+        reason = why_no_address(state, device, interface) if interface is not None else None
+        return CheckOutcome.fail(
+            f"{expected} from DHCP",
+            "address configured by hand" if has_static else "no address",
+            detail=reason or f"an address is available; {renew}",
+        )
+    wrong: list[str] = []
+    advice: list[str] = []
+    if not req.first_address <= interface.ip_address <= req.last_address:
+        wrong.append(f"address {interface.ip_address}")
+        advice.append("the pool's network and the excluded addresses")
+    if device.default_gateway != req.gateway:
+        wrong.append(f"gateway {device.default_gateway or 'not set'}")
+        advice.append(f"default-router {req.gateway}")
+    if req.dns_server not in (None, device.dns_server):
+        wrong.append(f"DNS server {device.dns_server or 'not set'}")
+        advice.append(f"dns-server {req.dns_server}")
+    if wrong:
+        return CheckOutcome.partial(
+            expected, ", ".join(wrong), fraction=0.5,
+            detail=f"Check {' and '.join(advice)} in the DHCP configuration, then {renew}",
+        )
+    return CheckOutcome(
+        passed=True, expected=expected, actual=f"address {interface.ip_address} from DHCP"
+    )
+
+
 __all__ = [
     "CheckOutcome",
     "Validator",
     "check_access_policy",
     "check_access_vlan",
     "check_connectivity",
+    "check_dhcp_client",
     "check_host_gateway",
     "check_host_ip",
     "check_interface_mode",

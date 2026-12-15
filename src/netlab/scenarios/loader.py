@@ -314,6 +314,7 @@ _REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
     "trunk_allowed_vlans": _SWITCH,
     "host_ip": _HOST,
     "host_gateway": _HOST,
+    "dhcp_client": _HOST,
     "subinterface_encapsulation": (DeviceType.ROUTER,),
     "static_route": (DeviceType.ROUTER,),
 }

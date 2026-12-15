@@ -52,6 +52,7 @@ _TOPICS = {
     "static_route": "Static routes",
     "connectivity": "Connectivity",
     "access_policy": "Access lists",
+    "dhcp_client": "DHCP",
 }
 
 

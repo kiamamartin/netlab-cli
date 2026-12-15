@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from netlab.core.enums import DeviceType
 from netlab.devices.acl import AccessList
 from netlab.devices.base import Device
+from netlab.devices.dhcp import DhcpBinding, DhcpExclusion, DhcpPool
 
 
 class StaticRoute(BaseModel):
@@ -30,6 +31,9 @@ class Router(Device):
     device_type: DeviceType = DeviceType.ROUTER
     static_routes: list[StaticRoute] = Field(default_factory=list)
     access_lists: dict[str, AccessList] = Field(default_factory=dict)
+    dhcp_pools: dict[str, DhcpPool] = Field(default_factory=dict)
+    dhcp_excluded: list[DhcpExclusion] = Field(default_factory=list)
+    dhcp_bindings: list[DhcpBinding] = Field(default_factory=list)
 
     def add_static_route(self, route: StaticRoute) -> None:
         """Configure ``route``; the same next hop again only changes its distance."""

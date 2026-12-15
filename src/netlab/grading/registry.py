@@ -15,6 +15,7 @@ from netlab.grading.checks import (
     check_access_policy,
     check_access_vlan,
     check_connectivity,
+    check_dhcp_client,
     check_host_gateway,
     check_host_ip,
     check_interface_mode,
@@ -44,6 +45,7 @@ _REGISTRY: dict[str, ValidatorFn] = {
     "static_route": check_static_route,
     "connectivity": check_connectivity,
     "access_policy": check_access_policy,
+    "dhcp_client": check_dhcp_client,
 }
 
 

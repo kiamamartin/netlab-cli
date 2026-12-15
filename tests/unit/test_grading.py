@@ -155,7 +155,7 @@ class TestRegistry:
             "vlan_exists", "vlan_name", "interface_mode", "access_vlan",
             "trunk_native_vlan", "trunk_allowed_vlans", "ip_address",
             "host_ip", "host_gateway", "subinterface_encapsulation",
-            "static_route", "connectivity", "access_policy",
+            "static_route", "connectivity", "access_policy", "dhcp_client",
         }
         assert set(registered_types()) == expected
 

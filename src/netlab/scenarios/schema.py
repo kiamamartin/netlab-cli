@@ -48,6 +48,7 @@ class SkillTag(StrEnum):
     SUBNETTING = "subnetting"
     STATIC_ROUTING = "static-routing"
     ACCESS_LISTS = "access-lists"
+    DHCP = "dhcp"
     DEFAULT_GATEWAY = "default-gateway"
     MANAGEMENT = "management"
     SSH = "ssh"
@@ -447,6 +448,23 @@ class ConnectivityRequirement(RequirementBase):
     destination: str
 
 
+class DhcpClientRequirement(RequirementBase):
+    """A host that got its address from DHCP, with the right settings."""
+
+    type: Literal["dhcp_client"] = "dhcp_client"
+    device: str
+    first_address: IPv4Address
+    last_address: IPv4Address
+    gateway: IPv4Address
+    dns_server: IPv4Address | None = None
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.last_address < self.first_address:
+            raise ValueError("last_address is below first_address")
+        return self
+
+
 def parse_traffic(value: str) -> tuple[str, int | None]:
     """``icmp`` -> ``("icmp", None)``; ``tcp/80`` -> ``("tcp", 80)``."""
     protocol, slash, port = value.partition("/")
@@ -487,7 +505,8 @@ Requirement = Annotated[
     | SubinterfaceEncapsulationRequirement
     | StaticRouteRequirement
     | ConnectivityRequirement
-    | AccessPolicyRequirement,
+    | AccessPolicyRequirement
+    | DhcpClientRequirement,
     Field(discriminator="type"),
 ]
 

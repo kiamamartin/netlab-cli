@@ -50,7 +50,9 @@ def _config_lines(device: Device) -> list[str]:
                 if set(interface.allowed_vlans) != set(ALL_VLANS):
                     vlans = format_vlan_list(interface.allowed_vlans)
                     lines.append(f" switchport trunk allowed vlan {vlans}")
-        if interface.has_ip:
+        if isinstance(device, Host) and device.uses_dhcp:
+            lines.append(" ip address dhcp")
+        elif interface.has_ip:
             mask = _prefix_to_mask(interface.prefix_length or 0)
             lines.append(f" ip address {interface.ip_address} {mask}")
         if interface.encapsulation_vlan is not None:
@@ -61,7 +63,8 @@ def _config_lines(device: Device) -> list[str]:
         ):
             if applied is not None:
                 lines.append(f" ip access-group {applied} {direction}")
-    if isinstance(device, Host) and device.default_gateway is not None:
+        lines.extend(f" ip helper-address {address}" for address in interface.helper_addresses)
+    if isinstance(device, Host) and device.default_gateway and not device.uses_dhcp:
         lines.append(f"ip default-gateway {device.default_gateway}")
     if isinstance(device, Router):
         for route in device.static_routes:
@@ -69,8 +72,10 @@ def _config_lines(device: Device) -> list[str]:
             distance = f" {route.distance}" if route.distance != 1 else ""
             lines.append(f"{line} {route.next_hop}{distance}")
         # Imported here: netlab.ios imports this module.
+        from netlab.ios import dhcp
         from netlab.ios.acl import config_lines
 
+        lines.extend(dhcp.config_lines(device))
         for access_list in device.access_lists.values():
             lines.extend(config_lines(access_list))
     return lines

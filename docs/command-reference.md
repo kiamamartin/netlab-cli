@@ -258,6 +258,8 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 | `show ip interface brief` | Interface IPv4 + up/down table (derived operational state) | ✅ implemented |
 | `show ip route` | Routing table of a router: connected, local and static routes in use, as `[distance/metric]`. A route whose next hop cannot be reached is left out | ✅ implemented (routers) |
 | `ping <addr>` | Five echos, `!` answered or `.` lost. Works on every device, in both EXEC modes and with `do`. Follows VLANs, trunks, subinterfaces, default gateways and static routes, there and back. When routes share traffic equally, all of them have to work. Gives no reason for a failure | ✅ implemented |
+| `show ip dhcp binding` | Addresses handed out, with the client's name in place of a hardware address. Leases do not expire | ✅ implemented (routers) |
+| `clear ip dhcp binding *\|<addr>` | Forget leases; clients keep their address until they ask again | ✅ implemented (routers, privileged EXEC) |
 | `show access-lists [<name>]` / `show ip access-lists` | Access lists of a router with sequence numbers. No match counters: traffic is not simulated | ✅ implemented (routers) |
 | `telnet <addr> [<port>]` | Test whether a TCP port answers (default 23): `Open`, refused or timed out. Services are not modelled, so a server accepts every port and other devices refuse. Works on every device and with `do` | ✅ implemented |
 | `show mac address-table` | MAC table (populated once L2 simulation exists) | ⏳ planned |
@@ -277,6 +279,8 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 | `access-list <number> permit\|deny\|remark ...` | Add to a numbered list: 1-99 and 1300-1999 standard, 100-199 and 2000-2699 extended | ✅ implemented (routers) |
 | `no access-list <number>` | Delete the whole list | ✅ implemented (routers) |
 | `ip access-list standard\|extended <name>` | Edit a named or numbered list in its own mode; `no` deletes it | ✅ implemented (routers) |
+| `ip dhcp excluded-address <first> [<last>]` | Addresses DHCP must not hand out; `no` undoes it | ✅ implemented (routers) |
+| `ip dhcp pool <name>` | Configure an address pool in its own mode; `no` deletes it and its leases | ✅ implemented (routers) |
 | `do <command>` | Run `show`, `ping`, `telnet`, `copy`, `assess` or `submit` from any configuration mode | ✅ implemented |
 | `exit` / `end` | Leave mode / all configuration modes | ✅ implemented |
 
@@ -292,6 +296,19 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 The first matching entry decides and everything else is denied, except that a list without
 entries, or one that does not exist, lets everything through. Connections are not remembered, so
 replies have to be permitted too. A list applied `out` does not stop what the router itself sends.
+
+### DHCP pool configuration
+
+| Command | Effect | Status |
+|---|---|---|
+| `network <addr> [<mask>]` | Network the addresses come from (mask or `/prefix`) | ✅ implemented |
+| `default-router <addr>` | Default gateway for the clients | ✅ implemented |
+| `dns-server <addr> ...` | DNS servers; clients show the first | ✅ implemented |
+| `domain-name <name>` | Stored and shown, not used | ✅ implemented |
+
+`no` undoes each one. A pool serves clients on an interface in its network, or whose request is
+passed on from there by `ip helper-address`. Addresses in use are skipped. A changed pool does
+nothing for a client until it asks again, and an inbound access list can stop the request.
 
 ### VLAN configuration
 
@@ -315,6 +332,7 @@ replies have to be permitted too. A list applied `out` does not stop what the ro
 | `no switchport mode` / `access vlan` / `trunk allowed vlan` / `trunk native vlan` / `trunk encapsulation` | Restore that default | ✅ implemented |
 | `ip address <addr> <mask>` | Configure IPv4 on L3 interface/subinterface (mask or `/prefix`). Refuses wildcard masks and network, broadcast, multicast and loopback addresses | ✅ implemented |
 | `no ip address` | Clear IPv4 | ✅ implemented |
+| `ip helper-address <addr>` | Pass DHCP requests arriving here on to this server; may be repeated | ✅ implemented (routers) |
 | `ip access-group <name> in\|out` | Apply an access list to the interface; `no` takes it off | ✅ implemented (routers) |
 | `encapsulation dot1q <vlan>` | 802.1Q tag on router subinterfaces | ✅ implemented |
 | `exit` | Return to global config | ✅ implemented |
@@ -332,7 +350,9 @@ Configuration utility):
 | Command | Effect | Status |
 |---|---|---|
 | `ip address <addr> <mask>` | Address the host's first interface | ✅ implemented |
-| `no ip address` | Clear host addressing | ✅ implemented |
+| `ip address dhcp` | Ask for an address, gateway and DNS server by DHCP; again to renew | ✅ implemented |
+| `no ip address` | Clear the address; a leased one is given back with its gateway | ✅ implemented |
+| `ipconfig` | Show address, mask, gateway, DNS server and whether they came from DHCP | ✅ implemented |
 | `ip default-gateway <addr>` | Set the default gateway | ✅ implemented |
 
 ## IOS-style error behaviour (educational consistency)

@@ -47,6 +47,7 @@ from netlab.ios.commands import (
     SwitchConfigMixin,
     build_registry,
 )
+from netlab.ios.dhcp import DhcpClientMixin, DhcpConfigMixin
 from netlab.ios.errors import render_error
 from netlab.ios.parser import CommandRegistry
 from netlab.ios.transitions import SessionExit, exit_target, prompt_for
@@ -91,6 +92,7 @@ _CONFIG_MODES = (
     ConfigMode.VLAN_CONFIG,
     ConfigMode.STANDARD_ACL_CONFIG,
     ConfigMode.EXTENDED_ACL_CONFIG,
+    ConfigMode.DHCP_CONFIG,
 )
 _ACL_MODES = (ConfigMode.STANDARD_ACL_CONFIG, ConfigMode.EXTENDED_ACL_CONFIG)
 
@@ -493,7 +495,14 @@ class _TerminalEditor:
         return self.text
 
 
-class CliSession(DeviceConfigMixin, SwitchConfigMixin, RouterConfigMixin, HostConfigMixin):
+class CliSession(
+    DeviceConfigMixin,
+    SwitchConfigMixin,
+    RouterConfigMixin,
+    DhcpConfigMixin,
+    HostConfigMixin,
+    DhcpClientMixin,
+):
     """An interactive IOS-like session attached to one device.
 
     The session never executes student input as anything other than parsed
@@ -543,6 +552,10 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, RouterConfigMixin, HostCo
         self._buffer: deque[str] = deque(maxlen=HISTORY_BUFFER_SIZE)
 
     # --- Introspection -------------------------------------------------------
+
+    @property
+    def state(self) -> NetworkState:
+        return self._state
 
     @property
     def device(self) -> Device:
@@ -963,6 +976,12 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, RouterConfigMixin, HostCo
         self.mode = _ACL_MODES[0] if standard else _ACL_MODES[1]
         return ""
 
+    def _cmd_ip_dhcp_pool(self, name: object) -> str:
+        self.open_dhcp_pool(str(name))
+        self._context = str(name)
+        self.mode = ConfigMode.DHCP_CONFIG
+        return ""
+
     def _cmd_show_access_lists(self, argument: object) -> str:
         only = None if argument is None else str(argument)
         return show_access_lists(self.require_router(), only)
@@ -1085,6 +1104,23 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, RouterConfigMixin, HostCo
                     "no ip access-group": self.cmd_no_ip_access_group,
                     "show access-lists": self._cmd_show_access_lists,
                     "show ip access-lists": self._cmd_show_access_lists,
+                    # DHCP server and relay
+                    "ip dhcp excluded-address": self.cmd_dhcp_excluded,
+                    "no ip dhcp excluded-address": self.cmd_no_dhcp_excluded,
+                    "ip dhcp pool": self._cmd_ip_dhcp_pool,
+                    "no ip dhcp pool": self.cmd_no_dhcp_pool,
+                    "network": self.cmd_pool_network,
+                    "default-router": self.cmd_pool_router,
+                    "dns-server": self.cmd_pool_dns,
+                    "domain-name": self.cmd_pool_domain,
+                    "no network": self.cmd_no_pool_network,
+                    "no default-router": self.cmd_no_pool_router,
+                    "no dns-server": self.cmd_no_pool_dns,
+                    "no domain-name": self.cmd_no_pool_domain,
+                    "ip helper-address": self.cmd_helper_address,
+                    "no ip helper-address": self.cmd_no_helper_address,
+                    "clear ip dhcp binding": self.cmd_clear_dhcp_binding,
+                    "show ip dhcp binding": self.cmd_show_dhcp_binding,
                 }
             )
         if isinstance(self._device, Host):
@@ -1094,6 +1130,7 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, RouterConfigMixin, HostCo
                     "ip address": self.cmd_host_ip_address,
                     "no ip address": self.cmd_host_no_ip_address,
                     "ip default-gateway": self.cmd_host_gateway,
+                    "ipconfig": self.cmd_ipconfig,
                 }
             )
         return handlers

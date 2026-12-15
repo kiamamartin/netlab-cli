@@ -7,6 +7,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- DHCP: routers hand out addresses with `ip dhcp pool` and
+  `ip dhcp excluded-address`, and pass requests on with `ip helper-address`. PCs
+  and servers ask with `ip address dhcp`; `ipconfig` and `show ip dhcp binding`
+  show the result.
+- A lab on DHCP, `ccna-dhcp-001`, and a `dhcp_client` requirement for lab authors.
 - Access lists on routers: standard and extended, numbered and named, with
   `ip access-group` and `show access-lists`. `ping` and grading follow them.
 - `telnet <address> [<port>]` on every device tests whether a TCP port answers.
