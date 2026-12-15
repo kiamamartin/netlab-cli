@@ -71,8 +71,8 @@ Never commit: `.env`, credentials, API keys, CML passwords, SSH keys, local data
 
 ## Adding a command
 
-1. Add a `CommandSpec` for each mode it works in: `netlab/ios/commands.py`, or `acl.py` and `dhcp.py`
-   for those topics. `pattern` sets the shortest accepted abbreviation.
+1. Add a `CommandSpec` for each mode it works in: `netlab/ios/commands.py`, or `acl.py`, `dhcp.py`,
+   `nat.py` and `ospf.py` for those topics. `pattern` sets the shortest accepted abbreviation.
 2. Write the handler and add it to `_build_handlers` in `netlab/ios/machine.py`. It changes the
    device through its model and returns the text to show, usually none.
 3. If it is configuration, print it in `show running-config` so that pasting the output back gives

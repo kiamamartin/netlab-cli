@@ -6,6 +6,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
+OSPF, NAT and three new labs, one of them an exam. Progress saved with 0.3.0 still opens.
+
 ### Added
 - Address translation: `ip nat inside` and `outside`, `ip nat inside source` with `static`
   or `list` and a pool or interface, `overload`, `show ip nat translations`,
@@ -317,6 +321,7 @@ The first tagged release.
 - `show ip interface brief` sizes the interface column from the widest short name,
   so long interface names cannot shift the remaining columns.
 
-[Unreleased]: https://github.com/kiamamartin/netlab-cli/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/kiamamartin/netlab-cli/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/kiamamartin/netlab-cli/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/kiamamartin/netlab-cli/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/kiamamartin/netlab-cli/releases/tag/v0.2.0
