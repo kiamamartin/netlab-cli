@@ -176,6 +176,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   clauses are gone.
 
 ### Fixed
+- `ip address` accepted wildcard masks (`0.0.0.255` became /24) and addresses no
+  interface can use, such as the network address. The error now says why.
+- `interface gi 0/1` (with a space) was rejected.
 - `switchport trunk encapsulation` was rejected before `switchport mode trunk`,
   the order Catalyst switches require. It is now accepted in either order, kept
   when the port leaves trunk mode, and listed first in `show running-config`.

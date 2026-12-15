@@ -36,6 +36,10 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from netlab.ios.parser import CommandRegistry
 
 
+_MASK_PREFIXES = {
+    (0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF: prefix for prefix in range(33)
+}
+
 # --- Argument validators (module level: CommandSpec requires callables) ---------
 
 
@@ -45,18 +49,45 @@ def _strip_leading_no(tokens: list[str]) -> list[str]:
 
 def validate_ip_address_mask(tokens: list[str]) -> tuple[str, int]:
     """Validate ``A.B.C.D M.M.M.M`` (or ``A.B.C.D /prefix``); returns (addr, prefix)."""
+    from netlab.ios.parser import ArgumentError
+
     if len(tokens) != 2:
         raise ValueError("expected an address and a mask")
     address, mask_text = tokens
+    IPv4Address(address)  # raises on malformed addresses
     try:
         if mask_text.startswith("/"):
-            prefix = ip_network(f"0.0.0.0{mask_text}", strict=False).prefixlen
+            prefix = int(mask_text[1:])
         else:
-            prefix = ip_network(f"0.0.0.0/{mask_text}", strict=False).prefixlen
-    except ValueError as exc:
-        raise ValueError(f"invalid mask {mask_text!r}") from exc
-    IPv4Address(address)  # raises on malformed addresses
+            # Not ip_network(): it also accepts wildcard masks like 0.0.0.255.
+            prefix = _MASK_PREFIXES[int(IPv4Address(mask_text))]
+    except (KeyError, ValueError) as exc:
+        raise ArgumentError(f"invalid mask {mask_text!r}", index=1) from exc
+    if not 1 <= prefix <= 32:
+        raise ArgumentError(f"invalid mask {mask_text!r}", index=1)
     return address, prefix
+
+
+def require_host_address(address: str, prefix: int) -> None:
+    """Reject addresses no interface can use, saying why.
+
+    A /31 has no network or broadcast address (RFC 3021), and neither does a
+    /32.
+    """
+    ip = IPv4Address(address)
+    if ip.is_multicast or ip.is_reserved or ip.is_loopback or int(ip) >> 24 == 0:
+        raise InvalidOperationError(f"Not a valid host address - {address}")
+    network = ip_network(f"{address}/{prefix}", strict=False)
+    if prefix >= 31:
+        return
+    for special, name in (
+        (network.network_address, "network"),
+        (network.broadcast_address, "broadcast"),
+    ):
+        if ip == special:
+            raise InvalidOperationError(
+                f"Bad mask /{prefix} for address {address}: that is the {name} address."
+            )
 
 
 def validate_switchport_mode(value: str) -> SwitchportMode:
@@ -150,6 +181,7 @@ class DeviceConfigMixin:
 
     def cmd_ip_address(self, argument: object) -> str:
         address, prefix = argument  # type: ignore[misc]
+        require_host_address(address, prefix)
         self._interface().set_ip(address, prefix)
         return ""
 
@@ -259,6 +291,7 @@ class HostConfigMixin:
 
     def cmd_host_ip_address(self, argument: object) -> str:
         address, prefix = argument  # type: ignore[misc]
+        require_host_address(address, prefix)
         interface = self.session.default_host_interface()
         interface.set_ip(address, prefix)
         return ""
@@ -507,7 +540,7 @@ def base_specs(device_type: DeviceType | None) -> list:
     from netlab.ios.parser import (
         CommandSpec,
         validate_hostname_argument,
-        validate_interface_argument,
+        validate_interface_tokens,
     )
 
     specs: list = []
@@ -559,7 +592,8 @@ def base_specs(device_type: DeviceType | None) -> list:
                              description="Set the device hostname"))
     specs.append(CommandSpec(name="interface", mode=ConfigMode.GLOBAL_CONFIG,
                              pattern=("int",), argument="TYPE/NUM",
-                             argument_validator=validate_interface_argument,
+                             argument_max=2,
+                             multi_validator=validate_interface_tokens,
                              description="Enter interface configuration mode"))
 
     if device_type is None or device_type is DeviceType.SWITCH:

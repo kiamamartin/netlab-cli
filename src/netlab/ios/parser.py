@@ -21,10 +21,23 @@ from netlab.core.errors import (
     CommandError,
     IncompleteCommandError,
     InvalidInputError,
+    InvalidInterfaceError,
 )
-from netlab.devices.interface import canonical_interface_name
+from netlab.devices.interface import canonical_interface_name, is_interface_type
 
 _TOKEN_RE = re.compile(r"\S+")
+
+
+class ArgumentError(ValueError):
+    """A bad argument token, so the caret can point at it.
+
+    ``index`` counts from the first argument; an index past the last one means
+    the input stopped too early.
+    """
+
+    def __init__(self, message: str, index: int) -> None:
+        super().__init__(message)
+        self.index = index
 
 
 @dataclass(frozen=True)
@@ -257,6 +270,10 @@ def _match(
         if spec.multi_validator is not None:
             try:
                 spec.multi_validator(arg_tokens)
+            except ArgumentError as exc:
+                if exc.index >= len(arg_tokens):
+                    return False, spans[-1][1], True, len(words)
+                return False, spans[len(words) + exc.index][0], False, len(words)
             except Exception:
                 return False, spans[len(words)][0], False, len(words)
         elif spec.argument_validator is not None:
@@ -294,10 +311,28 @@ def validate_interface_argument(value: str) -> str:
     return canonical_interface_name(value)
 
 
+def validate_interface_tokens(tokens: list[str]) -> str:
+    """Canonicalize ``gi0/1`` or ``gi 0/1``; the space is optional in IOS."""
+    if len(tokens) == 1:
+        if is_interface_type(tokens[0]):
+            raise ArgumentError("missing interface number", index=1)
+        return canonical_interface_name(tokens[0])
+    kind, number = tokens
+    if not is_interface_type(kind):
+        # "gi0/1 0" must not be read as gi0/10: the extra token is the mistake.
+        raise ArgumentError("invalid interface", index=1 if not kind.isalpha() else 0)
+    try:
+        return canonical_interface_name(kind + number)
+    except InvalidInterfaceError as exc:
+        raise ArgumentError(str(exc), index=1) from exc
+
+
 __all__ = [
+    "ArgumentError",
     "CommandRegistry",
     "CommandSpec",
     "validate_hostname_argument",
     "validate_interface_argument",
+    "validate_interface_tokens",
     "validate_vlan_id_argument",
 ]

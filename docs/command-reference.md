@@ -248,7 +248,7 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 | Command | Effect | Status |
 |---|---|---|
 | `hostname <name>` | Rename device (validated) | ✅ implemented |
-| `interface <if>` | Enter interface config (accepts `gi0/1` style) | ✅ implemented |
+| `interface <if>` | Enter interface config (accepts `gi0/1` and `gi 0/1`) | ✅ implemented |
 | `vlan <id>` | Create/select VLAN → VLAN config mode (switches) | ✅ implemented |
 | `no vlan <id>` | Delete a VLAN (not VLAN 1). Ports assigned to it keep the assignment, as on IOS | ✅ implemented |
 | `do <command>` | Run `show`, `copy`, `assess` or `submit` from any configuration mode | ✅ implemented |
@@ -274,7 +274,7 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 | `switchport trunk native vlan <id>` | Set native VLAN | ✅ implemented |
 | `switchport trunk encapsulation dot1q\|isl\|negotiate` | Trunk encapsulation; accepted before or after `switchport mode trunk` | ✅ implemented |
 | `no switchport mode` / `access vlan` / `trunk allowed vlan` / `trunk native vlan` / `trunk encapsulation` | Restore that default | ✅ implemented |
-| `ip address <addr> <mask>` | Configure IPv4 on L3 interface/subinterface (mask or `/prefix`) | ✅ implemented |
+| `ip address <addr> <mask>` | Configure IPv4 on L3 interface/subinterface (mask or `/prefix`). Refuses wildcard masks and network, broadcast, multicast and loopback addresses | ✅ implemented |
 | `no ip address` | Clear IPv4 | ✅ implemented |
 | `encapsulation dot1q <vlan>` | 802.1Q tag on router subinterfaces | ✅ implemented |
 | `exit` | Return to global config | ✅ implemented |

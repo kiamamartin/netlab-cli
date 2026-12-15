@@ -56,6 +56,11 @@ _SHORT_NAME_PREFIXES: dict[str, str] = {
 }
 
 
+def is_interface_type(token: str) -> bool:
+    """Whether ``token`` is an interface type on its own, such as ``gi``."""
+    return token.lower() in _INTERFACE_TYPE_ALIASES
+
+
 def canonical_interface_name(raw: str) -> str:
     """Normalize an IOS-style interface token to its canonical long form.
 
