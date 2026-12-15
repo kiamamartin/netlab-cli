@@ -271,12 +271,13 @@ def _console_write(text: str) -> None:
     sys.stdout.flush()
 
 
-def _pick_device(scenario: object, device: str | None) -> str:
+def _pick_device(scenario: object, device: str | None, *, quiet: bool = False) -> str:
     """Resolve the device hostname to connect to.
 
     When ``device`` is given it is used as-is. When omitted, pick a sensible
     default: a single switch or router if the scenario has exactly one, otherwise
     raise an error pointing at ``netlab devices`` / the scenario's device list.
+    ``quiet`` leaves out the message about the choice.
     """
     devs = scenario.topology.devices
     names = [spec.name for spec in devs]
@@ -293,14 +294,16 @@ def _pick_device(scenario: object, device: str | None) -> str:
     for pref in ("switch", "router"):
         for spec in devs:
             if getattr(spec, "type", "") == pref:
-                ui.warning(
-                    f"Multiple devices in this scenario; connecting to {spec.name} "
-                    f"(the {pref}) by default."
-                )
+                if not quiet:
+                    ui.warning(
+                        f"Multiple devices in this scenario; connecting to {spec.name} "
+                        f"(the {pref}) by default."
+                    )
                 return spec.name
-    ui.warning(
-        f"Multiple devices in this scenario; connecting to {names[0]} by default."
-    )
+    if not quiet:
+        ui.warning(
+            f"Multiple devices in this scenario; connecting to {names[0]} by default."
+        )
     return names[0]
 
 
@@ -775,30 +778,79 @@ def tui(
     ] = None,
     scenarios_dir: ScenariosDir = None,  # type: ignore[assignment]
 ) -> None:
-    """Open a lab full screen: network, objectives and console together.
+    """Choose a lab, or open the one named: network, objectives and console together.
 
     Continues saved progress if there is any. ``start`` and ``resume`` open the
     same session in the ordinary console.
 
     Example::
 
+        netlab tui
         netlab tui ccna-vlan-001
     """
+    interactive = _is_interactive()
+    scenario_id = _resolve_scenario_id(
+        scenario_argument, scenario_id_option, command="tui", required=not interactive
+    )
+    if not interactive:
+        ui.fail(f"the full screen needs a terminal; use: netlab start {scenario_id}")
+    if scenario_id is not None:
+        _open_full_screen(scenarios_dir, scenario_id, device)
+        ui.farewell(scenario_id)
+        return
+    if device is not None:
+        raise typer.BadParameter("--device needs a lab: netlab tui <lab> --device <name>")
+    _start_screen(scenarios_dir)
+
+
+def _start_screen(scenarios_dir: Path) -> None:
+    """Choose a lab, work on it, and come back, until the student quits."""
+    from netlab.cli.startscreen import StartApp  # slow to load, so only when needed
+    from netlab.core.errors import NetLabError
+    from netlab.persistence import list_sessions
+
+    loaded, errors = discover_scenarios(scenarios_dir)
+    if not loaded:
+        ui.fail(f"no labs found in {scenarios_dir}; see: netlab list")
+    notice = None
+    if errors:
+        notice = Text(
+            f"{len(errors)} lab file(s) could not be read; see: netlab list", style="yellow"
+        )
+    snapshots, _problems = list_sessions()
+    selected = next((snapshot.scenario_id for snapshot in snapshots), None)
+    while True:
+        screen = StartApp(
+            [(scenario, _saved_score(scenario)) for _path, scenario in loaded],
+            selected=selected,
+            notice=notice,
+        )
+        selected = screen.run()
+        if screen.return_code:
+            raise typer.Exit(code=screen.return_code)
+        if selected is None:
+            return
+        try:
+            _open_full_screen(scenarios_dir, selected, None, quiet=True)
+            notice = Text(f"Progress in {selected} is saved.", style="green")
+        except NetLabError as exc:  # open elsewhere, or unreadable: choose another
+            notice = Text(str(exc), style="bold red")
+
+
+def _open_full_screen(
+    scenarios_dir: Path, scenario_id: str, device: str | None, *, quiet: bool = False
+) -> None:
+    """Run one lab full screen and save it. Continues saved progress."""
+    from netlab.cli.fullscreen import LabApp  # slow to load, so only when needed
     from netlab.persistence import has_session, save_session, session_lock
     from netlab.telemetry import record_submit
-
-    scenario_id = _resolve_scenario_id(scenario_argument, scenario_id_option, command="tui")
-    if not _is_interactive():
-        ui.fail(f"the full screen needs a terminal; use: netlab start {scenario_id}")
-
-    from netlab.cli.fullscreen import LabApp  # slow to load, so only when needed
 
     with session_lock(scenario_id):
         if has_session(scenario_id):
             scenario, hostname, state, version = _restore(scenarios_dir, scenario_id, device)
         else:
             _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
-            hostname = _pick_device(scenario, device)
+            hostname = _pick_device(scenario, device, quiet=quiet)
             state, version = build_initial_state(scenario), scenario.version
 
         def save(attached: str) -> None:
@@ -813,7 +865,7 @@ def tui(
             notice=_changed_notice(scenario, version),
         )
         screen.run()
-        _end_session(scenario_id, screen.session.device.node_id, state, version)
+        save(screen.session.device.node_id)
         if screen.return_code:
             raise typer.Exit(code=screen.return_code)
 

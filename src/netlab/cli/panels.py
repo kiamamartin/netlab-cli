@@ -70,7 +70,7 @@ def score_style(percentage: int) -> str:
     return "yellow" if percentage else "red"
 
 
-def _score_cell(score: int | str | None) -> Text:
+def score_cell(score: int | str | None) -> Text:
     """A percentage, a problem to report, or ``None`` for a lab not started."""
     if score is None:
         return Text("–", style="dim")
@@ -102,7 +102,7 @@ def lab_table(
             Text(scenario.title),
             Text(level, style=ui.difficulty_style(level)),
             f"{minutes}m" if minutes else "",
-            _score_cell(score),
+            score_cell(score),
         )
     _panel(table, "NetLab", subtitle="netlab start <lab>")
     if diagrams:

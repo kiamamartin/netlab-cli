@@ -16,6 +16,7 @@
 | `netlab devices --scenario-id <lab>` | Devices, interfaces and topology diagram of a lab |
 | `netlab start <lab> [--device <name>]` | Start a lab. Refuses if there is saved progress; `--fresh` discards it |
 | `netlab console <lab> [--device <name>]` | The same as `start`, for scripts that use `--scenario` |
+| `netlab tui` | Choose a lab on the [start screen](#full-screen-app) |
 | `netlab tui <lab> [--device <name>]` | Open a lab [full screen](#full-screen-app), continuing saved progress |
 | `netlab resume <lab> [--device <name>]` | Continue on the device you were last using |
 | `netlab status [<lab>]` | Saved sessions, or one in detail with its current score |
@@ -53,7 +54,12 @@ clear it. Each check in a troubleshooting lab counts towards the topic Troublesh
 
 ## Full-screen app
 
-`netlab tui` shows the network (● working link, ○ down), the objectives and the console together.
+`netlab tui` starts with the list of labs, with your current score for each. `↑` and `↓` choose,
+`Enter` opens the lab or continues it, and `q` quits. From 116 columns, a panel shows the topics,
+devices and objectives of the chosen lab. Leaving a lab leads back to the list, unless it was opened
+with `netlab tui <lab>`.
+
+A lab shows the network (● working link, ○ down), the objectives and the console together.
 
 | Key | Effect |
 |---|---|

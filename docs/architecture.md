@@ -36,7 +36,7 @@ commands → parser → handlers → NetworkState ─┬→ show, ping, telnet
 | `netlab.persistence` | Saved sessions (JSON) and the lock that keeps a lab open only once |
 | `netlab.telemetry` | Submit history (SQLite) and topics, for `netlab progress` |
 | `netlab.diagram` | ASCII topology diagrams |
-| `netlab.cli` | The `netlab` commands (`app`), messages (`ui`), framed screens (`panels`) and the full-screen app (`fullscreen`) |
+| `netlab.cli` | The `netlab` commands (`app`), messages (`ui`), framed screens (`panels`) and the full-screen app (`startscreen`, `fullscreen`) |
 
 ## Domain
 

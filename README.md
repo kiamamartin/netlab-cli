@@ -39,11 +39,12 @@ installing, use `uv sync` once and then `uv run netlab ...`.
 ## Your first lab
 
 ```bash
-netlab tui ccna-vlan-001                  # full screen, as in the picture
+netlab tui                                # choose a lab on the start screen
+netlab tui ccna-vlan-001                  # or open one directly, as in the picture
 netlab start ccna-vlan-001 --device SW1   # or as a plain console
 ```
 
-Both open the same lab and share its saved progress. The objectives say what the network should
+All of them open the same lab and share its saved progress. The objectives say what the network should
 do; how you get there is up to you. A first step on the switch:
 
 ```text
@@ -110,7 +111,7 @@ You can also [write your own](docs/scenario-authoring.md): a lab is one YAML fil
 | Command | What it does |
 |---|---|
 | `netlab list` | Show the labs and your scores; `--difficulty` filters |
-| `netlab tui <lab>` | Open a lab full screen, or continue it |
+| `netlab tui [<lab>]` | Choose a lab on the start screen, or open or continue one full screen |
 | `netlab start <lab>` | Start a lab as a plain console; `--fresh` discards saved progress |
 | `netlab resume <lab>` | Continue where you left off |
 | `netlab status [<lab>]` | Show saved sessions and what they score now |
