@@ -6,6 +6,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+### Added
+- An exam lab, `ccna-exam-001`: one company network from scratch, with VLANs, a trunk,
+  routing, DHCP and access lists.
+- F4 in `netlab tui` shows the objectives in the console, for when the side panel is
+  hidden or too short.
+
 ## [0.3.0] - 2026-12-15
 
 Access lists, DHCP and three new labs. Progress saved with 0.2.0 still opens.

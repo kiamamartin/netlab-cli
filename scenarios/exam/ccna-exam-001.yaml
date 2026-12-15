@@ -1,0 +1,344 @@
+# NetLab scenario: ccna-exam-001 — Build the Company Network
+#
+#   PC-A (staff)   --\
+#   PC-B (guest)   --- SW1 === R1 ------------- R2 --- PC-C (branch)
+#   SRV1 (servers) --/         |  10.1.255.0/30        10.1.40.0/24
+#                            INET 203.0.113.0/24
+#
+# Everything from scratch: only the provider's side (INET) is configured.
+# Checks grade the result wherever more than one solution is fair: any routes
+# that connect the branch and any access list that enforces the rules count.
+
+id: ccna-exam-001
+title: Build the Company Network
+version: 1
+
+difficulty: exam
+
+metadata:
+  estimated_minutes: 60
+  skills:
+    - vlan
+    - access-ports
+    - trunking
+    - router-on-a-stick
+    - static-routing
+    - dhcp
+    - access-lists
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+        - name: GigabitEthernet0/0/2
+    - name: R2
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+        - name: GigabitEthernet0/4
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-B
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+    - name: PC-C
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: INET
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: R1:Gi0/0/0
+      destination: SW1:Gi0/1
+    - source: R1:Gi0/0/1
+      destination: R2:Gi0/0/0
+    - source: R1:Gi0/0/2
+      destination: INET:Ethernet0
+    - source: SW1:Gi0/2
+      destination: PC-A:Ethernet0
+    - source: SW1:Gi0/3
+      destination: PC-B:Ethernet0
+    - source: SW1:Gi0/4
+      destination: SRV1:Ethernet0
+    - source: R2:Gi0/0/1
+      destination: PC-C:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: INET
+      interface: Ethernet0
+      ip: { address: 203.0.113.10, prefix: 24 }
+  hosts:
+    - { device: INET, gateway: 203.0.113.1 }
+
+objectives:
+  - "VLANs on SW1: 10 STAFF (PC-A), 20 GUESTS (PC-B) and 30 SERVERS (SRV1). The uplink to R1 is a trunk for these three VLANs only."
+  - "R1 routes between the VLANs and is .1 in each: 10.1.10.0/24, 10.1.20.0/24 and 10.1.30.0/24. SRV1 has the fixed address 10.1.30.10."
+  - "Link to the branch: 10.1.255.0/30, with R1 as .1 and R2 as .2. The branch network is 10.1.40.0/24, with R2 as .1."
+  - "R1 connects to the internet with 203.0.113.1/24. The provider's side, INET (203.0.113.10), is ready."
+  - "R1 is the DHCP server for staff, guests and the branch. Keep .1 to .10 of each network free, and hand out SRV1 as DNS server."
+  - "Staff and the branch can reach SRV1 and the internet, and each other."
+  - "Guests can reach the internet. On SRV1 they get only the web page (TCP 80) and DNS (UDP 53), and they cannot reach the staff or branch network."
+
+requirements:
+  # --- Switching (20 points) ---
+  - id: vlan-staff
+    category: Switching
+    description: VLAN 10 must exist on SW1 as STAFF
+    points: 4
+    type: vlan_exists
+    device: SW1
+    vlan_id: 10
+    name: STAFF
+
+  - id: vlan-guests
+    category: Switching
+    description: VLAN 20 must exist on SW1 as GUESTS
+    points: 3
+    type: vlan_exists
+    device: SW1
+    vlan_id: 20
+    name: GUESTS
+
+  - id: vlan-servers
+    category: Switching
+    description: VLAN 30 must exist on SW1 as SERVERS
+    points: 3
+    type: vlan_exists
+    device: SW1
+    vlan_id: 30
+    name: SERVERS
+
+  - id: port-staff
+    category: Switching
+    description: SW1 Gi0/2 must be an access port in VLAN 10
+    points: 2
+    type: access_vlan
+    device: SW1
+    interface: GigabitEthernet0/2
+    vlan_id: 10
+
+  - id: port-guests
+    category: Switching
+    description: SW1 Gi0/3 must be an access port in VLAN 20
+    points: 2
+    type: access_vlan
+    device: SW1
+    interface: GigabitEthernet0/3
+    vlan_id: 20
+
+  - id: port-servers
+    category: Switching
+    description: SW1 Gi0/4 must be an access port in VLAN 30
+    points: 2
+    type: access_vlan
+    device: SW1
+    interface: GigabitEthernet0/4
+    vlan_id: 30
+
+  - id: uplink-vlans
+    category: Switching
+    description: SW1 Gi0/1 must be a trunk for VLANs 10, 20 and 30 only
+    points: 4
+    type: trunk_allowed_vlans
+    device: SW1
+    interface: GigabitEthernet0/1
+    vlans: [10, 20, 30]
+
+  # --- Addressing (29 points) ---
+  - id: r1-staff
+    category: Addressing
+    description: R1 Gi0/0/0.10 must be 10.1.10.1/24
+    points: 4
+    type: ip_address
+    device: R1
+    interface: GigabitEthernet0/0/0.10
+    address: 10.1.10.1
+    prefix: 24
+
+  - id: r1-guests
+    category: Addressing
+    description: R1 Gi0/0/0.20 must be 10.1.20.1/24
+    points: 4
+    type: ip_address
+    device: R1
+    interface: GigabitEthernet0/0/0.20
+    address: 10.1.20.1
+    prefix: 24
+
+  - id: r1-servers
+    category: Addressing
+    description: R1 Gi0/0/0.30 must be 10.1.30.1/24
+    points: 4
+    type: ip_address
+    device: R1
+    interface: GigabitEthernet0/0/0.30
+    address: 10.1.30.1
+    prefix: 24
+
+  - id: r1-link
+    category: Addressing
+    description: R1 Gi0/0/1 must be 10.1.255.1/30
+    points: 4
+    type: ip_address
+    device: R1
+    interface: GigabitEthernet0/0/1
+    address: 10.1.255.1
+    prefix: 30
+
+  - id: r2-link
+    category: Addressing
+    description: R2 Gi0/0/0 must be 10.1.255.2/30
+    points: 4
+    type: ip_address
+    device: R2
+    interface: GigabitEthernet0/0/0
+    address: 10.1.255.2
+    prefix: 30
+
+  - id: r2-branch
+    category: Addressing
+    description: R2 Gi0/0/1 must be 10.1.40.1/24
+    points: 4
+    type: ip_address
+    device: R2
+    interface: GigabitEthernet0/0/1
+    address: 10.1.40.1
+    prefix: 24
+
+  - id: srv1-address
+    category: Addressing
+    description: SRV1 must be 10.1.30.10/24
+    points: 3
+    type: host_ip
+    device: SRV1
+    interface: Ethernet0
+    address: 10.1.30.10
+    prefix: 24
+
+  - id: srv1-gateway
+    category: Addressing
+    description: SRV1 must use 10.1.30.1 as its default gateway
+    points: 2
+    type: host_gateway
+    device: SRV1
+    gateway: 10.1.30.1
+
+  # --- DHCP (20 points) ---
+  - id: pc-a-lease
+    category: DHCP
+    description: PC-A must get its settings from DHCP
+    points: 6
+    type: dhcp_client
+    device: PC-A
+    first_address: 10.1.10.11
+    last_address: 10.1.10.254
+    gateway: 10.1.10.1
+    dns_server: 10.1.30.10
+
+  - id: pc-b-lease
+    category: DHCP
+    description: PC-B must get its settings from DHCP
+    points: 6
+    type: dhcp_client
+    device: PC-B
+    first_address: 10.1.20.11
+    last_address: 10.1.20.254
+    gateway: 10.1.20.1
+    dns_server: 10.1.30.10
+
+  - id: pc-c-lease
+    category: DHCP
+    description: PC-C must get its settings from DHCP on R1
+    points: 8
+    type: dhcp_client
+    device: PC-C
+    first_address: 10.1.40.11
+    last_address: 10.1.40.254
+    gateway: 10.1.40.1
+    dns_server: 10.1.30.10
+
+  # --- Guest rules (15 points) ---
+  - id: guests-on-srv1
+    category: Guest Rules
+    description: PC-B may only use the web page and DNS on SRV1
+    points: 5
+    type: access_policy
+    source: PC-B
+    destination: SRV1
+    deny: [icmp, tcp/22]
+    allow: [tcp/80, udp/53]
+
+  - id: guests-not-in-staff
+    category: Guest Rules
+    description: PC-B must be kept out of the staff network
+    points: 5
+    type: access_policy
+    source: PC-B
+    destination: PC-A
+    deny: [icmp, tcp/80]
+
+  - id: guests-not-in-branch
+    category: Guest Rules
+    description: PC-B must be kept out of the branch network
+    points: 5
+    type: access_policy
+    source: PC-B
+    destination: PC-C
+    deny: [icmp, tcp/80]
+
+  # --- Connectivity (16 points) ---
+  - id: staff-reaches-srv1
+    category: Connectivity
+    description: PC-A must reach SRV1
+    points: 4
+    type: connectivity
+    source: PC-A
+    destination: SRV1
+
+  - id: staff-reaches-branch
+    category: Connectivity
+    description: PC-A must reach PC-C
+    points: 4
+    type: connectivity
+    source: PC-A
+    destination: PC-C
+
+  - id: branch-reaches-inet
+    category: Connectivity
+    description: PC-C must reach INET
+    points: 4
+    type: connectivity
+    source: PC-C
+    destination: INET
+
+  - id: guests-reach-inet
+    category: Connectivity
+    description: PC-B must reach INET
+    points: 4
+    type: connectivity
+    source: PC-B
+    destination: INET
+
+grading:
+  total: 100

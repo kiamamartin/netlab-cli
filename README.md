@@ -99,6 +99,7 @@ A good order is from top to bottom.
 | `ccna-acl-001` Guests Keep Out | intermediate | 25 min | Access lists |
 | `ccna-dhcp-001` Addresses for Everyone | intermediate | 25 min | DHCP pools and a relay |
 | `ccna-tshoot-004` Monday Morning | troubleshooting | 30 min | Four DHCP and access list faults |
+| `ccna-exam-001` Build the Company Network | exam | 60 min | Everything above, from scratch |
 
 You can also [write your own](docs/scenario-authoring.md): a lab is one YAML file.
 
@@ -172,7 +173,7 @@ Early design documents are kept in [docs/history](docs/history/README.md).
 
 ## Roadmap
 
-- More labs, including an exam that combines the topics.
+- More labs, including a second exam.
 - More of the CCNA: spanning tree, EtherChannel, OSPF and NAT.
 - An optional AI instructor that explains results. It will never grade or change the network.
 - Running labs on Cisco Modeling Labs or real devices.
