@@ -51,6 +51,31 @@ def _log(app: LabApp) -> str:
     return "\n".join(line.text.rstrip() for line in app.console_log.lines)
 
 
+class TestObjectives:
+    @pytest.mark.parametrize("size", [(120, 40), (80, 24)])
+    def test_f4_shows_them_all_at_any_size(self, size: tuple[int, int]) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            await pilot.press("f4")
+            await pilot.pause()
+            shown = " ".join(_log(app).split())
+            assert app.scenario.objectives
+            assert all(objective in shown for objective in app.scenario.objectives)
+
+        _drive(app, script, size)
+
+    def test_f1_names_the_key(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            await pilot.press("f1")
+            await pilot.pause()
+            assert "F4 shows the objectives" in _log(app)
+
+        _drive(app, script, (80, 24))
+
+
 class TestConsole:
     def test_commands_change_the_network_and_echo(self) -> None:
         app = _app()

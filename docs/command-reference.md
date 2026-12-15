@@ -60,6 +60,7 @@ clear it. Each check in a troubleshooting lab counts towards the topic Troublesh
 | `F1` | Help |
 | `F2` | Switch device |
 | `F3` | Show or hide the side panels. They start hidden below 116 columns |
+| `F4` | Show the objectives in the console, for when the panel is hidden or too short |
 | `F5` / `F6` | Submit / submit with hints. The last score stays on screen |
 | `Page Up` / `Page Down` | Scroll the console |
 | `Ctrl-Q` | Quit; progress is saved |

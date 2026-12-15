@@ -143,6 +143,8 @@ class LabApp(App[None]):
         Binding("f1", "help", "Help", priority=True),
         Binding("f2", "pick_device", "Devices", priority=True),
         Binding("f3", "toggle_side", "Panels", priority=True),
+        # Named in the panel title and by F1: the footer is full at 80 columns.
+        Binding("f4", "show_objectives", show=False, priority=True),
         Binding("f5", "submit(False)", "Submit", priority=True),
         Binding("f6", "submit(True)", "Hints", priority=True),
         Binding("pageup", "scroll_log(-1)", "Scroll", key_display="pgup/dn", priority=True),
@@ -225,7 +227,7 @@ class LabApp(App[None]):
         self.query_one("#network").border_title = "Network"
         self.query_one("#result").border_title = "Last submit"
         for panel in self.query("#objectives"):
-            panel.border_title = "Objectives"
+            panel.border_title = "Objectives · F4"
         if self.notice:
             self.console_log.write(Text(self.notice, style="yellow"))
         self.refresh_panels()
@@ -368,6 +370,7 @@ class LabApp(App[None]):
 
     def action_help(self) -> None:
         self.run_command("help")
+        self.console_log.write(Text("F4 shows the objectives of this lab.", style="dim"))
 
     def action_pick_device(self) -> None:
         def connect(node_id: str | None) -> None:
@@ -381,6 +384,12 @@ class LabApp(App[None]):
         self.console_log.write(Text("Submitted with hints" if hints else "Submitted", style="dim"))
         self._hold_report(grade(self.scenario, self.state), hints)
         self._show_report()
+
+    def action_show_objectives(self) -> None:
+        """Print them in the console: the side panel may be hidden or too short."""
+        self.console_log.write(Text("Objectives", style="bold"))
+        for objective in self.scenario.objectives or ["This lab lists none."]:
+            self.console_log.write(Text(f"• {objective}"))
 
     def action_toggle_side(self) -> None:
         self._side_wanted = not self.query_one("#side").display
