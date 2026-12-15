@@ -1,0 +1,188 @@
+# NetLab scenario: ccna-tshoot-003 — Lost Between Offices
+#
+#   PC-A --- R1 ------------- R2 ------------- R3 --- SRV1
+#            .1 10.0.12.0/30 .2 .1 10.0.23.0/30 .2
+#                             |
+#                           PC-B
+#
+# Three static-route faults, one per ticket, marked FAULT below:
+#   1. R1's route to SRV1 names R3 as next hop, which R1 cannot reach
+#      directly. It is in the configuration but not in the routing table.
+#   2. R1's route to PC-B has a mistyped network, 192.168.2.0.
+#   3. R3 has no route back to PC-B: the ping arrives, the reply does not.
+#
+# Any routes that make the tickets work are a fair repair, so only symptoms
+# are graded. Checks on the routes would also give the answers away.
+
+id: ccna-tshoot-003
+title: Lost Between Offices
+version: 1
+
+difficulty: troubleshooting
+
+metadata:
+  estimated_minutes: 25
+  skills:
+    - troubleshooting
+    - static-routing
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: R2
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+        - name: GigabitEthernet0/0/2
+    - name: R3
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-B
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: R1:Gi0/0/0
+      destination: R2:Gi0/0/0
+    - source: R2:Gi0/0/1
+      destination: R3:Gi0/0/0
+    - source: R1:Gi0/0/1
+      destination: PC-A:Ethernet0
+    - source: R2:Gi0/0/2
+      destination: PC-B:Ethernet0
+    - source: R3:Gi0/0/1
+      destination: SRV1:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: R1
+      interface: GigabitEthernet0/0/0
+      description: Link-to-R2
+      ip: { address: 10.0.12.1, prefix: 30 }
+    - device: R1
+      interface: GigabitEthernet0/0/1
+      description: Office-A
+      ip: { address: 192.168.10.1, prefix: 24 }
+    - device: R2
+      interface: GigabitEthernet0/0/0
+      description: Link-to-R1
+      ip: { address: 10.0.12.2, prefix: 30 }
+    - device: R2
+      interface: GigabitEthernet0/0/1
+      description: Link-to-R3
+      ip: { address: 10.0.23.1, prefix: 30 }
+    - device: R2
+      interface: GigabitEthernet0/0/2
+      description: Office-B
+      ip: { address: 192.168.20.1, prefix: 24 }
+    - device: R3
+      interface: GigabitEthernet0/0/0
+      description: Link-to-R2
+      ip: { address: 10.0.23.2, prefix: 30 }
+    - device: R3
+      interface: GigabitEthernet0/0/1
+      description: Servers
+      ip: { address: 192.168.30.1, prefix: 24 }
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 192.168.10.10, prefix: 24 }
+    - device: PC-B
+      interface: Ethernet0
+      ip: { address: 192.168.20.10, prefix: 24 }
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 192.168.30.10, prefix: 24 }
+  hosts:
+    - { device: PC-A, gateway: 192.168.10.1 }
+    - { device: PC-B, gateway: 192.168.20.1 }
+    - { device: SRV1, gateway: 192.168.30.1 }
+  routes:
+    - { device: R1, network: 192.168.2.0/24, next_hop: 10.0.12.2 }   # FAULT: should be 192.168.20.0
+    - { device: R1, network: 192.168.30.0/24, next_hop: 10.0.23.2 }  # FAULT: should be 10.0.12.2
+    - { device: R2, network: 192.168.10.0/24, next_hop: 10.0.12.1 }
+    - { device: R2, network: 192.168.30.0/24, next_hop: 10.0.23.2 }
+    - { device: R3, network: 192.168.10.0/24, next_hop: 10.0.23.1 }
+    # FAULT: R3 should also have 192.168.20.0/24 via 10.0.23.1
+
+objectives:
+  - "Trouble tickets: PC-A and PC-B cannot reach SRV1 (192.168.30.10), and PC-A cannot reach PC-B (192.168.20.10)."
+  - "The offices: PC-A is in 192.168.10.0/24 behind R1, PC-B in 192.168.20.0/24 behind R2, SRV1 in 192.168.30.0/24 behind R3."
+  - "The links: R1 (.1) to R2 (.2) is 10.0.12.0/30, and R2 (.1) to R3 (.2) is 10.0.23.0/30."
+  - All addresses are correct. There are three separate routing faults; find each one with ping and show commands.
+  - Fix them without changing any address, then confirm with ping before submitting.
+
+requirements:
+  # --- The tickets (85 points) ---
+  - id: pc-a-reaches-srv1
+    category: Trouble Tickets
+    description: PC-A must reach SRV1
+    points: 30
+    type: connectivity
+    source: PC-A
+    destination: SRV1
+
+  - id: pc-b-reaches-srv1
+    category: Trouble Tickets
+    description: PC-B must reach SRV1
+    points: 30
+    type: connectivity
+    source: PC-B
+    destination: SRV1
+
+  - id: pc-a-reaches-pc-b
+    category: Trouble Tickets
+    description: PC-A must reach PC-B
+    points: 25
+    type: connectivity
+    source: PC-A
+    destination: PC-B
+
+  # --- The design must survive the repair (15 points) ---
+  - id: r2-keeps-its-address
+    category: Design Kept
+    description: R2 Gi0/0/2 must keep 192.168.20.1/24
+    points: 5
+    type: ip_address
+    device: R2
+    interface: GigabitEthernet0/0/2
+    address: 192.168.20.1
+    prefix: 24
+
+  - id: pc-b-keeps-its-address
+    category: Design Kept
+    description: PC-B must keep 192.168.20.10/24
+    points: 5
+    type: host_ip
+    device: PC-B
+    interface: Ethernet0
+    address: 192.168.20.10
+    prefix: 24
+
+  - id: srv1-keeps-its-address
+    category: Design Kept
+    description: SRV1 must keep 192.168.30.10/24
+    points: 5
+    type: host_ip
+    device: SRV1
+    interface: Ethernet0
+    address: 192.168.30.10
+    prefix: 24
+
+grading:
+  total: 100

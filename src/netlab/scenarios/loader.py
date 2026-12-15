@@ -21,7 +21,7 @@ from netlab.devices.interface import (
     canonical_interface_name,
     parse_vlan_list,
 )
-from netlab.devices.router import Router
+from netlab.devices.router import Router, StaticRoute
 from netlab.devices.switch import Switch
 from netlab.network.link import Endpoint, Link
 from netlab.network.state import NetworkState
@@ -222,7 +222,7 @@ def build_initial_state(scenario: Scenario) -> NetworkState:
 
     Instantiates devices from the topology spec, validates links against real
     interfaces, then applies ``initial_state`` (VLANs, interface configuration,
-    host gateways) for troubleshooting-style labs.
+    host gateways, static routes) for troubleshooting-style labs.
     """
     try:
         topology = _build_topology(scenario.topology)
@@ -262,6 +262,23 @@ def build_initial_state(scenario: Scenario) -> NetworkState:
             except Exception as exc:
                 raise _scenario_error(
                     None, f"initial_state: gateway on {host_spec.device}: {exc}"
+                ) from exc
+
+        for route_spec in initial.routes:
+            try:
+                device = state.device(route_spec.device)
+                if not isinstance(device, Router):
+                    raise TypeError(f"{route_spec.device} is not a router")
+                device.add_static_route(
+                    StaticRoute(
+                        network=route_spec.network,
+                        next_hop=route_spec.next_hop,
+                        distance=route_spec.distance,
+                    )
+                )
+            except Exception as exc:
+                raise _scenario_error(
+                    None, f"initial_state: route on {route_spec.device}: {exc}"
                 ) from exc
 
     return state

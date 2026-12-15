@@ -247,6 +247,17 @@ class InitialHostSpec(BaseModel):
     gateway: IPv4Address
 
 
+class InitialRouteSpec(BaseModel):
+    """A static route configured on a router at load time."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    device: str
+    network: IPv4Network
+    next_hop: IPv4Address
+    distance: int = Field(default=1, ge=1, le=255)
+
+
 class InitialStateSpec(BaseModel):
     """Pre-configuration applied when the scenario loads (doc §44)."""
 
@@ -255,6 +266,7 @@ class InitialStateSpec(BaseModel):
     vlans: list[InitialVlanSpec] = Field(default_factory=list)
     interfaces: list[InitialInterfaceSpec] = Field(default_factory=list)
     hosts: list[InitialHostSpec] = Field(default_factory=list)
+    routes: list[InitialRouteSpec] = Field(default_factory=list)
 
 
 # --- Grading requirements (deterministic; consumed by the grading engine) ------

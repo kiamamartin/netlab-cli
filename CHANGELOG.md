@@ -7,6 +7,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- A troubleshooting lab on static routes with three routers and three faults,
+  `ccna-tshoot-003`. Labs can start with routes configured, using `routes` in
+  `initial_state`.
 - `netlab progress` shows the first, best and last score of each lab and the topics
   to review; `netlab progress <lab>` lists every submit. Submits are remembered from
   now on, on this computer only, and survive `netlab reset`.

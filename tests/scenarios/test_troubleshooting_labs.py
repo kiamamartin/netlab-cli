@@ -28,14 +28,23 @@ LABS = {
     for _path, scenario in discover_scenarios(SCENARIOS_DIR)[0]
     if scenario.difficulty.value == "troubleshooting"
 }
-ONE, THREE = "ccna-tshoot-001", "ccna-tshoot-002"
+ONE, THREE, ROUTES = "ccna-tshoot-001", "ccna-tshoot-002", "ccna-tshoot-003"
 
 Repair = tuple[str, list[str]]
 TRUNK: Repair = ("SW1", ["interface gi0/1", "switchport trunk allowed vlan add 20"])
 GATEWAY: Repair = ("PC-A", ["ip default-gateway 192.168.10.1"])
 TAG: Repair = ("R1", ["interface gi0/0/0.20", "encapsulation dot1q 20"])
 PORT: Repair = ("SW1", ["interface gi0/4", "no shutdown"])
-REPAIRS = {ONE: [TRUNK], THREE: [GATEWAY, TAG, PORT]}
+NEXT_HOP: Repair = ("R1", ["no ip route 192.168.30.0 255.255.255.0",
+                           "ip route 192.168.30.0 255.255.255.0 10.0.12.2"])
+NETWORK: Repair = ("R1", ["no ip route 192.168.2.0 255.255.255.0",
+                          "ip route 192.168.20.0 255.255.255.0 10.0.12.2"])
+WAY_BACK: Repair = ("R3", ["ip route 192.168.20.0 255.255.255.0 10.0.23.1"])
+REPAIRS = {
+    ONE: [TRUNK],
+    THREE: [GATEWAY, TAG, PORT],
+    ROUTES: [NEXT_HOP, NETWORK, WAY_BACK],
+}
 
 
 def _after(lab: Scenario, *repairs: Repair) -> tuple[NetworkState, Assessment]:
@@ -67,7 +76,7 @@ class TestEveryLab:
         _state, assessment = _after(LABS[lab_id])
         failed = render_assessment(assessment).split("FAILED")[1].split("By category")[0]
         assert "no reply" in failed
-        assert not re.search(r"Gi|VLAN|allowed|shut|gateway|tagged", failed)
+        assert not re.search(r"Gi|VLAN|allowed|shut|gateway|tagged|route|next hop", failed)
 
     def test_hints_give_every_lost_point_a_cause(self, lab_id: str) -> None:
         _state, assessment = _after(LABS[lab_id])
@@ -103,6 +112,41 @@ def test_each_repair_earns_its_points_alone(repair: Repair, solved: str) -> None
     assert solved in {r.requirement_id for r in assessment.passed_checks}
 
 
+def test_routing_faults_have_three_different_hints() -> None:
+    _state, assessment = _after(LABS[ROUTES])
+    assert {r.requirement_id: r.detail for r in assessment.failed_checks} == {
+        "pc-a-reaches-srv1": "the route on R1 to 192.168.30.0/24 is not used: "
+        "R1 cannot reach its next hop, 10.0.23.2",
+        "pc-b-reaches-srv1": "SRV1 cannot reply: R3 has no interface on the network of "
+        "192.168.20.10, and no route to it",
+        "pc-a-reaches-pc-b": "R1 has no interface on the network of 192.168.20.10, "
+        "and no route to it",
+    }
+
+
+@pytest.mark.parametrize(
+    ("repair", "solved", "points"),
+    [(NEXT_HOP, "pc-a-reaches-srv1", 45), (WAY_BACK, "pc-b-reaches-srv1", 45),
+     (NETWORK, "pc-a-reaches-pc-b", 40)],
+)
+def test_each_routing_repair_earns_its_points_alone(
+    repair: Repair, solved: str, points: int
+) -> None:
+    _state, assessment = _after(LABS[ROUTES], repair)
+    assert assessment.earned_points == points
+    assert solved in {r.requirement_id for r in assessment.passed_checks}
+
+
+def test_default_routes_are_a_fair_repair() -> None:
+    """The tickets ask for a working network, not for particular routes."""
+    _state, assessment = _after(
+        LABS[ROUTES],
+        ("R1", ["no ip route 192.168.30.0 255.255.255.0", "ip route 0.0.0.0 0.0.0.0 10.0.12.2"]),
+        ("R3", ["ip route 0.0.0.0 0.0.0.0 10.0.23.1"]),
+    )
+    assert assessment.percentage == 100
+
+
 @pytest.mark.parametrize(
     ("lab_id", "repairs"),
     [
@@ -115,6 +159,12 @@ def test_each_repair_earns_its_points_alone(repair: Repair, solved: str) -> None
                  ("SW1", ["vlan 200", "interface gi0/1",
                           "switchport trunk allowed vlan add 200",
                           "interface gi0/3", "switchport access vlan 200"])]),
+        # Moving PC-B's office to the mistyped network.
+        (ROUTES, [NEXT_HOP,
+                  ("R2", ["interface gi0/0/2", "ip address 192.168.2.1 255.255.255.0"]),
+                  ("PC-B", ["ip address 192.168.2.10 255.255.255.0",
+                            "ip default-gateway 192.168.2.1"]),
+                  ("R3", ["ip route 192.168.2.0 255.255.255.0 10.0.23.1"])]),
     ],
 )
 def test_working_around_the_design_is_not_full_marks(
@@ -132,6 +182,10 @@ def test_working_around_the_design_is_not_full_marks(
         (THREE, "PC-A", "show running-config", "ip default-gateway 192.168.10.254"),
         (THREE, "R1", "show running-config", "encapsulation dot1[qQ] 200"),
         (THREE, "SW1", "show running-config", r"interface GigabitEthernet0/4[^!]*\n shutdown"),
+        (ROUTES, "R1", "show running-config", "ip route 192.168.30.0 255.255.255.0 10.0.23.2"),
+        (ROUTES, "R1", "show ip route", r"S +192\.168\.2\.0/24"),
+        (ROUTES, "R1", "show ip route", r"(?s)\A(?!.*192\.168\.30\.0)"),
+        (ROUTES, "R3", "show ip route", r"(?s)\A(?!.*192\.168\.20\.0)"),
     ],
 )
 def test_faults_can_be_found_with_show_commands(
@@ -174,6 +228,38 @@ class TestInitialSubinterfaces:
             build_initial_state(parse_scenario(self._lab(**interface)))
 
 
+class TestInitialRoutes:
+    @staticmethod
+    def _lab(**route: object) -> dict:
+        data = minimal_scenario_dict()
+        data["topology"]["devices"].append(
+            {"name": "R1", "type": "router", "interfaces": [{"name": "Gi0/0"}]}
+        )
+        data["initial_state"] = {"routes": [
+            {"device": "R1", "network": "10.1.0.0/16", "next_hop": "10.0.0.2", **route}
+        ]}
+        return data
+
+    def test_configured_like_the_command(self) -> None:
+        state = build_initial_state(parse_scenario(self._lab(distance=5)))
+        session = CliSession(state, "R1")
+        session.execute("enable")
+        assert "ip route 10.1.0.0 255.255.0.0 10.0.0.2 5" in session.execute("sh run")
+
+    @pytest.mark.parametrize(
+        ("route", "problem"),
+        [
+            ({"device": "SW1"}, "SW1 is not a router"),
+            ({"device": "R9"}, "R9"),
+            ({"network": "10.1.0.5/16"}, "network"),
+            ({"distance": 0}, "distance"),
+        ],
+    )
+    def test_mistakes_are_refused(self, route: dict, problem: str) -> None:
+        with pytest.raises(ScenarioError, match=problem):
+            build_initial_state(parse_scenario(self._lab(**route)))
+
+
 def test_list_filters_by_every_level() -> None:
     result = CliRunner().invoke(
         app, ["list", "--difficulty", "Troubleshooting", "--scenarios-dir", str(SCENARIOS_DIR)]
@@ -184,6 +270,6 @@ def test_list_filters_by_every_level() -> None:
 
 
 def test_files_load() -> None:
-    for number in ("001", "002"):
+    for number in ("001", "002", "003"):
         path = SCENARIOS_DIR / "troubleshooting" / f"ccna-tshoot-{number}.yaml"
         assert load_scenario_file(path).difficulty.value == "troubleshooting"

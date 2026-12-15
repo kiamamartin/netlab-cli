@@ -62,6 +62,8 @@ initial_state:                 # optional pre-configuration (troubleshooting lab
       ip: { address: 192.168.10.1, prefix: 24 }
   hosts:
     - { device: PC-A, gateway: 192.168.10.1 }
+  routes:                        # static routes on routers; `distance` is optional
+    - { device: R1, network: 192.168.20.0/24, next_hop: 10.0.0.2 }
 
 objectives:
   - Create VLAN 10 for the Administration department.
