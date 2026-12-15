@@ -37,10 +37,12 @@ from netlab.core.errors import (
 from netlab.devices.base import Device
 from netlab.devices.host import Host
 from netlab.devices.interface import Interface
+from netlab.devices.router import Router
 from netlab.devices.switch import Switch
 from netlab.ios.commands import (
     DeviceConfigMixin,
     HostConfigMixin,
+    RouterConfigMixin,
     SwitchConfigMixin,
     build_registry,
 )
@@ -54,6 +56,7 @@ from netlab.verification.show import show_interfaces_trunk, show_vlan_brief
 from netlab.verification.show_ip import (
     show_interfaces,
     show_ip_interface_brief,
+    show_ip_route,
     show_running_config,
     show_startup_config,
 )
@@ -485,7 +488,7 @@ class _TerminalEditor:
         return self.text
 
 
-class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
+class CliSession(DeviceConfigMixin, SwitchConfigMixin, RouterConfigMixin, HostConfigMixin):
     """An interactive IOS-like session attached to one device.
 
     The session never executes student input as anything other than parsed
@@ -641,6 +644,11 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
     def require_switch(self) -> Switch:
         if not isinstance(self._device, Switch):
             raise InvalidInputError("this command requires a switch")
+        return self._device
+
+    def require_router(self) -> Router:
+        if not isinstance(self._device, Router):
+            raise InvalidInputError("this command requires a router")
         return self._device
 
     def require_host(self) -> Host:
@@ -924,6 +932,9 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
     def _cmd_show_ip_interface_brief(self, _argument: object) -> str:
         return show_ip_interface_brief(self._state, self._device)
 
+    def _cmd_show_ip_route(self, _argument: object) -> str:
+        return show_ip_route(self._state, self.require_router())
+
     def _cmd_show_running_config(self, _argument: object) -> str:
         return show_running_config(self._state, self._device)
 
@@ -1005,6 +1016,14 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
                     "no switchport trunk encapsulation":
                         self.cmd_no_switchport_trunk_encapsulation,
                     "no switchport trunk native vlan": self.cmd_no_switchport_trunk_native,
+                }
+            )
+        if isinstance(self._device, Router):
+            handlers.update(
+                {
+                    "ip route": self.cmd_ip_route,
+                    "no ip route": self.cmd_no_ip_route,
+                    "show ip route": self._cmd_show_ip_route,
                 }
             )
         if isinstance(self._device, Host):

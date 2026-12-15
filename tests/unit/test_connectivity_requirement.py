@@ -63,7 +63,7 @@ REASONS = [
     ("R1", ["interface gi0/0/0", "shutdown"], "R1 Gi0/0/0 is shut down"),
     ("R1", ["interface gi0/0/0.20", "shutdown"], "R1 Gi0/0/0.20 is shut down"),
     ("R1", ["interface gi0/0/0.20", "no ip address"],
-     "R1 has no interface on the network of 192.168.20.10"),
+     "R1 has no interface on the network of 192.168.20.10, and no route to it"),
     ("R1", ["interface gi0/0/0.10", "ip address 192.168.10.2 255.255.255.0"],
      "no device has the address 192.168.10.1, the default gateway of PC-A"),
     ("PC-A", ["ip default-gateway 172.16.0.1"],

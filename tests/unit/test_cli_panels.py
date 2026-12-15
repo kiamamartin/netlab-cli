@@ -63,7 +63,7 @@ class TestLabList:
         _terminal(monkeypatch)
         assert "Links:" not in _run("list")
         assert "Links:" not in _run("list", "--no-diagram")
-        assert _run("list", "--diagram").count("Links:") == 5
+        assert _run("list", "--diagram").count("Links:") == 6
 
     def test_broken_lab_is_still_reported(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

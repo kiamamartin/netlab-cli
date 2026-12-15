@@ -11,7 +11,7 @@ here.
 from __future__ import annotations
 
 from enum import StrEnum
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv4Network
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -417,6 +417,15 @@ class SubinterfaceEncapsulationRequirement(RequirementBase):
             raise ValueError(str(exc)) from exc
 
 
+class StaticRouteRequirement(RequirementBase):
+    """A static route on a router, in use in its routing table."""
+
+    type: Literal["static_route"] = "static_route"
+    device: str
+    network: IPv4Network
+    next_hop: IPv4Address
+
+
 class ConnectivityRequirement(RequirementBase):
     """One device can reach another, however the student achieved it."""
 
@@ -436,6 +445,7 @@ Requirement = Annotated[
     | HostGatewayRequirement
     | HostIpRequirement
     | SubinterfaceEncapsulationRequirement
+    | StaticRouteRequirement
     | ConnectivityRequirement,
     Field(discriminator="type"),
 ]

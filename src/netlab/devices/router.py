@@ -1,15 +1,55 @@
 """Router model (doc §13)."""
 
+from ipaddress import IPv4Address, IPv4Network
+
+from pydantic import BaseModel, ConfigDict, Field
+
 from netlab.core.enums import DeviceType
 from netlab.devices.base import Device
+
+
+class StaticRoute(BaseModel):
+    """One configured ``ip route``, whether or not it is usable right now."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    network: IPv4Network
+    next_hop: IPv4Address
+    distance: int = Field(default=1, ge=1, le=255)
 
 
 class Router(Device):
     """A Layer-3 router.
 
-    Routing-table state (static routes, connected routes) arrives with the
-    IPv4/routing phase; subinterfaces are modelled as ``Interface`` entries
-    with a ``parent`` and an ``encapsulation_vlan``.
+    Only configured routes are stored; the routing table is worked out from
+    them in :mod:`netlab.network.routing`. Subinterfaces are modelled as
+    ``Interface`` entries with a ``parent`` and an ``encapsulation_vlan``.
     """
 
     device_type: DeviceType = DeviceType.ROUTER
+    static_routes: list[StaticRoute] = Field(default_factory=list)
+
+    def add_static_route(self, route: StaticRoute) -> None:
+        """Configure ``route``; the same next hop again only changes its distance."""
+        kept = [
+            r for r in self.static_routes
+            if (r.network, r.next_hop) != (route.network, route.next_hop)
+        ]
+        self.static_routes = [*kept, route]
+
+    def remove_static_routes(
+        self,
+        network: IPv4Network,
+        next_hop: IPv4Address | None = None,
+        distance: int | None = None,
+    ) -> bool:
+        """Remove every route that matches; returns whether there was one."""
+        kept = [
+            r for r in self.static_routes
+            if r.network != network
+            or next_hop not in (None, r.next_hop)
+            or distance not in (None, r.distance)
+        ]
+        removed = len(kept) < len(self.static_routes)
+        self.static_routes = kept
+        return removed

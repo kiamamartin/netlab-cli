@@ -16,8 +16,8 @@ Decision records (architecture review §B):
 
 from __future__ import annotations
 
-from ipaddress import IPv4Address, ip_network
-from typing import TYPE_CHECKING
+from ipaddress import IPv4Address, IPv4Network, ip_network
+from typing import TYPE_CHECKING, NamedTuple
 
 from netlab.core.enums import DeviceType, SwitchportMode, TrunkEncapsulation
 from netlab.core.errors import (
@@ -30,6 +30,7 @@ from netlab.devices.interface import (
     parse_vlan_list,
     validate_vlan_id,
 )
+from netlab.devices.router import StaticRoute
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from netlab.ios.machine import CliSession
@@ -55,17 +56,69 @@ def validate_ip_address_mask(tokens: list[str]) -> tuple[str, int]:
         raise ValueError("expected an address and a mask")
     address, mask_text = tokens
     IPv4Address(address)  # raises on malformed addresses
-    try:
-        if mask_text.startswith("/"):
-            prefix = int(mask_text[1:])
-        else:
-            # Not ip_network(): it also accepts wildcard masks like 0.0.0.255.
-            prefix = _MASK_PREFIXES[int(IPv4Address(mask_text))]
-    except (KeyError, ValueError) as exc:
-        raise ArgumentError(f"invalid mask {mask_text!r}", index=1) from exc
-    if not 1 <= prefix <= 32:
+    prefix = _parse_mask(mask_text)
+    if prefix == 0:
         raise ArgumentError(f"invalid mask {mask_text!r}", index=1)
     return address, prefix
+
+
+def _parse_mask(text: str) -> int:
+    """Prefix length of ``M.M.M.M`` or ``/prefix``, always the second argument."""
+    from netlab.ios.parser import ArgumentError
+
+    try:
+        if text.startswith("/"):
+            prefix = int(text[1:])
+        else:
+            # Not ip_network(): it also accepts wildcard masks like 0.0.0.255.
+            prefix = _MASK_PREFIXES[int(IPv4Address(text))]
+    except (KeyError, ValueError) as exc:
+        raise ArgumentError(f"invalid mask {text!r}", index=1) from exc
+    if not 0 <= prefix <= 32:
+        raise ArgumentError(f"invalid mask {text!r}", index=1)
+    return prefix
+
+
+class RouteArgument(NamedTuple):
+    """A parsed ``ip route``; ``next_hop`` is an interface name if one was given."""
+
+    address: str
+    prefix: int
+    next_hop: IPv4Address | str | None
+    distance: int | None
+
+
+def validate_route_argument(tokens: list[str]) -> RouteArgument:
+    """Validate ``A.B.C.D MASK NEXT-HOP [DISTANCE]``."""
+    from netlab.ios.parser import ArgumentError
+
+    if len(tokens) < 3:
+        raise ArgumentError("missing next hop", index=len(tokens))
+    return validate_no_route_argument(tokens)
+
+
+def validate_no_route_argument(tokens: list[str]) -> RouteArgument:
+    """Like ``ip route``, but ``no`` may leave out the next hop."""
+    from netlab.devices.interface import canonical_interface_name
+    from netlab.ios.parser import ArgumentError
+
+    IPv4Address(tokens[0])  # raises on malformed addresses
+    prefix = _parse_mask(tokens[1])
+    next_hop: IPv4Address | str | None = None
+    distance: int | None = None
+    if len(tokens) > 2:
+        try:
+            if tokens[2][0].isalpha():
+                next_hop = canonical_interface_name(tokens[2])
+            else:
+                next_hop = IPv4Address(tokens[2])
+        except Exception as exc:
+            raise ArgumentError(f"invalid next hop {tokens[2]!r}", index=2) from exc
+    if len(tokens) > 3:
+        if not (tokens[3].isdecimal() and 1 <= int(tokens[3]) <= 255):
+            raise ArgumentError("the distance must be 1-255", index=3)
+        distance = int(tokens[3])
+    return RouteArgument(tokens[0], prefix, next_hop, distance)
 
 
 def require_host_address(address: str, prefix: int) -> None:
@@ -312,6 +365,46 @@ class HostConfigMixin:
         return ""
 
 
+# --- Router-only mixin -----------------------------------------------------------
+
+
+class RouterConfigMixin:
+    """Static routes, configured in global configuration mode."""
+
+    session: CliSession
+
+    def cmd_ip_route(self, argument: object) -> str:
+        network, next_hop, distance = self._route(argument)
+        assert next_hop is not None  # required by the validator
+        require_host_address(str(next_hop), 32)
+        router = self.session.require_router()
+        if any(i.ip_address == next_hop for i in router.interfaces.values()):
+            raise InvalidOperationError("Invalid next hop address (it's this router)")
+        router.add_static_route(
+            StaticRoute(network=network, next_hop=next_hop, distance=distance or 1)
+        )
+        return ""
+
+    def cmd_no_ip_route(self, argument: object) -> str:
+        if not self.session.require_router().remove_static_routes(*self._route(argument)):
+            raise InvalidOperationError("No matching route to delete")
+        return ""
+
+    @staticmethod
+    def _route(argument: object) -> tuple[IPv4Network, IPv4Address | None, int | None]:
+        assert isinstance(argument, RouteArgument)
+        if isinstance(argument.next_hop, str):
+            # An Ethernet exit interface only works through proxy ARP.
+            raise InvalidOperationError(
+                "Routes to an exit interface are not supported; give the next-hop address"
+            )
+        try:
+            network = IPv4Network((argument.address, argument.prefix))
+        except ValueError as exc:
+            raise InvalidOperationError("Inconsistent address and mask") from exc
+        return network, argument.next_hop, argument.distance
+
+
 # --- Registration -----------------------------------------------------------------
 
 
@@ -444,6 +537,44 @@ def switch_specs() -> list:
             pattern=("na",),
             argument="NAME",
             free_text=True,
+        ),
+    ]
+
+
+def router_specs() -> list:
+    """CommandSpecs registered only on routers."""
+    from netlab.core.enums import ConfigMode
+    from netlab.ios.parser import CommandSpec
+
+    return [
+        CommandSpec(
+            name="ip route",
+            mode=ConfigMode.GLOBAL_CONFIG,
+            pattern=("ip", "ro"),
+            argument="NETWORK MASK NEXT-HOP [DISTANCE]",
+            argument_min=3,
+            argument_max=4,
+            multi_validator=validate_route_argument,
+            description="Add a static route",
+        ),
+        CommandSpec(
+            name="no ip route",
+            mode=ConfigMode.GLOBAL_CONFIG,
+            pattern=("no", "ip", "ro"),
+            argument="NETWORK MASK [NEXT-HOP [DISTANCE]]",
+            argument_min=2,
+            argument_max=4,
+            multi_validator=validate_no_route_argument,
+            description="Remove a static route",
+        ),
+        *(
+            CommandSpec(
+                name="show ip route",
+                mode=mode,
+                pattern=("sh", "ip", "r"),
+                description="Show the routing table",
+            )
+            for mode in (ConfigMode.USER_EXEC, ConfigMode.PRIVILEGED_EXEC)
         ),
     ]
 
@@ -628,6 +759,8 @@ def base_specs(device_type: DeviceType | None) -> list:
 
     if device_type is None or device_type is DeviceType.SWITCH:
         specs.extend(switch_specs())
+    if device_type is None or device_type is DeviceType.ROUTER:
+        specs.extend(router_specs())
     if device_type is None or device_type in (DeviceType.PC, DeviceType.SERVER):
         specs.extend(host_specs())
     specs.extend(show_specs())
@@ -647,9 +780,11 @@ def build_registry(device_type: DeviceType | None = None) -> CommandRegistry:
 __all__ = [
     "DeviceConfigMixin",
     "HostConfigMixin",
+    "RouterConfigMixin",
     "SwitchConfigMixin",
     "build_registry",
     "host_specs",
     "interface_config_specs",
+    "router_specs",
     "switch_specs",
 ]

@@ -21,8 +21,10 @@ from netlab.core.errors import GradingError, UnknownInterfaceError, UnknownVlanE
 from netlab.devices.base import Device
 from netlab.devices.host import Host
 from netlab.devices.interface import format_vlan_list
+from netlab.devices.router import Router
 from netlab.devices.switch import Switch
 from netlab.network.reachability import why_unreachable
+from netlab.network.routing import active_static_routes
 from netlab.network.state import NetworkState
 from netlab.scenarios.schema import (
     AccessVlanRequirement,
@@ -31,6 +33,7 @@ from netlab.scenarios.schema import (
     HostIpRequirement,
     InterfaceModeRequirement,
     IpAddressRequirement,
+    StaticRouteRequirement,
     SubinterfaceEncapsulationRequirement,
     TrunkAllowedVlansRequirement,
     TrunkNativeVlanRequirement,
@@ -479,6 +482,38 @@ def check_host_gateway(state: NetworkState, requirement: object) -> CheckOutcome
     )
 
 
+def check_static_route(state: NetworkState, requirement: object) -> CheckOutcome:
+    req: StaticRouteRequirement = requirement  # type: ignore[assignment]
+    device = _device(state, req.device)
+    expected = f"route to {req.network} via {req.next_hop}"
+    if not isinstance(device, Router):
+        return CheckOutcome.fail(expected, f"{req.device} is not a router")
+    configured = [r for r in device.static_routes if r.network == req.network]
+    if any(r.next_hop == req.next_hop for r in configured):
+        active = active_static_routes(state, device)
+        if any((r.network, r.next_hop) == (req.network, req.next_hop) for r in active):
+            return CheckOutcome(passed=True, expected=expected, actual=expected)
+        # As for a correct interface that is down: half.
+        return CheckOutcome.partial(
+            f"{expected} in the routing table",
+            "configured but not in use",
+            fraction=0.5,
+            detail=f"check that {req.device} can reach {req.next_hop} and that no other "
+            f"route to {req.network} is preferred",
+        )
+    command = f"ip route {req.network.network_address} {req.network.netmask} {req.next_hop}"
+    if configured:
+        wrong = ", ".join(str(r.next_hop) for r in configured)
+        return CheckOutcome.fail(
+            expected,
+            f"route to {req.network} via {wrong}",
+            detail=f"Remove the wrong route with no ip route, then configure: {command}",
+        )
+    return CheckOutcome.fail(
+        expected, f"no route to {req.network}", detail=f"Configure: {command}"
+    )
+
+
 def check_connectivity(state: NetworkState, requirement: object) -> CheckOutcome:
     req: ConnectivityRequirement = requirement  # type: ignore[assignment]
     for hostname in (req.source, req.destination):
@@ -499,6 +534,7 @@ __all__ = [
     "check_host_ip",
     "check_interface_mode",
     "check_ip_address",
+    "check_static_route",
     "check_subinterface_encapsulation",
     "check_trunk_allowed_vlans",
     "check_trunk_native_vlan",

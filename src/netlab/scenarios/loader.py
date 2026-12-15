@@ -297,6 +297,7 @@ _REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
     "host_ip": _HOST,
     "host_gateway": _HOST,
     "subinterface_encapsulation": (DeviceType.ROUTER,),
+    "static_route": (DeviceType.ROUTER,),
 }
 # Interfaces without hardware: the student creates them during the lab.
 _VIRTUAL_INTERFACES = ("Loopback", "Vlan")

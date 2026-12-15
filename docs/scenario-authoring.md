@@ -99,6 +99,7 @@ student creates during the lab.
 | `host_ip` | `device`, `interface`, `address`, `prefix` | End-host interface IPv4 |
 | `host_gateway` | `device`, `gateway` | End-host default gateway |
 | `subinterface_encapsulation` | `device`, `interface`, `vlan_id` | 802.1Q tag on a router subinterface |
+| `static_route` | `device`, `network` (`192.168.20.0/24`), `next_hop` | Route is in the router's routing table; half the points if it is configured but not in use |
 | `connectivity` | `source`, `destination` (a PC or server) | `source` gets a ping reply from `destination` |
 
 `connectivity` grades the outcome, whatever addresses or VLANs the student chose, and is all or

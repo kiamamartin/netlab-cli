@@ -7,6 +7,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- Static routes on routers: `ip route` and `no ip route`, including default and
+  backup routes, and `show ip route`. `ping` and the `connectivity` check follow
+  them.
+- A two-router lab, `ccna-route-001`, and a `static_route` requirement for lab
+  authors.
 - GitHub Actions runs the linter, the tests and a package install check on every
   push and pull request.
 - Two troubleshooting labs, `ccna-tshoot-001` (one fault) and `ccna-tshoot-002`

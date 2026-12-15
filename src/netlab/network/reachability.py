@@ -3,19 +3,18 @@
 There is no packet simulation: a ping succeeds when a path exists there *and*
 back. Each leg repeats two steps until it arrives:
 
-1. **Routing** — the sending device picks an interface on a connected network,
-   or a host falls back to its default gateway.
+1. **Routing** — the sending device picks an interface on a connected network.
+   Otherwise a host uses its default gateway and a router its static routes.
 2. **Switching** — the frame is flooded through the VLAN from that interface to
    find who owns the next address.
 
-Not modelled: static and dynamic routes, spanning tree (a loop is simply walked
+Not modelled: dynamic routes, spanning tree (a loop is simply walked
 once), DTP (a port with no mode set is an access port, decision B8) and proxy
 ARP.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from ipaddress import IPv4Address, IPv4Network
 
 from netlab.core.enums import SwitchportMode, VlanStatus
@@ -24,6 +23,7 @@ from netlab.devices.host import Host
 from netlab.devices.interface import Interface
 from netlab.devices.router import Router
 from netlab.devices.switch import Switch
+from netlab.network.routing import connected_interface, connected_networks, route_hops
 from netlab.network.state import NetworkState
 
 
@@ -61,8 +61,7 @@ def _blocker(
             answering = device
         else:
             # The echo carries the address of the interface it left from.
-            sender = _next_hop(state, device, target)[0].ip_address
-            assert sender is not None
+            senders = {hop[0].ip_address for hop in _next_hops(state, device, target)}
             answering = _deliver(state, device, target)
     except _Blocked as blocked:
         return str(blocked)
@@ -70,26 +69,32 @@ def _blocker(
         return f"{answering.node_id} and {goal.node_id} both have the address {target}"
     if answering is device:
         return None
-    try:
-        receiver = _deliver(state, answering, sender)
-    except _Blocked as blocked:
-        return f"{answering.node_id} cannot reply: {blocked}"
-    if receiver is not device:
-        return f"{device.node_id} and {receiver.node_id} both have the address {sender}"
+    for sender in sorted(address for address in senders if address is not None):
+        try:
+            receiver = _deliver(state, answering, sender)
+        except _Blocked as blocked:
+            return f"{answering.node_id} cannot reply: {blocked}"
+        if receiver is not device:
+            return f"{device.node_id} and {receiver.node_id} both have the address {sender}"
     return None
 
 
-def _deliver(state: NetworkState, device: Device, target: IPv4Address) -> Device:
-    """Follow a packet from ``device``; returns the device that receives it."""
-    visited: set[str] = set()
-    while not _owns(state, device, target):
-        if device.node_id in visited:
-            raise _Blocked(f"packets for {target} go round in a loop")
-        # Only routers pass on packets that are not their own.
-        if visited and not isinstance(device, Router):
-            raise _Blocked(f"{device.node_id} is not a router, so it cannot pass packets on")
-        visited.add(device.node_id)
-        interface, next_address = _next_hop(state, device, target)
+def _deliver(
+    state: NetworkState, device: Device, target: IPv4Address, visited: tuple[str, ...] = ()
+) -> Device:
+    """Follow a packet from ``device``; returns the device that receives it.
+
+    Equally good routes share the traffic, so every one of them has to work.
+    """
+    if _owns(state, device, target):
+        return device
+    if device.node_id in visited:
+        raise _Blocked(f"packets for {target} go round in a loop")
+    # Only routers pass on packets that are not their own.
+    if visited and not isinstance(device, Router):
+        raise _Blocked(f"{device.node_id} is not a router, so it cannot pass packets on")
+    receivers: dict[str, Device] = {}
+    for interface, next_address in _next_hops(state, device, target):
         owners = [
             (node_id, name)
             for node_id, name in _segment(state, device, interface)
@@ -98,51 +103,43 @@ def _deliver(state: NetworkState, device: Device, target: IPv4Address) -> Device
         if len(owners) > 1:
             raise _Blocked(f"more than one device has the address {next_address}")
         if not owners:
-            role = "" if next_address == target else f", the default gateway of {device.node_id}"
+            kind = "next hop" if isinstance(device, Router) else "default gateway"
+            role = "" if next_address == target else f", the {kind} of {device.node_id}"
             raise _Blocked(_why_no_owner(state, device, interface, next_address, role))
-        device = state.device(owners[0][0])
-    return device
+        receiver = _deliver(
+            state, state.device(owners[0][0]), target, (*visited, device.node_id)
+        )
+        receivers[receiver.node_id] = receiver
+    if len(receivers) > 1:
+        raise _Blocked(f"more than one device has the address {target}")
+    return next(iter(receivers.values()))
 
 
 # --- Routing --------------------------------------------------------------------
 
 
-def _addressed(state: NetworkState, device: Device) -> Iterator[tuple[Interface, IPv4Network]]:
-    for name in device.interface_names:
-        interface = device.get_interface(name)
-        if interface.cidr is not None and state.interface_is_up(device.node_id, name):
-            yield interface, IPv4Network(interface.cidr, strict=False)
-
-
 def _owns(state: NetworkState, device: Device, address: IPv4Address) -> bool:
     return any(
-        interface.ip_address == address for interface, _network in _addressed(state, device)
+        interface.ip_address == address for interface, _network in connected_networks(state, device)
     )
 
 
-def _connected(
-    state: NetworkState, device: Device, address: IPv4Address
-) -> Interface | None:
-    """The interface whose network contains ``address``, most specific first."""
-    matches = [
-        (network.prefixlen, interface)
-        for interface, network in _addressed(state, device)
-        if address in network
-    ]
-    return max(matches, key=lambda match: match[0])[1] if matches else None
-
-
-def _next_hop(
+def _next_hops(
     state: NetworkState, device: Device, target: IPv4Address
-) -> tuple[Interface, IPv4Address]:
-    """``(outgoing interface, address to hand the packet to)``."""
-    interface = _connected(state, device, target)
+) -> list[tuple[Interface, IPv4Address]]:
+    """``(outgoing interface, address to hand the packet to)`` for each way there."""
+    if isinstance(device, Router):
+        hops = route_hops(state, device, target)
+        if hops:
+            return [(interface, address or target) for interface, address in hops]
+        raise _Blocked(_why_no_route(state, device, target))
+    interface = connected_interface(state, device, target)
     if interface is not None:
-        return interface, target
+        return [(interface, target)]
     if isinstance(device, Host) and device.default_gateway is not None:
-        interface = _connected(state, device, device.default_gateway)
+        interface = connected_interface(state, device, device.default_gateway)
         if interface is not None:
-            return interface, device.default_gateway
+            return [(interface, device.default_gateway)]
     raise _Blocked(_why_no_route(state, device, target))
 
 
@@ -256,6 +253,12 @@ def _why_no_route(state: NetworkState, device: Device, target: IPv4Address) -> s
     name = device.node_id
     gateway = device.default_gateway if isinstance(device, Host) else None
     wanted = [target] if gateway is None else [target, gateway]
+    routes = (
+        [route for route in device.static_routes if target in route.network]
+        if isinstance(device, Router)
+        else []
+    )
+    wanted += [route.next_hop for route in routes]
     addressed = [i for i in device.interfaces.values() if i.cidr is not None]
     if not addressed:
         return f"{name} has no IP address"
@@ -265,6 +268,13 @@ def _why_no_route(state: NetworkState, device: Device, target: IPv4Address) -> s
             name, interface.name
         ):
             return _why_down(state, device, interface)
+    if routes:
+        return (
+            f"the route on {name} to {routes[0].network} is not used: {name} cannot "
+            f"reach its next hop, {routes[0].next_hop}"
+        )
+    if isinstance(device, Router):
+        return f"{name} has no interface on the network of {target}, and no route to it"
     if not isinstance(device, Host):
         return f"{name} has no interface on the network of {target}"
     if gateway is None:

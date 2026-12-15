@@ -1,0 +1,135 @@
+# NetLab scenario: ccna-route-001 — Connect Two Offices
+#
+#   PC-A ---- R1 ---------------- R2 ---- PC-B
+#   192.168.10.0/24   10.0.0.0/30   192.168.20.0/24
+#
+# Both offices already work on their own. The student addresses the link
+# between the routers and adds one static route on each. A route in one
+# direction only is the classic mistake: the ping arrives, the reply does not.
+
+id: ccna-route-001
+title: Connect Two Offices
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 20
+  skills:
+    - static-routing
+    - ipv4-addressing
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: R2
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-B
+      type: pc
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: R1:Gi0/0/0
+      destination: R2:Gi0/0/0
+    - source: R1:Gi0/0/1
+      destination: PC-A:Ethernet0
+    - source: R2:Gi0/0/1
+      destination: PC-B:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: R1
+      interface: GigabitEthernet0/0/0
+      description: Link-to-R2
+      shutdown: true
+    - device: R1
+      interface: GigabitEthernet0/0/1
+      description: Office-A
+      ip: {address: 192.168.10.1, prefix: 24}
+    - device: R2
+      interface: GigabitEthernet0/0/0
+      description: Link-to-R1
+      shutdown: true
+    - device: R2
+      interface: GigabitEthernet0/0/1
+      description: Office-B
+      ip: {address: 192.168.20.1, prefix: 24}
+    - device: PC-A
+      interface: Ethernet0
+      ip: {address: 192.168.10.10, prefix: 24}
+    - device: PC-B
+      interface: Ethernet0
+      ip: {address: 192.168.20.10, prefix: 24}
+  hosts:
+    - device: PC-A
+      gateway: 192.168.10.1
+    - device: PC-B
+      gateway: 192.168.20.1
+
+objectives:
+  - Bring up the link between the routers on Gi0/0/0, with R1 as 10.0.0.1/30 and R2 as 10.0.0.2/30.
+  - On R1, add a static route to the PC-B office, 192.168.20.0/24, with R2 as the next hop.
+  - On R2, add a static route to the PC-A office, 192.168.10.0/24, with R1 as the next hop.
+  - Check both tables with `show ip route`, then ping PC-B (192.168.20.10) from PC-A.
+
+requirements:
+  - id: r1-link
+    category: Router Link
+    description: R1 Gi0/0/0 must be 10.0.0.1/30
+    points: 10
+    type: ip_address
+    device: R1
+    interface: GigabitEthernet0/0/0
+    address: 10.0.0.1
+    prefix: 30
+
+  - id: r2-link
+    category: Router Link
+    description: R2 Gi0/0/0 must be 10.0.0.2/30
+    points: 10
+    type: ip_address
+    device: R2
+    interface: GigabitEthernet0/0/0
+    address: 10.0.0.2
+    prefix: 30
+
+  - id: r1-route
+    category: Static Routes
+    description: R1 must have a static route to 192.168.20.0/24
+    points: 20
+    type: static_route
+    device: R1
+    network: 192.168.20.0/24
+    next_hop: 10.0.0.2
+
+  - id: r2-route
+    category: Static Routes
+    description: R2 must have a static route to 192.168.10.0/24
+    points: 20
+    type: static_route
+    device: R2
+    network: 192.168.10.0/24
+    next_hop: 10.0.0.1
+
+  - id: offices-connected
+    category: Connectivity
+    description: PC-A must reach PC-B
+    points: 40
+    type: connectivity
+    source: PC-A
+    destination: PC-B
+
+grading:
+  total: 100

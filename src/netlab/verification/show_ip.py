@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from ipaddress import IPv4Network
 from typing import Any
 
 from netlab.devices.base import Device
 from netlab.devices.host import Host, Server
 from netlab.devices.router import Router
 from netlab.devices.switch import Switch
+from netlab.network.routing import active_static_routes, connected_networks
 from netlab.network.state import NetworkState
 
 
@@ -55,6 +57,11 @@ def _config_lines(device: Device) -> list[str]:
             lines.append(f" encapsulation dot1q {interface.encapsulation_vlan}")
     if isinstance(device, Host) and device.default_gateway is not None:
         lines.append(f"ip default-gateway {device.default_gateway}")
+    if isinstance(device, Router):
+        for route in device.static_routes:
+            line = f"ip route {route.network.network_address} {route.network.netmask}"
+            distance = f" {route.distance}" if route.distance != 1 else ""
+            lines.append(f"{line} {route.next_hop}{distance}")
     return lines
 
 
@@ -130,6 +137,60 @@ def show_ip_interface_brief(state: NetworkState, device: Device) -> str:
     return "\n".join(lines)
 
 
+def _major_network(network: IPv4Network) -> IPv4Network:
+    """The class A, B or C network IOS lists ``network`` under."""
+    first = int(network.network_address) >> 24
+    prefix = 8 if first < 128 else 16 if first < 192 else 24
+    return network if network.prefixlen <= prefix else network.supernet(new_prefix=prefix)
+
+
+def show_ip_route(state: NetworkState, router: Router) -> str:
+    """Render ``show ip route``: only the routes in use, grouped as IOS does."""
+    table: dict[IPv4Network, tuple[str, list[str]]] = {}
+    for interface, network in connected_networks(state, router):
+        where = [f"is directly connected, {interface.name}"]
+        table.setdefault(network, ("C", []))[1].extend(where)
+        if network.prefixlen < 32:
+            table[IPv4Network(f"{interface.ip_address}/32")] = ("L", where)
+    default = ""
+    for route in active_static_routes(state, router):
+        code = "S"
+        if route.network.prefixlen == 0:
+            code, default = "S*", default or str(route.next_hop)
+        ways = table.setdefault(route.network, (code, []))[1]
+        ways.append(f"[{route.distance}/0] via {route.next_hop}")
+
+    groups: dict[IPv4Network, list[IPv4Network]] = {}
+    for network in sorted(table):
+        groups.setdefault(_major_network(network), []).append(network)
+    lines = [
+        "Codes: L - local, C - connected, S - static, * - candidate default",
+        "",
+        f"Gateway of last resort is {default} to network 0.0.0.0"
+        if default
+        else "Gateway of last resort is not set",
+        "",
+    ]
+    for major, networks in groups.items():
+        indent = 6
+        if networks != [major]:
+            indent = 9
+            masks = {network.prefixlen for network in networks}
+            if len(masks) == 1:
+                head = f"{major.network_address}/{masks.pop()} is subnetted, "
+                head += f"{len(networks)} subnets"
+            else:
+                head = f"{major} is variably subnetted, {len(networks)} subnets, "
+                head += f"{len(masks)} masks"
+            lines.append(" " * 6 + head)
+        for network in networks:
+            code, ways = table[network]
+            start = f"{code:<{indent}}{network} "
+            lines.append(start + ways[0])
+            lines.extend(" " * len(start) + way for way in ways[1:])
+    return "\n".join(lines)
+
+
 def show_running_config(state: NetworkState, device: Device) -> str:
     """Render ``show running-config`` from the live state."""
     lines = ["Building configuration...", "", "Current configuration:", "!"]
@@ -160,6 +221,7 @@ __all__ = [
     "_config_lines",
     "show_interfaces",
     "show_ip_interface_brief",
+    "show_ip_route",
     "show_running_config",
     "show_startup_config",
 ]
