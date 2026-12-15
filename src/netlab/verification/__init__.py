@@ -2,12 +2,14 @@
 
 from netlab.verification.show import show_interfaces_trunk, show_vlan_brief
 from netlab.verification.show_ip import (
+    show_interfaces,
     show_ip_interface_brief,
     show_running_config,
     show_startup_config,
 )
 
 __all__ = [
+    "show_interfaces",
     "show_interfaces_trunk",
     "show_ip_interface_brief",
     "show_running_config",

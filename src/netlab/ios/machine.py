@@ -51,6 +51,7 @@ from netlab.network.state import NetworkState
 from netlab.scenarios.schema import Scenario
 from netlab.verification.show import show_interfaces_trunk, show_vlan_brief
 from netlab.verification.show_ip import (
+    show_interfaces,
     show_ip_interface_brief,
     show_running_config,
     show_startup_config,
@@ -901,6 +902,10 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
     def _cmd_show_vlan_brief(self, _argument: object) -> str:
         return show_vlan_brief(self._state, self._device)
 
+    def _cmd_show_interfaces(self, argument: object) -> str:
+        only = None if argument is None else str(argument)
+        return show_interfaces(self._state, self._device, only)
+
     def _cmd_show_interfaces_trunk(self, _argument: object) -> str:
         return show_interfaces_trunk(self._state, self._device)
 
@@ -951,6 +956,7 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
             "?": self._cmd_help,
             # Verification (available to every device)
             "show vlan brief": self._cmd_show_vlan_brief,
+            "show interfaces": self._cmd_show_interfaces,
             "show interfaces trunk": self._cmd_show_interfaces_trunk,
             "show ip interface brief": self._cmd_show_ip_interface_brief,
             "show running-config": self._cmd_show_running_config,

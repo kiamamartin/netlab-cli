@@ -73,9 +73,8 @@ shortcuts above are unaffected; `Ctrl-L` is currently ignored).
   repeated `show vlan brief` submissions all appear in traversal.
 
 Known limitations: traversal recall matches whole-line *prefixes* only (no
-substring/fuzzy search yet); `show interfaces` and `show version` are not yet
-implemented in the simulator (they fail validation and are not stored in
-history).
+substring/fuzzy search yet); `show version` is not yet implemented in the
+simulator (it fails validation and is not stored in history).
 
 ## IOS-like semantics
 
@@ -243,6 +242,7 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 | `show running-config` | Render configuration from live state | ✅ implemented |
 | `show startup-config` | Render saved configuration snapshot | ✅ implemented |
 | `show vlan brief` | VLAN table incl. port membership (trunks under native VLAN) | ✅ implemented |
+| `show interfaces [<if>]` | State, description, IPv4 address and 802.1Q tag per interface. No counters, MAC addresses or speeds: they are not simulated | ✅ implemented |
 | `show interfaces trunk` | Trunk ports: mode/encapsulation/status, allowed-and-active VLANs | ✅ implemented |
 | `show ip interface brief` | Interface IPv4 + up/down table (derived operational state) | ✅ implemented |
 | `show mac address-table` | MAC table (populated once L2 simulation exists) | ⏳ planned |

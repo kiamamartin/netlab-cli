@@ -67,6 +67,42 @@ def _device_from_snapshot(snapshot: dict[str, Any]) -> Device | None:
     return cls.model_validate(snapshot)
 
 
+def _interface_status(state: NetworkState, device: Device, name: str) -> tuple[str, str]:
+    """``(status, protocol)`` as every interface listing reports them."""
+    if state.interface_is_up(device.node_id, name):
+        return "up", "up"
+    if not device.get_interface(name).admin_enabled:
+        return "administratively down", "down"
+    return "down", "down"
+
+
+def show_interfaces(state: NetworkState, device: Device, only: str | None = None) -> str:
+    """Render ``show interfaces [name]``.
+
+    Real devices also print counters, hardware addresses and speeds. The
+    simulator has none of those, so they are left out rather than invented.
+    """
+    blocks: list[str] = []
+    for name in [only] if only is not None else device.interface_names:
+        interface = device.get_interface(name)
+        status, protocol = _interface_status(state, device, name)
+        head = f"{interface.name} is {status}, line protocol is {protocol}"
+        if isinstance(device, Switch):
+            reason = {"up": "connected", "down": "notconnect"}.get(status, "disabled")
+            head += f" ({reason})"
+        lines = [head]
+        if interface.description:
+            lines.append(f"  Description: {interface.description}")
+        if interface.has_ip:
+            lines.append(f"  Internet address is {interface.cidr}")
+        if interface.encapsulation_vlan is not None:
+            lines.append(
+                f"  Encapsulation 802.1Q Virtual LAN, Vlan ID {interface.encapsulation_vlan}"
+            )
+        blocks.append("\n".join(lines))
+    return "\n".join(blocks)
+
+
 def show_ip_interface_brief(state: NetworkState, device: Device) -> str:
     """Render ``show ip interface brief``.
 
@@ -80,12 +116,7 @@ def show_ip_interface_brief(state: NetworkState, device: Device) -> str:
         interface = device.get_interface(name)
         width = max(width, len(interface.short_name))
         address = interface.cidr if interface.has_ip else "unassigned"
-        if state.interface_is_up(device.node_id, name):
-            status = protocol = "up"
-        elif not interface.admin_enabled:
-            status, protocol = "administratively down", "down"
-        else:
-            status = protocol = "down"
+        status, protocol = _interface_status(state, device, name)
         rows.append((interface.short_name, address, status, protocol))
     lines = [
         f"{'Interface':<{width}} {'IP-Address/Mask':<19} "
@@ -127,6 +158,7 @@ def show_startup_config(state: NetworkState, device: Device) -> str:
 
 __all__ = [
     "_config_lines",
+    "show_interfaces",
     "show_ip_interface_brief",
     "show_running_config",
     "show_startup_config",

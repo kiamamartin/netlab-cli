@@ -481,12 +481,21 @@ def host_specs() -> list:
 def show_specs() -> list:
     """``show`` verification commands, available to every device in both EXEC modes."""
     from netlab.core.enums import ConfigMode
-    from netlab.ios.parser import CommandSpec
+    from netlab.ios.parser import CommandSpec, validate_interface_tokens
 
     specs: list = []
     for exec_mode in (ConfigMode.USER_EXEC, ConfigMode.PRIVILEGED_EXEC):
         specs.extend(
             [
+                CommandSpec(
+                    name="show interfaces",
+                    mode=exec_mode,
+                    pattern=("sh", "in"),
+                    argument="[TYPE/NUM]",
+                    argument_min=0,
+                    argument_max=2,
+                    multi_validator=validate_interface_tokens,
+                ),
                 CommandSpec(
                     name="show vlan brief", mode=exec_mode, pattern=("sh", "vl", "b")
                 ),

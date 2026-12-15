@@ -7,6 +7,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- `show interfaces [<interface>]` reports state, description, address and 802.1Q tag.
 - Labs are included in the installed package, so `netlab` works from any folder.
   A `scenarios/` folder in the current directory still takes precedence.
 - `do` runs `show`, `copy`, `assess` and `submit` from configuration modes.
