@@ -7,6 +7,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- Labs can grade reachability with a `connectivity` requirement ("PC-A must reach
+  PC-B"). `--hints` names what is blocking the traffic.
 - `ping <address>` on every device. The result follows from the configuration:
   VLANs, trunks, subinterfaces and default gateways, in both directions.
 - Sessions remember the lab version they were started on; `resume`, `assess` and

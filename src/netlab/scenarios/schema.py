@@ -416,6 +416,14 @@ class SubinterfaceEncapsulationRequirement(RequirementBase):
             raise ValueError(str(exc)) from exc
 
 
+class ConnectivityRequirement(RequirementBase):
+    """One device can reach another, however the student achieved it."""
+
+    type: Literal["connectivity"] = "connectivity"
+    source: str
+    destination: str
+
+
 Requirement = Annotated[
     VLANExistsRequirement
     | VLANNameRequirement
@@ -426,7 +434,8 @@ Requirement = Annotated[
     | IpAddressRequirement
     | HostGatewayRequirement
     | HostIpRequirement
-    | SubinterfaceEncapsulationRequirement,
+    | SubinterfaceEncapsulationRequirement
+    | ConnectivityRequirement,
     Field(discriminator="type"),
 ]
 

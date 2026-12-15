@@ -71,7 +71,7 @@ requirements:                  # deterministic grading rules; points MUST sum to
     device: SW1
     vlan_id: 10
 
-verification: []               # reserved for connectivity checks (Phase 3 ping engine)
+verification: []               # reserved, not graded; use a `connectivity` requirement
 grading:
   total: 100
 ```
@@ -95,6 +95,20 @@ student creates during the lab.
 | `host_ip` | `device`, `interface`, `address`, `prefix` | End-host interface IPv4 |
 | `host_gateway` | `device`, `gateway` | End-host default gateway |
 | `subinterface_encapsulation` | `device`, `interface`, `vlan_id` | 802.1Q tag on a router subinterface |
+| `connectivity` | `source`, `destination` (a PC or server) | `source` gets a ping reply from `destination` |
+
+`connectivity` grades the outcome, whatever addresses or VLANs the student chose, and is all or
+nothing. Pair it with specific requirements so that a nearly finished lab still earns points:
+
+```yaml
+  - id: pc-a-reaches-pc-b
+    category: Connectivity
+    description: PC-A must reach PC-B
+    points: 10
+    type: connectivity
+    source: PC-A
+    destination: PC-B
+```
 
 ## Validation rules
 

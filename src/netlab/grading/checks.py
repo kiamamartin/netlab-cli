@@ -22,9 +22,11 @@ from netlab.devices.base import Device
 from netlab.devices.host import Host
 from netlab.devices.interface import format_vlan_list
 from netlab.devices.switch import Switch
+from netlab.network.reachability import why_unreachable
 from netlab.network.state import NetworkState
 from netlab.scenarios.schema import (
     AccessVlanRequirement,
+    ConnectivityRequirement,
     HostGatewayRequirement,
     HostIpRequirement,
     InterfaceModeRequirement,
@@ -477,10 +479,22 @@ def check_host_gateway(state: NetworkState, requirement: object) -> CheckOutcome
     )
 
 
+def check_connectivity(state: NetworkState, requirement: object) -> CheckOutcome:
+    req: ConnectivityRequirement = requirement  # type: ignore[assignment]
+    for hostname in (req.source, req.destination):
+        _device(state, hostname)
+    expected = f"{req.source} can reach {req.destination}"
+    reason = why_unreachable(state, req.source, req.destination)
+    if reason is not None:
+        return CheckOutcome.fail(expected, "no reply", detail=reason)
+    return CheckOutcome(passed=True, expected=expected, actual="replies received")
+
+
 __all__ = [
     "CheckOutcome",
     "Validator",
     "check_access_vlan",
+    "check_connectivity",
     "check_host_gateway",
     "check_host_ip",
     "check_interface_mode",

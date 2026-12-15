@@ -37,7 +37,7 @@ netlab.grading.reports    render_assessment(assessment) → terminal text
 ## Requirement model
 
 Requirements are pure data in scenario YAML (see
-[scenario authoring](scenario-authoring.md) for all ten types and their
+[scenario authoring](scenario-authoring.md) for all eleven types and their
 fields). The schema enforces `points > 0`, unique ids, and that requirement
 points **sum to `grading.total`** — the weighting is entirely the scenario
 author's decision; no Python-side scoring logic is scenario-specific.
@@ -48,6 +48,11 @@ Each validator is a pure function over the authoritative state. Every outcome
 answers the five grading questions: what was expected, what actually exists,
 did it pass, how many points, and why (a `detail` string with the fixing
 command, e.g. *"configure trunking first: switchport mode trunk"*).
+
+`connectivity` uses the same path walk as the `ping` command
+(`netlab.network.reachability`), so the two always agree. Its `detail` names the
+first obstacle on the way there or back, e.g. *"VLAN 20 is not allowed on SW1
+Gi0/1"*.
 
 Validators never read rendered `show` output, never parse text, and never call
 an LLM. A missing device/interface or unregistered requirement type raises

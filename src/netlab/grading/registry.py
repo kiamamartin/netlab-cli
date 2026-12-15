@@ -13,6 +13,7 @@ from netlab.core.errors import GradingError
 from netlab.grading.checks import (
     CheckOutcome,
     check_access_vlan,
+    check_connectivity,
     check_host_gateway,
     check_host_ip,
     check_interface_mode,
@@ -38,6 +39,7 @@ _REGISTRY: dict[str, ValidatorFn] = {
     "host_ip": check_host_ip,
     "host_gateway": check_host_gateway,
     "subinterface_encapsulation": check_subinterface_encapsulation,
+    "connectivity": check_connectivity,
 }
 
 
