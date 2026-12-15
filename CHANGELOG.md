@@ -7,6 +7,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- `do` runs `show`, `copy`, `assess` and `submit` from configuration modes.
+- `no vlan <id>` and the `no switchport ...` forms undo VLAN and port settings.
 - `connect <device>` moves a running session to another device of the lab from
   any mode; each device keeps its own mode. `connect` alone lists the devices,
   and `netlab resume` returns to the last one used.
@@ -174,6 +176,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   clauses are gone.
 
 ### Fixed
+- `switchport trunk encapsulation` was rejected before `switchport mode trunk`,
+  the order Catalyst switches require. It is now accepted in either order, kept
+  when the port leaves trunk mode, and listed first in `show running-config`.
 - `interface`, `vlan` and `hostname` were rejected inside interface and VLAN
   configuration, and `!` lines were errors, so a pasted configuration failed.
 - Starting a lab that had saved progress overwrote it on exit.

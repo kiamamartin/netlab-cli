@@ -91,15 +91,15 @@ class TestSwitchportCommands:
             is TrunkEncapsulation.DOT1Q
         )
 
-    def test_trunk_encapsulation_requires_trunk_mode(self) -> None:
+    def test_trunk_encapsulation_accepted_before_trunk_mode(self) -> None:
+        """Catalyst switches need the encapsulation set before trunk mode."""
         session = make_switch_session()
         session.execute("interface gi0/1")
-        output = session.execute("switchport trunk encapsulation dot1q")
-        assert output.startswith("%")
-        assert (
-            session.device.get_interface("gi0/1").trunk_encapsulation
-            is TrunkEncapsulation.NEGOTIATE
-        )
+        assert session.execute("switchport trunk encapsulation dot1q") == ""
+        assert session.execute("switchport mode trunk") == ""
+        interface = session.device.get_interface("gi0/1")
+        assert interface.switchport_mode is SwitchportMode.TRUNK
+        assert interface.trunk_encapsulation is TrunkEncapsulation.DOT1Q
 
     def test_trunk_encapsulation_unknown_kind_rejected(self) -> None:
         session = make_switch_session()

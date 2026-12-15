@@ -21,11 +21,15 @@ from typing import TYPE_CHECKING
 
 from netlab.core.enums import DeviceType, SwitchportMode, TrunkEncapsulation
 from netlab.core.errors import (
-    InvalidInputError,
     InvalidOperationError,
     InvalidVlanIdError,
 )
-from netlab.devices.interface import Interface, parse_vlan_list, validate_vlan_id
+from netlab.devices.interface import (
+    ALL_VLANS,
+    Interface,
+    parse_vlan_list,
+    validate_vlan_id,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from netlab.ios.machine import CliSession
@@ -175,12 +179,7 @@ class SwitchConfigMixin:
         return self.session.selected_interface()
 
     def cmd_switchport_mode(self, mode: object) -> str:
-        interface = self._interface()
-        if mode is not SwitchportMode.TRUNK:
-            # An explicit encapsulation is only valid on a trunk, so leaving
-            # trunk mode drops it instead of making the command fail.
-            interface.trunk_encapsulation = TrunkEncapsulation.NEGOTIATE
-        interface.switchport_mode = mode  # type: ignore[assignment]
+        self._interface().switchport_mode = mode  # type: ignore[assignment]
         return ""
 
     def cmd_switchport_access_vlan(self, vlan_id: object) -> str:
@@ -211,13 +210,7 @@ class SwitchConfigMixin:
         return ""
 
     def cmd_switchport_trunk_encapsulation(self, encapsulation: object) -> str:
-        interface = self._interface()
-        if interface.switchport_mode is not SwitchportMode.TRUNK:
-            raise InvalidInputError(
-                "encapsulation is only valid on trunk ports: "
-                "configure 'switchport mode trunk' first"
-            )
-        interface.trunk_encapsulation = encapsulation  # type: ignore[assignment]
+        self._interface().trunk_encapsulation = encapsulation  # type: ignore[assignment]
         return ""
 
     def cmd_switchport_trunk_native(self, vlan_id: object) -> str:
@@ -226,6 +219,28 @@ class SwitchConfigMixin:
         if vlan not in switch.vlans:
             switch.create_vlan(vlan)
         self._interface().native_vlan = vlan
+        return ""
+
+    # ``no`` forms restore the default; IOS ignores a repeated value.
+
+    def cmd_no_switchport_mode(self, _argument: object) -> str:
+        self._interface().switchport_mode = SwitchportMode.NONE
+        return ""
+
+    def cmd_no_switchport_access_vlan(self, _argument: object) -> str:
+        self._interface().access_vlan = 1
+        return ""
+
+    def cmd_no_switchport_trunk_allowed(self, _argument: object) -> str:
+        self._interface().allowed_vlans = set(ALL_VLANS)
+        return ""
+
+    def cmd_no_switchport_trunk_encapsulation(self, _argument: object) -> str:
+        self._interface().trunk_encapsulation = TrunkEncapsulation.NEGOTIATE
+        return ""
+
+    def cmd_no_switchport_trunk_native(self, _argument: object) -> str:
+        self._interface().native_vlan = 1
         return ""
 
 
@@ -334,6 +349,47 @@ def switch_specs() -> list:
             pattern=("switchport", "trunk", "na"),
             argument="VLAN_ID",
             argument_validator=validate_access_vlan,
+        ),
+        CommandSpec(
+            name="no switchport mode",
+            mode=ConfigMode.INTERFACE_CONFIG,
+            pattern=("no", "switchport", "m"),
+            argument="access|trunk",
+            argument_min=0,
+            argument_validator=validate_switchport_mode,
+        ),
+        CommandSpec(
+            name="no switchport access vlan",
+            mode=ConfigMode.INTERFACE_CONFIG,
+            pattern=("no", "switchport", "a", "vl"),
+            argument="VLAN_ID",
+            argument_min=0,
+            argument_validator=validate_access_vlan,
+        ),
+        CommandSpec(
+            name="no switchport trunk allowed vlan",
+            mode=ConfigMode.INTERFACE_CONFIG,
+            pattern=("no", "switchport", "trunk", "al"),
+        ),
+        CommandSpec(
+            name="no switchport trunk encapsulation",
+            mode=ConfigMode.INTERFACE_CONFIG,
+            pattern=("no", "switchport", "trunk", "e"),
+        ),
+        CommandSpec(
+            name="no switchport trunk native vlan",
+            mode=ConfigMode.INTERFACE_CONFIG,
+            pattern=("no", "switchport", "trunk", "na"),
+            argument="VLAN_ID",
+            argument_min=0,
+            argument_validator=validate_access_vlan,
+        ),
+        CommandSpec(
+            name="no vlan",
+            mode=ConfigMode.GLOBAL_CONFIG,
+            pattern=("no", "vl"),
+            argument="VLAN_ID",
+            argument_validator=validate_vlan_id_argument,
         ),
         CommandSpec(
             name="vlan",

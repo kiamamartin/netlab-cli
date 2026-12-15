@@ -75,6 +75,12 @@ class HistoryEntry:
     error: str | None = None
 
 
+_CONFIG_MODES = (
+    ConfigMode.GLOBAL_CONFIG,
+    ConfigMode.INTERFACE_CONFIG,
+    ConfigMode.VLAN_CONFIG,
+)
+
 HISTORY_BUFFER_SIZE = 100
 """Maximum number of retained history entries (bounded memory, doc §34)."""
 
@@ -667,6 +673,8 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
             self._record(stripped, ok=True)
             raise
         except CommandError as exc:
+            if exc.position is not None:  # relative to the command after "do"
+                exc.position += len(command.raw) - len(command.raw.lstrip())
             self._record(stripped, ok=False, error=exc.message)
             return render_error(exc)
         except ValidationError as exc:
@@ -690,6 +698,8 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
         wins when both know a command; when neither does, the error that got
         further into the line is the useful one.
         """
+        if self.mode in _CONFIG_MODES and raw.split()[0].lower() == "do":
+            return self._resolve_do(raw)
         try:
             return self.registry.resolve(raw, self.mode)
         except InvalidInputError as local:
@@ -702,6 +712,23 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
                     raise
                 raise local from None
 
+    def _resolve_do(self, raw: str) -> tuple[Command, object | None]:
+        """Resolve ``do <command>``: a privileged EXEC command in a config mode.
+
+        Only commands that leave the session where it is are available. The
+        word ``do`` is blanked rather than cut, so error carets still line up
+        with what was typed.
+        """
+        rest = "  " + raw[2:]
+        if not rest.strip():
+            raise IncompleteCommandError("incomplete command", position=len(raw))
+        command, argument = self.registry.resolve(rest, ConfigMode.PRIVILEGED_EXEC)
+        if command.verb.split()[0] not in ("show", "copy", "assess", "submit"):
+            raise InvalidInputError(
+                "not available with 'do'", position=len(rest) - len(rest.lstrip())
+            )
+        return command, argument
+
     def _run_atomically(
         self,
         handler: Callable[[object], str],
@@ -711,7 +738,8 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
         """Run ``handler``; if it raises, undo everything it changed.
 
         ``command_mode`` is the mode the command belongs to: a global command
-        given in a sub-mode leaves that sub-mode first.
+        given in a sub-mode leaves that sub-mode first, while an EXEC command
+        given with ``do`` stays in it.
 
         Pydantic's ``validate_assignment`` runs model validators *after* the
         new value is stored, so a rejected command would otherwise leave an
@@ -722,7 +750,7 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
         # only a failing command pays for the rebuild.
         before = pickle.dumps(self._device)
         mode, context = self.mode, self._context
-        if command_mode is not mode:
+        if command_mode is not mode and command_mode is ConfigMode.GLOBAL_CONFIG:
             self.mode, self._context = command_mode, None
         try:
             return handler(argument)
@@ -837,6 +865,10 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
         self.mode = ConfigMode.VLAN_CONFIG
         return ""
 
+    def _cmd_no_vlan(self, argument: object) -> str:
+        self.require_switch().delete_vlan(int(argument))  # type: ignore[arg-type]
+        return ""
+
     def _cmd_name(self, argument: object) -> str:
         vlan_id = self._context
         if not isinstance(vlan_id, int):
@@ -939,6 +971,7 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
             handlers.update(
                 {
                     "vlan": self._cmd_vlan,
+                    "no vlan": self._cmd_no_vlan,
                     "name": self._cmd_name,
                     # Switchport configuration (SwitchConfigMixin)
                     "switchport mode": self.cmd_switchport_mode,
@@ -946,6 +979,12 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
                     "switchport trunk allowed vlan": self.cmd_switchport_trunk_allowed,
                     "switchport trunk encapsulation": self.cmd_switchport_trunk_encapsulation,
                     "switchport trunk native vlan": self.cmd_switchport_trunk_native,
+                    "no switchport mode": self.cmd_no_switchport_mode,
+                    "no switchport access vlan": self.cmd_no_switchport_access_vlan,
+                    "no switchport trunk allowed vlan": self.cmd_no_switchport_trunk_allowed,
+                    "no switchport trunk encapsulation":
+                        self.cmd_no_switchport_trunk_encapsulation,
+                    "no switchport trunk native vlan": self.cmd_no_switchport_trunk_native,
                 }
             )
         if isinstance(self._device, Host):

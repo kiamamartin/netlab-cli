@@ -31,16 +31,17 @@ def _config_lines(device: Device) -> list[str]:
             lines.append(f" description {interface.description}")
         if not interface.admin_enabled:
             lines.append(" shutdown")
+        # 'negotiate' is the default: real IOS omits it from the config. It comes
+        # before the mode because Catalyst switches need that order.
+        if interface.trunk_encapsulation.value != "negotiate":
+            lines.append(
+                f" switchport trunk encapsulation {interface.trunk_encapsulation.value}"
+            )
         if interface.switchport_mode.value != "none":
             lines.append(f" switchport mode {interface.switchport_mode.value}")
             if interface.switchport_mode.value == "access" and interface.access_vlan != 1:
                 lines.append(f" switchport access vlan {interface.access_vlan}")
             if interface.switchport_mode.value == "trunk":
-                # 'negotiate' is the default: real IOS omits it from the config.
-                if interface.trunk_encapsulation.value != "negotiate":
-                    lines.append(
-                        f" switchport trunk encapsulation {interface.trunk_encapsulation.value}"
-                    )
                 lines.append(f" switchport trunk native vlan {interface.native_vlan}")
                 from netlab.devices.interface import ALL_VLANS, format_vlan_list
 

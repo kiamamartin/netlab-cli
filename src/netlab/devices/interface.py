@@ -185,11 +185,12 @@ class Interface(BaseModel):
             )
         if (self.ip_address is None) != (self.prefix_length is None):
             raise ValueError("ip_address and prefix_length must be configured together")
-        if self.trunk_encapsulation is not TrunkEncapsulation.NEGOTIATE and (
-            self.switchport_mode is not SwitchportMode.TRUNK or self.is_subinterface
+        if (
+            self.trunk_encapsulation is not TrunkEncapsulation.NEGOTIATE
+            and self.is_subinterface
         ):
             raise ValueError(
-                f"trunk encapsulation is only valid on trunk ports, not {self.name}"
+                f"trunk encapsulation is not valid on subinterface {self.name}"
             )
         return self
 

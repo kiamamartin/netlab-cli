@@ -250,6 +250,8 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 | `hostname <name>` | Rename device (validated) | ✅ implemented |
 | `interface <if>` | Enter interface config (accepts `gi0/1` style) | ✅ implemented |
 | `vlan <id>` | Create/select VLAN → VLAN config mode (switches) | ✅ implemented |
+| `no vlan <id>` | Delete a VLAN (not VLAN 1). Ports assigned to it keep the assignment, as on IOS | ✅ implemented |
+| `do <command>` | Run `show`, `copy`, `assess` or `submit` from any configuration mode | ✅ implemented |
 | `exit` / `end` | Leave mode / all configuration modes | ✅ implemented |
 
 ### VLAN configuration
@@ -270,6 +272,8 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 | `switchport mode trunk` | Trunk mode | ✅ implemented (switches) |
 | `switchport trunk allowed vlan <list>` | Replace list; IOS verbs `all`/`add`/`remove`/`except` supported | ✅ implemented |
 | `switchport trunk native vlan <id>` | Set native VLAN | ✅ implemented |
+| `switchport trunk encapsulation dot1q\|isl\|negotiate` | Trunk encapsulation; accepted before or after `switchport mode trunk` | ✅ implemented |
+| `no switchport mode` / `access vlan` / `trunk allowed vlan` / `trunk native vlan` / `trunk encapsulation` | Restore that default | ✅ implemented |
 | `ip address <addr> <mask>` | Configure IPv4 on L3 interface/subinterface (mask or `/prefix`) | ✅ implemented |
 | `no ip address` | Clear IPv4 | ✅ implemented |
 | `encapsulation dot1q <vlan>` | 802.1Q tag on router subinterfaces | ✅ implemented |
@@ -287,8 +291,7 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
 Commands are only implemented when their effects are represented correctly in network state —
 `show` output must always be rendered from that state, never hard-coded. `show` commands are
 available in both EXEC modes; `copy running-config startup-config` requires privileged EXEC.
-`show` from configuration mode requires IOS `do` syntax (not implemented) — `end` first, as on
-a real device.
+From a configuration mode, use `do show ...`, as on a real device.
 
 ## End-host commands (decision B9)
 

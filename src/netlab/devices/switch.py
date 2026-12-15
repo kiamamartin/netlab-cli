@@ -5,7 +5,7 @@ from __future__ import annotations
 from pydantic import Field, model_validator
 
 from netlab.core.enums import DeviceType
-from netlab.core.errors import DuplicateVlanError, UnknownVlanError
+from netlab.core.errors import DuplicateVlanError, InvalidOperationError, UnknownVlanError
 from netlab.devices.base import Device
 from netlab.devices.interface import validate_vlan_id
 from netlab.devices.vlan import VLAN
@@ -42,6 +42,13 @@ class Switch(Device):
         if vlan is None:
             raise UnknownVlanError(f"{self.hostname}: VLAN {vlan_id} does not exist")
         return vlan
+
+    def delete_vlan(self, vlan_id: int) -> None:
+        """Delete a VLAN if it exists; ports assigned to it keep the assignment."""
+        validate_vlan_id(vlan_id)
+        if vlan_id == 1:
+            raise InvalidOperationError("Default VLAN 1 may not be deleted.")
+        self.vlans.pop(vlan_id, None)
 
     def set_vlan_name(self, vlan_id: int, name: str) -> VLAN:
         """Rename an existing VLAN."""
