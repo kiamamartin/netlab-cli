@@ -12,7 +12,7 @@ from typing import Any
 import yaml
 from pydantic import ValidationError
 
-from netlab.core.enums import DeviceType, SwitchportMode
+from netlab.core.enums import ConfigMode, DeviceType, SwitchportMode
 from netlab.core.errors import ScenarioError
 from netlab.devices.base import Device
 from netlab.devices.host import PC, Host, Server
@@ -30,6 +30,7 @@ from netlab.scenarios.schema import (
     AccessPolicyRequirement,
     ConnectivityRequirement,
     DeviceSpec,
+    InitialConfigurationSpec,
     InitialInterfaceSpec,
     Scenario,
     TopologySpec,
@@ -218,12 +219,34 @@ def _apply_initial_interfaces(state: NetworkState, specs: list[InitialInterfaceS
             ) from exc
 
 
+def _apply_configuration(state: NetworkState, spec: InitialConfigurationSpec) -> None:
+    """Run the lines as if typed in global configuration; all have to be accepted."""
+    # Imported here because the CLI engine itself imports the scenario schema.
+    from netlab.ios.machine import CliSession
+
+    where = f"initial_state: configuration of {spec.device}"
+    try:
+        device = state.device(spec.device)
+    except Exception as exc:
+        raise _scenario_error(None, f"{where}: {exc}") from exc
+    if isinstance(device, Host):
+        raise _scenario_error(None, f"{where}: {spec.device} is not a router or switch")
+    session = CliSession(state, spec.device)
+    session.execute("enable")
+    session.execute("configure terminal")
+    for line in spec.commands.splitlines():
+        output = session.execute(line)
+        if output or session.mode in (ConfigMode.USER_EXEC, ConfigMode.PRIVILEGED_EXEC):
+            reason = output.splitlines()[0] if output else "leaves configuration mode"
+            raise _scenario_error(None, f"{where}: {line.strip()!r}: {reason}")
+
+
 def build_initial_state(scenario: Scenario) -> NetworkState:
     """Build the scenario's starting :class:`NetworkState`.
 
     Instantiates devices from the topology spec, validates links against real
     interfaces, then applies ``initial_state`` (VLANs, interface configuration,
-    host gateways, static routes) for troubleshooting-style labs.
+    host gateways, static routes, IOS configuration lines) for troubleshooting-style labs.
     """
     try:
         topology = _build_topology(scenario.topology)
@@ -281,6 +304,9 @@ def build_initial_state(scenario: Scenario) -> NetworkState:
                 raise _scenario_error(
                     None, f"initial_state: route on {route_spec.device}: {exc}"
                 ) from exc
+
+        for configuration in initial.configuration:
+            _apply_configuration(state, configuration)
 
     return state
 

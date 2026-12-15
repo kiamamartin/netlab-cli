@@ -260,6 +260,15 @@ class InitialRouteSpec(BaseModel):
     distance: int = Field(default=1, ge=1, le=255)
 
 
+class InitialConfigurationSpec(BaseModel):
+    """IOS configuration lines a router or switch starts with."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    device: str
+    commands: str
+
+
 class InitialStateSpec(BaseModel):
     """Pre-configuration applied when the scenario loads (doc §44)."""
 
@@ -269,6 +278,7 @@ class InitialStateSpec(BaseModel):
     interfaces: list[InitialInterfaceSpec] = Field(default_factory=list)
     hosts: list[InitialHostSpec] = Field(default_factory=list)
     routes: list[InitialRouteSpec] = Field(default_factory=list)
+    configuration: list[InitialConfigurationSpec] = Field(default_factory=list)
 
 
 # --- Grading requirements (deterministic; consumed by the grading engine) ------

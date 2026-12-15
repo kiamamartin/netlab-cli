@@ -7,6 +7,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- A troubleshooting lab with four DHCP and access list faults, `ccna-tshoot-004`.
+  Labs can start with any IOS configuration, using `configuration` in
+  `initial_state`.
 - DHCP: routers hand out addresses with `ip dhcp pool` and
   `ip dhcp excluded-address`, and pass requests on with `ip helper-address`. PCs
   and servers ask with `ip address dhcp`; `ipconfig` and `show ip dhcp binding`
@@ -17,6 +20,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 - `telnet <address> [<port>]` on every device tests whether a TCP port answers.
 - A lab on access lists, `ccna-acl-001`, and an `access_policy` requirement for lab
   authors.
+
+### Changed
+- The README and guides are rewritten, with a screenshot and a list of labs. Early
+  design documents moved to `docs/history`.
 
 ## [0.2.0] - 2026-12-15
 

@@ -1,6 +1,6 @@
 """Regression tests for defects found in the Milestones 1–5 audit.
 
-Each test pins one defect from ``docs/milestone-1-5-audit.md`` §4:
+Each test pins one defect from ``docs/history/milestone-1-5-audit.md`` §4:
 
 - D1  pipe EOF terminates the console loop instead of looping forever
 - D2  ``run_console`` propagates ``SessionExit`` (documented contract)

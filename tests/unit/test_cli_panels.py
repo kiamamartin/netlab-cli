@@ -63,7 +63,10 @@ class TestLabList:
         _terminal(monkeypatch)
         assert "Links:" not in _run("list")
         assert "Links:" not in _run("list", "--no-diagram")
-        assert _run("list", "--diagram").count("Links:") == 9
+        output = _run("list", "--diagram")
+        assert output.count("Links:") == 9
+        # Seven devices do not fit in 80 columns.
+        assert output.count("Too wide to draw here") == 1
 
     def test_broken_lab_is_still_reported(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

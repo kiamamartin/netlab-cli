@@ -246,6 +246,7 @@ def test_discover_scenarios_finds_all_pinned_scenarios() -> None:
             "ccna-tshoot-001",
             "ccna-tshoot-002",
             "ccna-tshoot-003",
+            "ccna-tshoot-004",
         }
 
 

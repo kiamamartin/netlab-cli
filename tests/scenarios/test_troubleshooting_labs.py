@@ -29,6 +29,7 @@ LABS = {
     if scenario.difficulty.value == "troubleshooting"
 }
 ONE, THREE, ROUTES = "ccna-tshoot-001", "ccna-tshoot-002", "ccna-tshoot-003"
+OFFICE = "ccna-tshoot-004"
 
 Repair = tuple[str, list[str]]
 TRUNK: Repair = ("SW1", ["interface gi0/1", "switchport trunk allowed vlan add 20"])
@@ -40,10 +41,18 @@ NEXT_HOP: Repair = ("R1", ["no ip route 192.168.30.0 255.255.255.0",
 NETWORK: Repair = ("R1", ["no ip route 192.168.2.0 255.255.255.0",
                           "ip route 192.168.20.0 255.255.255.0 10.0.12.2"])
 WAY_BACK: Repair = ("R3", ["ip route 192.168.20.0 255.255.255.0 10.0.23.1"])
+EXCLUDED: Repair = ("R1", ["no ip dhcp excluded-address 192.168.10.1 192.168.10.254",
+                           "ip dhcp excluded-address 192.168.10.1 192.168.10.10"])
+WILDCARD: Repair = ("R1", ["ip access-list extended SERVERS", "no 20",
+                           "permit ip 192.168.10.0 0.0.0.255 host 192.168.30.10"])
+REQUESTS: Repair = ("R1", ["ip access-list extended GUESTS", "permit udp any any eq bootps"])
+ROUTER: Repair = ("R1", ["ip dhcp pool GUEST", "default-router 192.168.20.1"])
+RENEW: list[Repair] = [("PC-A", ["ip address dhcp"]), ("PC-B", ["ip address dhcp"])]
 REPAIRS = {
     ONE: [TRUNK],
     THREE: [GATEWAY, TAG, PORT],
     ROUTES: [NEXT_HOP, NETWORK, WAY_BACK],
+    OFFICE: [EXCLUDED, WILDCARD, REQUESTS, ROUTER, *RENEW],
 }
 
 
@@ -53,7 +62,8 @@ def _after(lab: Scenario, *repairs: Repair) -> tuple[NetworkState, Assessment]:
         session = CliSession(state, hostname)
         enter = ("enable",) if hostname.startswith(("PC", "SRV")) else ("enable", "conf t")
         for command in (*enter, *commands):
-            assert session.execute(command) == "", command
+            output = session.execute(command)
+            assert command == "ip address dhcp" or output == "", command
     return state, grade(lab, state)
 
 
@@ -72,15 +82,17 @@ class TestEveryLab:
         _state, assessment = _after(LABS[lab_id], *REPAIRS[lab_id])
         assert assessment.percentage == 100
 
-    def test_default_report_tells_the_symptom_not_the_cause(self, lab_id: str) -> None:
-        _state, assessment = _after(LABS[lab_id])
-        failed = render_assessment(assessment).split("FAILED")[1].split("By category")[0]
-        assert "no reply" in failed
-        assert not re.search(r"Gi|VLAN|allowed|shut|gateway|tagged|route|next hop", failed)
-
     def test_hints_give_every_lost_point_a_cause(self, lab_id: str) -> None:
         _state, assessment = _after(LABS[lab_id])
         assert all(result.detail for result in assessment.failed_checks)
+
+
+@pytest.mark.parametrize("lab_id", [ONE, THREE, ROUTES])  # OFFICE: see TestMondayMorning
+def test_default_report_tells_the_symptom_not_the_cause(lab_id: str) -> None:
+    _state, assessment = _after(LABS[lab_id])
+    failed = render_assessment(assessment).split("FAILED")[1].split("By category")[0]
+    assert "no reply" in failed
+    assert not re.search(r"Gi|VLAN|allowed|shut|gateway|tagged|route|next hop", failed)
 
 
 def test_one_fault_is_named_by_its_hint() -> None:
@@ -147,6 +159,66 @@ def test_default_routes_are_a_fair_repair() -> None:
     assert assessment.percentage == 100
 
 
+class TestMondayMorning:
+    """ccna-tshoot-004: DHCP and access list faults that hide one another."""
+
+    def test_report_tells_symptoms(self) -> None:
+        _state, assessment = _after(LABS[OFFICE], *RENEW)
+        failed = render_assessment(assessment).split("FAILED")[1].split("By category")[0]
+        assert "no address" in failed and "no reply" in failed
+        assert not re.search(r"GUESTS|SERVERS|STAFF|pool|bootps|excluded|\.254, gateway .*\.254",
+                             failed)
+
+    def test_hints_name_the_three_visible_faults(self) -> None:
+        _state, assessment = _after(LABS[OFFICE], *RENEW)
+        hints = {r.requirement_id: r.detail for r in assessment.failed_checks}
+        assert hints["pc-a-lease"] == "pool STAFF on R1 has no free address"
+        assert hints["pc-c-reaches-srv1"].startswith("access list SERVERS (out on R1 Gi0/0/2)")
+        assert hints["pc-b-lease"].startswith("access list GUESTS (in on R1 Gi0/0/1)")
+
+    @pytest.mark.parametrize(
+        ("repairs", "points"),
+        [
+            ([EXCLUDED], 35),
+            ([WILDCARD], 35),
+            ([REQUESTS], 25),  # half a lease: the fourth fault shows up
+            ([ROUTER], 15),
+            ([REQUESTS, ROUTER], 60),
+            ([EXCLUDED, WILDCARD, REQUESTS], 65),
+        ],
+    )
+    def test_points_per_repair(self, repairs: list[Repair], points: int) -> None:
+        _state, assessment = _after(LABS[OFFICE], *repairs, *RENEW)
+        assert assessment.earned_points == points
+
+    def test_the_fourth_fault_appears_after_the_third(self) -> None:
+        _state, assessment = _after(LABS[OFFICE], REQUESTS, *RENEW)
+        lease = next(r for r in assessment.results if r.requirement_id == "pc-b-lease")
+        assert lease.actual == "gateway 192.168.20.254"
+
+    def test_repairing_without_renewing_is_not_enough(self) -> None:
+        _state, assessment = _after(LABS[OFFICE], EXCLUDED, WILDCARD, REQUESTS, ROUTER)
+        assert assessment.earned_points == 35
+
+    @pytest.mark.parametrize(
+        ("name", "points"), [("GUESTS", 90), ("SERVERS", 95)]
+    )
+    def test_dropping_an_access_list_costs_points(self, name: str, points: int) -> None:
+        drop: Repair = ("R1", [f"no ip access-list extended {name}"])
+        _state, assessment = _after(
+            LABS[OFFICE], EXCLUDED, WILDCARD, REQUESTS, ROUTER, drop, *RENEW
+        )
+        assert assessment.earned_points == points
+
+    def test_addresses_typed_by_hand_are_not_full_marks(self) -> None:
+        by_hand: Repair = ("PC-A", ["ip address 192.168.10.11 255.255.255.0",
+                                    "ip default-gateway 192.168.10.1"])
+        _state, assessment = _after(
+            LABS[OFFICE], WILDCARD, REQUESTS, ROUTER, RENEW[1], by_hand
+        )
+        assert assessment.earned_points == 80
+
+
 @pytest.mark.parametrize(
     ("lab_id", "repairs"),
     [
@@ -186,6 +258,10 @@ def test_working_around_the_design_is_not_full_marks(
         (ROUTES, "R1", "show ip route", r"S +192\.168\.2\.0/24"),
         (ROUTES, "R1", "show ip route", r"(?s)\A(?!.*192\.168\.30\.0)"),
         (ROUTES, "R3", "show ip route", r"(?s)\A(?!.*192\.168\.20\.0)"),
+        (OFFICE, "R1", "show running-config", "excluded-address 192.168.10.1 192.168.10.254"),
+        (OFFICE, "R1", "show running-config", "default-router 192.168.20.254"),
+        (OFFICE, "R1", "show access-lists", r"192\.168\.10\.0 0\.0\.0\.15"),
+        (OFFICE, "R1", "show access-lists", r"(?s)\A(?!.*bootps)"),
     ],
 )
 def test_faults_can_be_found_with_show_commands(
@@ -260,6 +336,45 @@ class TestInitialRoutes:
             build_initial_state(parse_scenario(self._lab(**route)))
 
 
+class TestInitialConfiguration:
+    @staticmethod
+    def _lab(commands: str, device: str = "R1") -> dict:
+        data = minimal_scenario_dict()
+        data["topology"]["devices"] += [
+            {"name": "R1", "type": "router", "interfaces": [{"name": "Gi0/0"}]},
+            {"name": "PC-A", "type": "pc", "interfaces": [{"name": "Ethernet0"}]},
+        ]
+        data["initial_state"] = {"configuration": [{"device": device, "commands": commands}]}
+        return data
+
+    def test_applied_as_if_typed(self) -> None:
+        state = build_initial_state(parse_scenario(self._lab(
+            "! comment\nip dhcp pool A\n network 10.0.0.0 /24\n\nexit\ninterface Gi0/0\n"
+            " ip address 10.0.0.1 255.255.255.0\n"
+        )))
+        session = CliSession(state, "R1")
+        session.execute("enable")
+        config = session.execute("show running-config")
+        assert " network 10.0.0.0 255.255.255.0" in config
+        assert " ip address 10.0.0.1 255.255.255.0" in config
+
+    @pytest.mark.parametrize(
+        ("commands", "device", "problem"),
+        [
+            ("ip dhcp pool A\n netwrk 10.0.0.0", "R1", "'netwrk 10.0.0.0': % Invalid input"),
+            ("vlan 10", "R1", "'vlan 10': % Invalid input"),
+            ("do show running-config", "R1", "'do show running-config'"),
+            ("end", "R1", "'end': leaves configuration mode"),
+            ("connect SW1", "R1", "'connect SW1'"),
+            ("hostname X", "R9", "configuration of R9"),
+            ("ip address dhcp", "PC-A", "PC-A is not a router or switch"),
+        ],
+    )
+    def test_mistakes_are_refused(self, commands: str, device: str, problem: str) -> None:
+        with pytest.raises(ScenarioError, match=re.escape(problem)):
+            build_initial_state(parse_scenario(self._lab(commands, device)))
+
+
 def test_list_filters_by_every_level() -> None:
     result = CliRunner().invoke(
         app, ["list", "--difficulty", "Troubleshooting", "--scenarios-dir", str(SCENARIOS_DIR)]
@@ -270,6 +385,6 @@ def test_list_filters_by_every_level() -> None:
 
 
 def test_files_load() -> None:
-    for number in ("001", "002", "003"):
+    for number in ("001", "002", "003", "004"):
         path = SCENARIOS_DIR / "troubleshooting" / f"ccna-tshoot-{number}.yaml"
         assert load_scenario_file(path).difficulty.value == "troubleshooting"

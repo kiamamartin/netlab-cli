@@ -1,0 +1,226 @@
+# NetLab scenario: ccna-tshoot-004 — Monday Morning
+#
+#   PC-A --- SW1 --- R1 --- SRV1   192.168.30.0/24
+#   PC-C ---/        | \--- INET   203.0.113.0/24
+#   192.168.10.0/24  |
+#                   PC-B           192.168.20.0/24 (guests)
+#
+# Four faults behind three tickets, marked FAULT below:
+#   1. The excluded range covers the whole staff network, so the pool is empty.
+#   2. The wildcard in SERVERS ends at .15: PC-A's lease fits, PC-C (.50) does not.
+#   3. GUESTS stops the guests' DHCP requests. They come from 0.0.0.0, so the
+#      last entry does not match them.
+#   4. The guest pool hands out a gateway that does not exist. It only shows
+#      once fault 3 is repaired.
+
+id: ccna-tshoot-004
+title: Monday Morning
+version: 1
+
+difficulty: troubleshooting
+
+metadata:
+  estimated_minutes: 30
+  skills:
+    - troubleshooting
+    - dhcp
+    - access-lists
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+        - name: GigabitEthernet0/0/2
+        - name: GigabitEthernet0/0/3
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-C
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-B
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+    - name: INET
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: R1:Gi0/0/0
+      destination: SW1:Gi0/1
+    - source: SW1:Gi0/2
+      destination: PC-A:Ethernet0
+    - source: SW1:Gi0/3
+      destination: PC-C:Ethernet0
+    - source: R1:Gi0/0/1
+      destination: PC-B:Ethernet0
+    - source: R1:Gi0/0/2
+      destination: SRV1:Ethernet0
+    - source: R1:Gi0/0/3
+      destination: INET:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: PC-C
+      interface: Ethernet0
+      ip: { address: 192.168.10.50, prefix: 24 }
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 192.168.30.10, prefix: 24 }
+    - device: INET
+      interface: Ethernet0
+      ip: { address: 203.0.113.10, prefix: 24 }
+  hosts:
+    - { device: PC-C, gateway: 192.168.10.1 }
+    - { device: SRV1, gateway: 192.168.30.1 }
+    - { device: INET, gateway: 203.0.113.1 }
+  configuration:
+    # FAULT 1: the first excluded range should end at 192.168.10.10
+    # FAULT 2: the wildcard in SERVERS should be 0.0.0.255
+    # FAULT 3: GUESTS should also have: permit udp any any eq bootps
+    # FAULT 4: the default-router of GUEST should be 192.168.20.1
+    - device: R1
+      commands: |
+        ip dhcp excluded-address 192.168.10.1 192.168.10.254
+        ip dhcp excluded-address 192.168.20.1 192.168.20.10
+        ip dhcp pool STAFF
+         network 192.168.10.0 255.255.255.0
+         default-router 192.168.10.1
+        ip dhcp pool GUEST
+         network 192.168.20.0 255.255.255.0
+         default-router 192.168.20.254
+        ip access-list extended GUESTS
+         permit tcp 192.168.20.0 0.0.0.255 host 192.168.30.10 eq www
+         deny ip 192.168.20.0 0.0.0.255 host 192.168.30.10
+         deny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255
+         permit ip 192.168.20.0 0.0.0.255 any
+        ip access-list extended SERVERS
+         permit tcp any host 192.168.30.10 eq www
+         permit ip 192.168.10.0 0.0.0.15 host 192.168.30.10
+        interface GigabitEthernet0/0/0
+         description Staff
+         ip address 192.168.10.1 255.255.255.0
+        interface GigabitEthernet0/0/1
+         description Guests
+         ip address 192.168.20.1 255.255.255.0
+         ip access-group GUESTS in
+        interface GigabitEthernet0/0/2
+         description Server
+         ip address 192.168.30.1 255.255.255.0
+         ip access-group SERVERS out
+        interface GigabitEthernet0/0/3
+         description Internet
+         ip address 203.0.113.1 255.255.255.0
+
+objectives:
+  - "Ticket 1: PC-A gets no address. Staff PCs use DHCP on R1 and should get 192.168.10.11 or higher, with gateway 192.168.10.1."
+  - "Ticket 2: PC-C (fixed address 192.168.10.50) opens the web page on SRV1 (192.168.30.10), but nothing else on it. Staff should have full access."
+  - "Ticket 3: the guest PC-B has no network at all. Guests should get 192.168.20.11 or higher by DHCP, with gateway 192.168.20.1, and reach the internet (INET, 203.0.113.10)."
+  - "The rules stay: guests may open only the web page on SRV1 and may not reach the staff network. From the internet, only the web page is open."
+  - "Cabling and interface addresses are correct. There are four faults, and fixing one may reveal another. Run `ip address dhcp` on PC-A and PC-B after each repair."
+
+requirements:
+  # --- The tickets (85 points) ---
+  - id: pc-a-lease
+    category: Trouble Tickets
+    description: PC-A must get an address by DHCP
+    points: 20
+    type: dhcp_client
+    device: PC-A
+    first_address: 192.168.10.11
+    last_address: 192.168.10.254
+    gateway: 192.168.10.1
+
+  - id: pc-c-reaches-srv1
+    category: Trouble Tickets
+    description: PC-C must reach SRV1
+    points: 20
+    type: connectivity
+    source: PC-C
+    destination: SRV1
+
+  - id: pc-b-lease
+    category: Trouble Tickets
+    description: PC-B must get an address by DHCP
+    points: 20
+    type: dhcp_client
+    device: PC-B
+    first_address: 192.168.20.11
+    last_address: 192.168.20.254
+    gateway: 192.168.20.1
+
+  - id: pc-b-reaches-inet
+    category: Trouble Tickets
+    description: PC-B must reach INET
+    points: 10
+    type: connectivity
+    source: PC-B
+    destination: INET
+
+  - id: guests-only-web
+    category: Guest Rules
+    description: PC-B may only open the web page on SRV1
+    points: 5
+    type: access_policy
+    source: PC-B
+    destination: SRV1
+    deny: [icmp, tcp/22]
+    allow: [tcp/80]
+
+  - id: guests-not-in-staff
+    category: Guest Rules
+    description: PC-B must be kept out of the staff network
+    points: 10
+    type: access_policy
+    source: PC-B
+    destination: PC-C
+    deny: [icmp, tcp/80]
+
+  # --- The design must survive the repair (15 points) ---
+  - id: internet-only-web
+    category: Design Kept
+    description: INET may only open the web page on SRV1
+    points: 5
+    type: access_policy
+    source: INET
+    destination: SRV1
+    deny: [icmp, tcp/22]
+    allow: [tcp/80]
+
+  - id: pc-c-reaches-inet
+    category: Design Kept
+    description: PC-C must still reach INET
+    points: 5
+    type: connectivity
+    source: PC-C
+    destination: INET
+
+  - id: pc-c-keeps-its-address
+    category: Design Kept
+    description: PC-C must keep 192.168.10.50/24
+    points: 5
+    type: host_ip
+    device: PC-C
+    interface: Ethernet0
+    address: 192.168.10.50
+    prefix: 24
+
+grading:
+  total: 100
