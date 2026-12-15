@@ -515,10 +515,12 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, RouterConfigMixin, HostCo
         registry: CommandRegistry | None = None,
         scenario: Scenario | None = None,
         render_report: Callable[[Assessment, bool], str] | None = None,
+        on_assess: Callable[[Assessment, bool], None] | None = None,
     ) -> None:
         self._state = state
         self._scenario = scenario
         self._render_report = render_report
+        self._on_assess = on_assess
         self._device: Device = state.device(hostname)
         self.registry = registry or build_registry(self._device.device_type)
         self.mode = ConfigMode.USER_EXEC
@@ -960,6 +962,8 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, RouterConfigMixin, HostCo
             raise InvalidInputError("no scenario is attached to this session")
         assert isinstance(scenario, Scenario)
         assessment = grade(scenario, self._state)
+        if self._on_assess is not None:
+            self._on_assess(assessment, bool(argument))
         if self._render_report is not None:
             return self._render_report(assessment, bool(argument))
         return render_assessment(assessment, hints=bool(argument))
@@ -1068,6 +1072,7 @@ def run_console(
     on_connect: Callable[[str], None] | None = None,
     style_prompt: Callable[[str], str] = str,
     render_report: Callable[[Assessment, bool], str] | None = None,
+    on_assess: Callable[[Assessment, bool], None] | None = None,
 ) -> None:
     """Run an interactive device session over ``lines``/``write``.
 
@@ -1085,12 +1090,15 @@ def run_console(
     name when ``connect`` moves the session, before ``on_success``.
     ``style_prompt`` may colour the prompt on a TTY without changing its text;
     ``render_report`` replaces the plain report, given the assessment and
-    whether hints were asked for.
+    whether hints were asked for. ``on_assess`` receives the same before the
+    report is shown.
 
     Ends on ``exit`` in user EXEC (raising :class:`SessionExit`), on Ctrl-C or
     Ctrl-D on an empty line (TTY), or on end of input (pipe).
     """
-    session = CliSession(state, hostname, scenario=scenario, render_report=render_report)
+    session = CliSession(
+        state, hostname, scenario=scenario, render_report=render_report, on_assess=on_assess
+    )
 
     # Detect whether we are on a TTY and can use raw terminal mode.
     input_mode: _InputMode = _InputMode.PIPE

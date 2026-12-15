@@ -7,6 +7,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- `netlab progress` shows the first, best and last score of each lab and the topics
+  to review; `netlab progress <lab>` lists every submit. Submits are remembered from
+  now on, on this computer only, and survive `netlab reset`.
 - Static routes on routers: `ip route` and `no ip route`, including default and
   backup routes, and `show ip route`. `ping` and the `connectivity` check follow
   them.

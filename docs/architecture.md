@@ -62,7 +62,7 @@ Domain objects never depend on the terminal UI; the CLI depends on the domain, n
 | `netlab.grading` | Deterministic engine: requirement→validator registry, `Assessment` model, scoring, report renderer; golden/negative gated | ✅ implemented |
 | `netlab.verification` | Show renderers (`show vlan brief`, `show interfaces trunk`, `show ip interface brief`, running/startup config) generated from state | ✅ core renderers implemented; expanding with simulation |
 | `netlab.persistence` | Session save/resume (JSON, decision B12), auto-save after every command and on exit, `netlab status`; later SQLite records | ✅ implemented |
-| `netlab.telemetry` | Command history, skill mastery (Phase 5+) | ⏳ deferred |
+| `netlab.telemetry` | Submit history (SQLite, decision B12) and standing per topic, for `netlab progress`; command history later | ✅ submit history implemented |
 | `netlab.instructor` | AI instructor consuming structured assessment evidence (Phase 6) | ⏳ deferred |
 | `netlab.cml` | CML/hardware execution backends (Phase 9+) | ⏳ deferred |
 

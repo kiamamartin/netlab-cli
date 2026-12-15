@@ -110,6 +110,17 @@ def lab_table(
             _panel(_diagram(scenario), scenario.id, style="dim")
 
 
+def data_table(title: str, headings: Sequence[str], rows: Sequence[Sequence[Text]]) -> None:
+    """A framed table whose last column takes the room that is left."""
+    table = Table(box=box.SIMPLE_HEAD, expand=True, header_style="dim", pad_edge=False)
+    for heading in headings[:-1]:
+        table.add_column(heading, no_wrap=True)
+    table.add_column(headings[-1], ratio=1)
+    for row in rows:
+        table.add_row(*row)
+    _panel(table, title)
+
+
 def _diagram(scenario: Scenario) -> Text:
     text = render_diagram(scenario.topology).rstrip()
     if max(len(line) for line in text.splitlines()) > _width() - 4:
@@ -243,6 +254,7 @@ def style_prompt(prompt: str) -> str:
 
 
 __all__ = [
+    "data_table",
     "enabled",
     "lab_table",
     "prompt_text",

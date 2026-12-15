@@ -7,7 +7,7 @@ Argenta-inspired layer, https://argenta.wiki/). Command handlers here decide
 """
 
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from functools import wraps
 from pathlib import Path
@@ -19,6 +19,7 @@ from rich.text import Text
 from netlab import __version__
 from netlab.cli import panels, ui
 from netlab.diagram import render_diagram
+from netlab.grading.models import Assessment
 from netlab.network.state import NetworkState
 from netlab.persistence import SessionSnapshot
 from netlab.scenarios import (
@@ -411,6 +412,22 @@ def _autosaver(
     return save
 
 
+def _recorder(scenario: Scenario) -> Callable[[Assessment, bool], None]:
+    """A callback that adds each submit to the history.
+
+    The report matters more than the history, so a failure only warns.
+    """
+    from netlab.telemetry import HistoryError, record_submit
+
+    def record(assessment: Assessment, hints: bool) -> None:
+        try:
+            record_submit(scenario, assessment, hints=hints)
+        except HistoryError as exc:
+            ui.warning(f"This submit is not in your history: {exc}")
+
+    return record
+
+
 def _end_session(
     scenario_id: str, hostname: str, state: object, version: int | None
 ) -> None:
@@ -454,6 +471,7 @@ def _run_session(
             on_connect=connected,
             style_prompt=panels.style_prompt if framed else str,
             render_report=panels.score_report if framed else None,
+            on_assess=_recorder(scenario),
         )
     except SessionExit:
         pass
@@ -767,6 +785,7 @@ def tui(
         netlab tui ccna-vlan-001
     """
     from netlab.persistence import has_session, save_session, session_lock
+    from netlab.telemetry import record_submit
 
     scenario_id = _resolve_scenario_id(scenario_argument, scenario_id_option, command="tui")
     if not _is_interactive():
@@ -790,6 +809,7 @@ def tui(
             state,
             hostname,
             save=save,
+            record=lambda assessment, hints: record_submit(scenario, assessment, hints=hints),
             notice=_changed_notice(scenario, version),
         )
         screen.run()
@@ -1040,10 +1060,118 @@ def assess(
     _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
     _warn_if_changed(scenario, _snapshot.scenario_version)
     assessment = grade(scenario, state)
+    _recorder(scenario)(assessment, hints)
     if panels.enabled():
         typer.echo(panels.score_report(assessment, hints))
     else:
         ui.line(render_assessment(assessment, hints=hints))
+
+
+def _percent(percentage: int) -> Text:
+    return Text(f"{percentage}%", style=panels.score_style(percentage))
+
+
+def _table(title: str, headings: Sequence[str], rows: Sequence[Sequence[Text]]) -> None:
+    """Framed in a terminal with room for it, aligned plain text otherwise."""
+    if panels.enabled():
+        panels.data_table(title, headings, rows)
+        return
+    ui.header(title)
+    widths = [max(len(cell) for cell in column) for column in zip(headings, *rows, strict=True)]
+    for row in [[Text(heading, style="dim") for heading in headings], *rows]:
+        line = Text()
+        for cell, width in zip(row, widths, strict=True):
+            line.append_text(cell).append(" " * (width - len(cell) + 2))
+        line.rstrip()
+        ui.line(line)
+    ui.line()
+
+
+@app.command()
+@_guard
+def progress(
+    scenario_argument: Annotated[
+        str | None,
+        typer.Argument(
+            metavar="[SCENARIO-ID]",
+            help="Scenario id whose submits to list. Omit for all labs and topics.",
+        ),
+    ] = None,
+    scenario_id_option: Annotated[
+        str | None,
+        typer.Option("--scenario-id", help="Scenario id (alternative to the "
+                     "positional argument)."),
+    ] = None,
+    scenarios_dir: ScenariosDir = None,  # type: ignore[assignment]
+) -> None:
+    """Show how your scores develop and which topics to review.
+
+    Every ``submit`` and ``assess`` is remembered on this computer, also after
+    ``netlab reset``. With an id, every submit of that lab is listed.
+
+    Examples::
+
+        netlab progress
+        netlab progress ccna-vlan-001
+    """
+    from netlab.telemetry import load_submits, topic_progress
+
+    scenario_id = _resolve_scenario_id(
+        scenario_argument, scenario_id_option, command="progress", required=False
+    )
+    submits = load_submits(scenario_id)
+    if not submits:
+        if scenario_id is not None:
+            resolve_scenario(scenarios_dir, scenario_id)  # a typo is not "no submits"
+        ui.info(f"No submits yet{f' for {scenario_id}' if scenario_id else ''}.")
+        ui.hint("Start a lab with", f"netlab start {scenario_id or '<scenario-id>'}")
+        return
+    if scenario_id is not None:
+        _table(
+            f"Submits for {scenario_id}",
+            ("#", "When", "Score", "Hints", "Lost points on"),
+            [
+                (
+                    Text(str(number)),
+                    Text(_format_saved_at(submit.submitted_at)),
+                    _percent(submit.percentage),
+                    Text("yes" if submit.hints else "no"),
+                    Text(", ".join(submit.missed_topics) or "nothing"),
+                )
+                for number, submit in enumerate(submits, 1)
+            ],
+        )
+        return
+    labs: dict[str, list[int]] = {}
+    for submit in submits:
+        labs.setdefault(submit.scenario_id, []).append(submit.percentage)
+    _table(
+        "Labs",
+        ("Lab", "First", "Best", "Last", "Submits"),
+        [
+            (
+                Text(lab, style="bold cyan"),
+                _percent(scores[0]),
+                _percent(max(scores)),
+                _percent(scores[-1]),
+                Text(str(len(scores))),
+            )
+            for lab, scores in sorted(labs.items())
+        ],
+    )
+    _table(
+        "Topics, weakest first",
+        ("Topic", "Now", "Lost points in"),
+        [
+            (
+                Text(topic.topic),
+                _percent(topic.percentage),
+                Text(f"{topic.missed} of {topic.submits} submits"),
+            )
+            for topic in topic_progress(submits)
+        ],
+    )
+    ui.hint("Every submit of a lab", "netlab progress <scenario-id>")
 
 
 def main() -> None:

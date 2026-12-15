@@ -44,6 +44,7 @@ uv run netlab list
 uv run netlab start ccna-vlan-001 --device SW1
 uv run netlab tui ccna-vlan-001    # the same lab, full screen
 uv run netlab status
+uv run netlab progress            # your scores over time and topics to review
 ```
 
 Inside a device session, `enable`, configure IOS-style, then `submit` (privileged EXEC) to see the

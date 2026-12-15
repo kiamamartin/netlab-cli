@@ -135,7 +135,7 @@ a single rich printer plus a fixed message vocabulary, in the spirit of
 | `netlab assess` / `netlab submit` | Run deterministic grading, show assessment; `--hints` adds the fixes | ✅ implemented (top-level `assess`; `submit` inside a session) |
 | `netlab save` / `netlab resume` | Create a session file / restore a session (progress itself auto-saves on exit) | ✅ implemented |
 | `netlab reset [--soft|--hard]` | Restore initial state / delete session | ✅ implemented |
-| `netlab progress` / `netlab history` | Learning analytics (SQLite phase) | ⏳ deferred |
+| `netlab progress [scenario]` | First, best and last score per lab, and topics with the weakest first. With an id, every submit of that lab and what it lost points on | ✅ implemented |
 
 ### Where labs come from
 
@@ -181,6 +181,17 @@ Sessions are JSON files (one per scenario id) under
   session. A soft `--all` leaves a session untouched, reports it and exits 1
   when its scenario is not found in `--scenarios-dir`.
 - Command buffers are deliberately not persisted (see "Command history").
+
+### Submit history
+
+Every `submit`, `assess` (also `netlab assess`) and F5/F6 in `netlab tui` is added to
+`history.sqlite3` in the sessions directory. It stays on this computer.
+
+- Looking does not count: `netlab list` and `netlab status` show scores without adding a submit.
+- `netlab reset`, `--hard` and `start --fresh` keep the history. Delete the file to clear it.
+- **Now** in the topics table uses the latest submit of each lab; **Lost points in** counts all
+  submits. Every check in a troubleshooting lab counts towards the topic Troubleshooting.
+- If the history cannot be written, the report is still shown, with a warning.
 
 ### Topology diagrams
 

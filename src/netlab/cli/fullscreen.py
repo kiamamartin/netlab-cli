@@ -172,9 +172,13 @@ class LabApp(App[None]):
         hostname: str,
         *,
         save: Callable[[str], None],
+        record: Callable[[Assessment, bool], None] = lambda assessment, hints: None,
         notice: str | None = None,
     ) -> None:
-        """``save`` stores progress for the named device, raising on failure."""
+        """``save`` stores progress for the named device and ``record`` a submit.
+
+        Both raise on failure, which is shown without ending the lab.
+        """
         super().__init__()
         self.scenario = scenario
         self.state = state
@@ -184,6 +188,7 @@ class LabApp(App[None]):
         )
         self._save = save
         self._save_failed = False
+        self._record = record
         self._report: RenderableType | None = None
         self._side_wanted: bool | None = None  # None: whatever the width allows
 
@@ -291,6 +296,12 @@ class LabApp(App[None]):
         """Keep the report for :meth:`_show_report`, which can fit it to the log."""
         self._report = panels.score_panels(assessment, hints=hints)
         self._show_result(assessment)
+        try:
+            self._record(assessment, hints)
+        except NetLabError as exc:
+            self.console_log.write(
+                Text(f"This submit is not in your history: {exc}", style="bold red")
+            )
         return ""
 
     def _show_report(self) -> None:
