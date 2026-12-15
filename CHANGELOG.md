@@ -172,6 +172,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 - Unit tests for the domain model and CLI entry point.
 
 ### Changed
+- `ccna-vlan-001` (now version 3) gives 10 points for PC-A reaching PC-B. They come
+  from the two access port checks, now worth 5 points each.
 - Labs that grade missing devices or ports, use the wrong kind of device, or have
   an initial state that cannot be applied are refused when they load. `start`
   only warned about some of these.

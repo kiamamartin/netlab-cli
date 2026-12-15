@@ -120,7 +120,7 @@ class TestChangedLabs:
     @pytest.fixture()
     def changed(self, tmp_path: Path) -> Path:
         """A session started on version 2 of a lab that is now version 3."""
-        _write(tmp_path)
+        _write(tmp_path, _section(version=2))
         result = _cli(tmp_path, "start", LAB, "--device", "SW1", input="exit\n")
         assert result.exit_code == 0, result.output
         _write(tmp_path, _section(version=3))
@@ -143,7 +143,7 @@ class TestChangedLabs:
 
     @pytest.mark.parametrize("command", ["start", "save"])
     def test_silent_when_unchanged(self, tmp_path: Path, command: str) -> None:
-        _write(tmp_path)
+        _write(tmp_path, _section(version=2))
         _cli(tmp_path, command, LAB, "--device", "SW1", input="exit\n")
         assert load_session(LAB)[0].scenario_version == 2
         assert "has changed" not in _cli(tmp_path, "assess", LAB).output

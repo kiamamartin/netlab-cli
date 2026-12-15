@@ -20,7 +20,7 @@
 
 id: ccna-vlan-001
 title: Department VLAN Deployment
-version: 2
+version: 3
 
 difficulty: beginner
 
@@ -76,7 +76,7 @@ objectives:
   - Configure the SW1 uplink to R1 as an 802.1Q trunk.
   - Configure R1 for inter-VLAN routing with router-on-a-stick subinterfaces.
   - Address the PCs so each can reach its own gateway.
-  - Verify your configuration before submitting.
+  - Make sure PC-A can reach PC-B, and verify it with ping before submitting.
 
 requirements:
   # --- VLAN configuration (20 points) ---
@@ -105,11 +105,11 @@ requirements:
     vlan_id: 10
     name: ADMIN
 
-  # --- Access ports (20 points) ---
+  # --- Access ports (10 points) ---
   - id: sw1-gi0-2-access-vlan10
     category: Access Ports
     description: SW1 Gi0/2 must be an access port in VLAN 10
-    points: 10
+    points: 5
     type: access_vlan
     device: SW1
     interface: GigabitEthernet0/2
@@ -118,7 +118,7 @@ requirements:
   - id: sw1-gi0-3-access-vlan20
     category: Access Ports
     description: SW1 Gi0/3 must be an access port in VLAN 20
-    points: 10
+    points: 5
     type: access_vlan
     device: SW1
     interface: GigabitEthernet0/3
@@ -227,6 +227,15 @@ requirements:
     type: host_gateway
     device: PC-B
     gateway: 192.168.20.1
+
+  # --- Connectivity (10 points) ---
+  - id: pc-a-reaches-pc-b
+    category: Connectivity
+    description: PC-A must reach PC-B
+    points: 10
+    type: connectivity
+    source: PC-A
+    destination: PC-B
 
 grading:
   total: 100

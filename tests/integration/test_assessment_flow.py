@@ -66,8 +66,8 @@ def test_console_session_grades_through_submit() -> None:
     )
     assert result.exit_code == 0, result.output
     assert "NETLAB ASSESSMENT" in result.output
-    assert "60 / 100" in result.output  # switch-side requirements only
-    assert "Final Score: 60%" in result.output
+    assert "50 / 100" in result.output  # switch-side requirements only
+    assert "Final Score: 50%" in result.output
 
 
 def test_pipeline_scenario_to_assessment() -> None:

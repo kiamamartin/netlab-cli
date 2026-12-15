@@ -33,7 +33,8 @@ def _shut(state: NetworkState, *ports: tuple[str, str]) -> None:
 
 def _partials(scenario: Scenario, state: NetworkState) -> dict[str, str]:
     assessment = grade(scenario, state)
-    assert not assessment.failed_checks
+    # A dead link also cuts PC-A off from PC-B; nothing else fails outright.
+    assert [r.requirement_id for r in assessment.failed_checks] == ["pc-a-reaches-pc-b"]
     return {result.requirement_id: result.detail for result in assessment.partial_checks}
 
 
@@ -66,14 +67,16 @@ class TestDownLinksEarnHalf:
 
     def test_everything_shut(self, scenario: Scenario, state: NetworkState) -> None:
         _shut(state, ("R1", "Gi0/0/0"), *(("SW1", f"Gi0/{n}") for n in (1, 2, 3)))
-        assert grade(scenario, state).earned_points == 72
+        assert grade(scenario, state).earned_points == 66
 
 
 def test_second_pc_needs_its_gateway(scenario: Scenario, state: NetworkState) -> None:
     state.device("PC-B").default_gateway = None  # type: ignore[attr-defined]
     assessment = grade(scenario, state)
-    assert [r.requirement_id for r in assessment.failed_checks] == ["pc-b-gateway"]
-    assert assessment.earned_points == 97
+    assert [r.requirement_id for r in assessment.failed_checks] == [
+        "pc-b-gateway", "pc-a-reaches-pc-b",
+    ]
+    assert assessment.earned_points == 87
 
 
 class TestAddressChecks:

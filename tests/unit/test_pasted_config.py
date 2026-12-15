@@ -64,7 +64,9 @@ def test_pasted_configuration_applies_without_errors() -> None:
     run_console(state, "SW1", iter(PASTE.splitlines()), output.append)
     assert not [text for text in output if text.startswith("%")]
     failed = {result.requirement_id for result in grade(scenario, state).failed_checks}
-    assert failed == {"pc-a-ip", "pc-a-gateway", "pc-b-ip", "pc-b-gateway"}  # only the PCs are left
+    assert failed == {  # only the PCs are left
+        "pc-a-ip", "pc-a-gateway", "pc-b-ip", "pc-b-gateway", "pc-a-reaches-pc-b",
+    }
 
 
 def test_interface_to_interface() -> None:

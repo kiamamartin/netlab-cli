@@ -132,7 +132,9 @@ class TestNegativeMutations:
 
         assessment, _ = self.mutated_assessment(scenario, mutate)
         assert assessment.percentage < 100
-        self.assert_only_failing(assessment, {"vlan10-exists", "vlan10-name"})
+        self.assert_only_failing(
+            assessment, {"vlan10-exists", "vlan10-name", "pc-a-reaches-pc-b"}
+        )
 
     def test_vlan20_missing(self, scenario: Scenario) -> None:
         def mutate(state: NetworkState) -> None:
@@ -140,7 +142,7 @@ class TestNegativeMutations:
 
         assessment, _ = self.mutated_assessment(scenario, mutate)
         assert assessment.percentage < 100
-        self.assert_only_failing(assessment, {"vlan20-exists"})
+        self.assert_only_failing(assessment, {"vlan20-exists", "pc-a-reaches-pc-b"})
 
     def test_wrong_vlan_name(self, scenario: Scenario) -> None:
         def mutate(state: NetworkState) -> None:
@@ -156,7 +158,9 @@ class TestNegativeMutations:
             interface.access_vlan = 20
 
         assessment, _ = self.mutated_assessment(scenario, mutate)
-        self.assert_only_failing(assessment, {"sw1-gi0-2-access-vlan10"})
+        self.assert_only_failing(
+            assessment, {"sw1-gi0-2-access-vlan10", "pc-a-reaches-pc-b"}
+        )
 
     def test_trunk_configured_as_access(self, scenario: Scenario) -> None:
         def mutate(state: NetworkState) -> None:
@@ -169,7 +173,11 @@ class TestNegativeMutations:
         # allowed-VLAN checks fail outright because the port is not trunking.
         self.assert_only_failing(
             assessment,
-            {"sw1-gi0-1-trunk-native-vlan1", "sw1-gi0-1-trunk-allows-user-vlans"},
+            {
+                "sw1-gi0-1-trunk-native-vlan1",
+                "sw1-gi0-1-trunk-allows-user-vlans",
+                "pc-a-reaches-pc-b",
+            },
             expected_partials={"sw1-gi0-1-trunk"},
         )
 
@@ -188,7 +196,8 @@ class TestNegativeMutations:
 
         assessment, _ = self.mutated_assessment(scenario, mutate)
         self.assert_only_failing(
-            assessment, {"r1-subif-20-encapsulation", "r1-subif-20-ip"}
+            assessment,
+            {"r1-subif-20-encapsulation", "r1-subif-20-ip", "pc-a-reaches-pc-b"},
         )
 
     def test_incorrect_encapsulation(self, scenario: Scenario) -> None:
@@ -197,7 +206,9 @@ class TestNegativeMutations:
             interface.encapsulation_vlan = 99
 
         assessment, _ = self.mutated_assessment(scenario, mutate)
-        self.assert_only_failing(assessment, {"r1-subif-10-encapsulation"})
+        self.assert_only_failing(
+            assessment, {"r1-subif-10-encapsulation", "pc-a-reaches-pc-b"}
+        )
 
     def test_incorrect_ip_address(self, scenario: Scenario) -> None:
         def mutate(state: NetworkState) -> None:
@@ -207,7 +218,7 @@ class TestNegativeMutations:
         assessment, _ = self.mutated_assessment(scenario, mutate)
         # Right subnet, wrong host part → partial credit, not a full fail.
         self.assert_only_failing(
-            assessment, set(), expected_partials={"r1-subif-20-ip"}
+            assessment, {"pc-a-reaches-pc-b"}, expected_partials={"r1-subif-20-ip"}
         )
         assert assessment.percentage < 100
 
@@ -230,7 +241,7 @@ class TestNegativeMutations:
         assessment, _ = self.mutated_assessment(scenario, mutate)
         assert assessment.percentage < 100
         self.assert_only_failing(
-            assessment, set(), expected_partials={"r1-subif-10-ip"}
+            assessment, {"pc-a-reaches-pc-b"}, expected_partials={"r1-subif-10-ip"}
         )
 
     def test_wrong_host_ip(self, scenario: Scenario) -> None:
@@ -247,7 +258,7 @@ class TestNegativeMutations:
             host.default_gateway = "192.168.10.254"  # type: ignore[assignment]
 
         assessment, _ = self.mutated_assessment(scenario, mutate)
-        self.assert_only_failing(assessment, {"pc-a-gateway"})
+        self.assert_only_failing(assessment, {"pc-a-gateway", "pc-a-reaches-pc-b"})
 
     def test_no_configuration_at_all(self, scenario: Scenario) -> None:
         state = build_initial_state(scenario)
