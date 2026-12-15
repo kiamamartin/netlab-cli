@@ -11,7 +11,7 @@
 
 | Item | Finding |
 |---|---|
-| Repository state | No existing project. Working directory was the user home (`/home/marto`), not a git repository. `~/Projects/netops-platform` exists but is an unrelated Nornir-based automation project. |
+| Repository state | No existing project. Working directory was the user home, not a git repository. |
 | Python version | 3.14.6 (system default); 3.12 also installed at `/usr/bin/python3.12`. Architecture floor is 3.12+, so the project pins `.python-version = 3.12`. |
 | uv | 0.11.19 — present and current. |
 | Existing project / dependencies / tests | None for NetLab. Everything is created fresh. |
@@ -26,7 +26,7 @@ directory has no architectural consequence.
 
 These decisions are read from the architecture document and will be followed without alteration:
 
-1. **Separation of concerns.** Freebuff is the development agent only. The chain is strictly:
+1. **Separation of concerns.** The chain is strictly:
    student command → CLI parser → state mutation → network state → verification → deterministic
    grading → structured assessment → AI explanation. The AI is never authoritative for correctness
    and never mutates state.

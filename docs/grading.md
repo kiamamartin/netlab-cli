@@ -1,82 +1,67 @@
-# Grading model
+# Grading
 
-Status: design background. The engine as built is described in
-[grading-engine.md](grading-engine.md); the critical failure policies below are not implemented.
-Grading is **deterministic**; the AI instructor never assigns,
-adjusts, or overrides scores.
-
-## Principle
-
-The grader never asks an LLM or inspects raw CLI text. It compares the **actual network state**
-against the scenario's required state:
+Grading is plain, repeatable code: the same lab and the same network always give the same score.
+It reads the network state, never the commands you typed, so any configuration that does the job
+counts.
 
 ```text
-Scenario specification → expected state
-                              |
-                              v
-Actual NetworkState  →  validators  →  Assessment (score + reasons)
+lab requirements → one check each → points → Assessment → report
 ```
 
-## Check architecture
+## Points
 
-Each requirement becomes an independently testable check:
+The lab's author gives every requirement its points, and they add up to the lab's total. Each check
+returns full, part or no credit, and points are rounded down to a whole number.
 
-```python
-Check(
-    id="vlan-10-exists",
-    category="switching",
-    description="VLAN 10 must exist",
-    points=5,
-    validator=VLANExists(device="SW1", vlan=10),
-)
-```
+A check earns **half** when:
 
-Validators read typed state (the normalized-state boundary from architecture §49), so the same
-grader can later serve CML/hardware backends. Every check answers:
+| Situation | Checks |
+|---|---|
+| The setting is right but its interface is down | addresses, access VLAN, port mode |
+| The access VLAN is right but the port is not in access mode | `access_vlan` |
+| The port should be a trunk and is an access port | `interface_mode` |
+| The trunk works but its allowed VLANs were never limited | `trunk_allowed_vlans` |
+| The address is in the right subnet but is not the right one | `ip_address` |
+| The route is configured but not in use | `static_route` |
+| The lease has a wrong address, gateway or DNS server | `dhcp_client` |
+| Only part of the traffic is treated as the policy says | `access_policy` |
 
-- What was expected?
-- What actually exists?
-- Did it pass?
-- How many points?
-- Why?
+`connectivity` is all or nothing.
 
-## Scoring and partial credit
+Defaults earn nothing, even where they match what is asked: an untouched port is no progress. A lab
+that arrives partly configured does start with the points its configuration already earns.
 
-The scenario author fixes category weights (doc §23); partial credit is explicit per check (§24) —
-never invented at runtime. Example:
+## Expected, found and hint
 
-```text
-VLAN 10 exists            5/5
-VLAN 20 exists            5/5
-VLAN names correct        4/5
-Access ports correct      5/10
-Trunk configured         10/10
-Allowed VLANs correct     0/5
-```
+Every result records what was expected and what was found, and the report shows both for each lost
+point. `--hints` adds the cause or the command that fixes it. `expected` and `found` must not contain
+commands, because students see them without asking for help.
 
-## Critical errors
+## Modules
 
-Scenario files may flag critical failure policies (wrong default gateway, duplicate IP, missing
-trunk, shutdown interface, wrong trunk mode, incorrect encapsulation) that cap a category score or
-raise severity in the report (doc §25).
+| Module | Responsibility |
+|---|---|
+| `netlab.grading.engine` | `grade(scenario, state)`: runs the checks in lab order |
+| `netlab.grading.registry` | Requirement type → check. An unknown type raises `GradingError` |
+| `netlab.grading.checks` | One function per requirement type, returning a `CheckOutcome` |
+| `netlab.grading.scoring` | Points, status and totals per category |
+| `netlab.grading.models` | `Assessment` and its parts, all frozen |
+| `netlab.grading.reports` | The plain-text report. `netlab.cli.panels` draws the framed one |
 
-## Assessment model
+`grade()` never changes the state, and equal states give equal assessments.
 
-The assessment is a **structured object** (scenario, per-category scores, passed/failed checks with
-reasons, later: command history, verification results, skill tags) that the terminal presentation
-renders — the presentation may evolve, the object is the contract (doc §17, §64).
+## Adding a requirement type
 
-## Golden configuration testing
+1. Add the model to `netlab/scenarios/schema.py` and to the `Requirement` union.
+2. Write the check in `checks.py` and register it in `registry.py`.
+3. If it needs a certain kind of device, add it to `_REQUIRED_DEVICE` in `scenarios/loader.py`.
+4. Give it a topic in `netlab/telemetry/__init__.py` for `netlab progress`.
+5. Test full, part and no credit, and describe it in [Scenario authoring](scenario-authoring.md).
 
-Every scenario ships with a known-good configuration and mutation tests:
+## What every lab has to prove
 
-```text
-golden configuration  → grader → 100/100          (hard requirement)
-remove trunk          → expected trunk checks fail
-wrong access VLAN     → expected access checks fail
-wrong IP / subnet     → expected IP checks fail
-admin-down interface  → expected up-state checks fail
-```
+Tests in `tests/scenarios/` play each lab through the real command line:
 
-No AI integration proceeds until golden + negative tests are reliable (hard gate from the
-architecture document).
+- a known good configuration scores 100;
+- an untouched lab scores only what it should;
+- each typical mistake loses the points it should, and no others.

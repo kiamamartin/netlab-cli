@@ -12,7 +12,7 @@ Milestones 1–5 (domain model, scenario loading, IOS CLI engine, configuration 
 verification renderers) were audited against `netlab_cli_architecture.md` and the in-repo
 architecture docs. The baseline found 1 failing test, a hung test run, a CLI that looped forever
 on EOF, left-over debug output, a dropped IOS-ambiguity contract, unbounded history, and lint
-debt — all fixed with regression tests (`docs/milestone-1-5-audit.md` documents the evidence).
+debt — all fixed with regression tests ([the audit](milestone-1-5-audit.md) documents the evidence).
 
 On that stabilized foundation, Milestone 6 was implemented: a deterministic grading engine
 (`netlab.grading`) that grades the authoritative `NetworkState` against declarative scenario
@@ -89,7 +89,7 @@ not separately benchmarked and are not invented here).
 
 ## Milestone 6 — Deterministic Grading Engine
 
-Architecture (docs/grading-engine.md has the full description):
+Architecture (docs/grading.md has the full description):
 
 ```text
 Scenario YAML requirements (points sum to grading.total — schema-enforced)

@@ -1,19 +1,19 @@
 # Scenario authoring
 
-Status: **implemented** — the schema lives in `netlab/scenarios/schema.py`, the loader in
-`netlab/scenarios/loader.py`. Scenarios are validated fail-early: YAML parse → Pydantic schema
-(`extra="forbid"` everywhere) → topology build (links checked against real interfaces) →
-initial-state application. The reference scenario is
-[`scenarios/vlan/ccna-vlan-001.yaml`](../scenarios/vlan/ccna-vlan-001.yaml).
+A lab is one YAML file. Put it in a `scenarios/` folder and NetLab finds it, or point to a folder
+with `--scenarios-dir`. [`ccna-vlan-001.yaml`](../scenarios/vlan/ccna-vlan-001.yaml) is a good one to
+copy from.
+
+```bash
+netlab list --scenarios-dir my-labs         # reports mistakes in your files
+netlab start my-lab --scenarios-dir my-labs
+```
 
 ## Principles
 
-- Scenarios are **declarative YAML** — no embedded code, no hard-coded grading logic.
-- **Prompt-free learning**: objectives describe outcomes ("Configure VLAN 10 for the Administration
-  department"), never command transcripts.
-- Invalid scenarios **fail early** with file context.
-- One scenario may later produce **variants** (different VLAN numbers/networks) to defeat
-  memorization.
+- **Data, not code.** Everything a lab needs, grading included, is in its file.
+- **Objectives describe outcomes** ("Put PC-A in VLAN 10"), never the commands to type.
+- **Mistakes are refused when the file loads**, with a message that names the problem.
 
 ## File shape
 
@@ -64,6 +64,12 @@ initial_state:                 # optional pre-configuration (troubleshooting lab
     - { device: PC-A, gateway: 192.168.10.1 }
   routes:                        # static routes on routers; `distance` is optional
     - { device: R1, network: 192.168.20.0/24, next_hop: 10.0.0.2 }
+  configuration:                 # anything else, as IOS lines for a router or switch
+    - device: R1
+      commands: |
+        ip dhcp pool STAFF
+         network 192.168.10.0 255.255.255.0
+         default-router 192.168.10.1
 
 objectives:
   - Create VLAN 10 for the Administration department.
@@ -82,12 +88,12 @@ grading:
   total: 100
 ```
 
+`configuration` runs last, as if typed in global configuration. Every line has to be accepted
+without output, so a typo is reported instead of becoming a hidden fault.
+
 ## Requirement types
 
-All requirement types validate their `device`/`interface` references when the loader runs
-(`validate_requirements`), so scenarios cannot ship with ungradeable rules. Interfaces are stored
-canonically; subinterface names (`GigabitEthernet0/0/0.10`) are allowed to reference interfaces the
-student creates during the lab.
+[Grading](grading.md) explains when a check earns half.
 
 | Type | Fields | Checks at grading time |
 |---|---|---|
@@ -122,7 +128,7 @@ nothing. Pair it with specific requirements so that a nearly finished lab still 
 ## Validation rules
 
 - `id` matches `^[a-z0-9]+(-[a-z0-9]+)*$`; `title` non-empty; `version >= 1`.
-- `difficulty` is one of the five levels (doc §20).
+- `difficulty` is one of the five levels.
 - Device hostnames are unique; subinterface `parent` must be declared in the same device.
 - Link endpoints must be `HOSTNAME:Interface` strings naming existing interfaces (built and checked
   against real devices at load time — duplicate endpoints, unknown devices/interfaces fail here).
@@ -144,7 +150,8 @@ Put a finished network in `initial_state` with the faults built in, and set
 - **Grade symptoms, not settings.** The report shows what was expected and found for every lost
   point, so a check on the broken setting gives the answer away. `connectivity` checks only say
   "no reply"; `--hints` names the cause.
-- **Let each fault earn points alone**, so students can repair them in any order.
+- **Let each fault earn points alone**, so students can repair them in any order. If one fault hides
+  another, say in the objectives that it can happen.
 - **Add a few low-value checks that already pass**, so working around the design costs something.
 
 See `scenarios/troubleshooting/` for examples.

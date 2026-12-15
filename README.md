@@ -1,89 +1,181 @@
 # NetLab CLI
 
-**NetLab CLI — Adaptive Cisco Networking Laboratory and Assessment Environment**
+[![CI](https://github.com/kiamamartin/netlab-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/kiamamartin/netlab-cli/actions/workflows/ci.yml)
 
-A terminal-first CCNA training environment that provides realistic IOS-style configuration practice,
-deterministic network simulation and assessment, and (in a later phase) AI-assisted instruction based
-on authoritative network state.
+Practise CCNA networking in your terminal. NetLab gives you a small simulated network, an
+IOS-style command line on every router, switch and PC, and a score that tells you exactly what is
+right, what is wrong and why.
 
-> **Status: 0.2.0 — VLAN, trunking, inter-VLAN and static routing labs, troubleshooting labs,
-> deterministic grading and progress history work and are gated by tests.** The AI instructor
-> comes later. See
-> [docs/architecture.md](docs/architecture.md) for the module map,
-> [docs/architecture-review.md](docs/architecture-review.md) for the Phase 0 review, and
-> [docs/milestone-1-5-audit.md](docs/milestone-1-5-audit.md) for the latest engineering audit.
+No images to download, no virtual machines and no account: everything runs on your computer.
 
-## How it will work
+![The full-screen app with the network, the objectives and a switch console](docs/images/fullscreen.svg)
+
+## Features
+
+- **An IOS-style console.** Abbreviations (`conf t`), modes, `?`, `do`, `no` and the familiar
+  `% Invalid input detected at '^' marker.` You can paste a configuration as it is.
+- **A network that behaves.** `ping` and `telnet` follow your VLANs, trunks, subinterfaces, routes
+  and access lists, there and back. `show` output always comes from the live state.
+- **Honest grading.** The same configuration always earns the same score, half-right work earns
+  part of the points, and `--hints` names the cause of each lost point.
+- **Troubleshooting labs.** Networks that arrive broken, with trouble tickets to solve.
+- **Nothing gets lost.** Every command is saved. Quit at any time and resume later.
+- **Progress over time.** First, best and last score per lab, and your weakest topics.
+
+## Install
+
+You need [Python 3.12 or newer](https://www.python.org/) and [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone https://github.com/kiamamartin/netlab-cli.git
+cd netlab-cli
+uv tool install .
+netlab list
+```
+
+`netlab` now works from any folder, and the labs come with it. To run it from the clone without
+installing, use `uv sync` once and then `uv run netlab ...`.
+
+## Your first lab
+
+```bash
+netlab tui ccna-vlan-001                  # full screen, as in the picture
+netlab start ccna-vlan-001 --device SW1   # or as a plain console
+```
+
+Both open the same lab and share its saved progress. The objectives say what the network should
+do; how you get there is up to you. A first step on the switch:
 
 ```text
-Student → NetLab CLI → IOS-like shell → Network state (authoritative)
-                                          ├──→ show commands (rendered from state)
-                                          └──→ deterministic grader → structured assessment
-                                                                     └──→ AI instructor (explain only)
+SW1> enable
+SW1# configure terminal
+SW1(config)# vlan 10
+SW1(config-vlan)# name ADMIN
+SW1(config-vlan)# interface gi0/2
+SW1(config-if)# switchport mode access
+SW1(config-if)# switchport access vlan 10
+SW1(config-if)# do show vlan brief
+VLAN Name                             Status    Ports
+---- -------------------------------- --------- -------------------------------
+1    default                          active    Gi0/1, Gi0/3
+10   ADMIN                            active    Gi0/2
 ```
 
-The simulator and grading engine are deterministic. The AI instructor never scores work and never
-modifies network state.
+Move to another device with `connect R1`, and test with `ping`. When you want to know how you are
+doing, return to privileged EXEC with `end` and type `submit`, or `submit --hints` for help.
+A shortened report:
 
-## Installation
+```text
+Score: 20 / 100    (20%)
 
-Requires [Python 3.12+](https://www.python.org/) and [uv](https://docs.astral.sh/uv/).
+PASSED
+✓ VLAN 10 must exist on SW1                            10/10
+✓ VLAN 10 must be named ADMIN                            5/5
+✓ SW1 Gi0/2 must be an access port in VLAN 10            5/5
+
+FAILED
+✗ SW1 Gi0/1 must operate as an 802.1Q trunk             0/10
+    expected: trunk mode
+    found:    port mode not set
+    hint:     Configure: switchport mode trunk
+```
+
+Submit as often as you like. `exit` at the `SW1>` prompt ends the session (`Ctrl-Q` in the
+full-screen app), and `netlab resume ccna-vlan-001` continues it.
+
+## Labs
+
+A good order is from top to bottom.
+
+| Lab | Level | Time | What you practise |
+|---|---|---|---|
+| `ccna-vlan-001` Department VLAN Deployment | beginner | 20 min | VLANs, access ports, a trunk, inter-VLAN routing |
+| `ccna-trunk-001` Trunk Configuration and Pruning | beginner | 15 min | Trunks between two switches, allowed VLANs |
+| `ccna-trunk-002` Inter-VLAN Routing with Router-on-a-Stick | intermediate | 25 min | Subinterfaces, 802.1Q tags, gateways |
+| `ccna-tshoot-001` Sales Cannot Be Reached | troubleshooting | 10 min | One VLAN fault |
+| `ccna-tshoot-002` Three Tickets, One Server | troubleshooting | 25 min | Three faults in a switched network |
+| `ccna-route-001` Connect Two Offices | intermediate | 20 min | Static routes |
+| `ccna-tshoot-003` Lost Between Offices | troubleshooting | 25 min | Three routing faults across three routers |
+| `ccna-acl-001` Guests Keep Out | intermediate | 25 min | Access lists |
+| `ccna-dhcp-001` Addresses for Everyone | intermediate | 25 min | DHCP pools and a relay |
+| `ccna-tshoot-004` Monday Morning | troubleshooting | 30 min | Four DHCP and access list faults |
+
+You can also [write your own](docs/scenario-authoring.md): a lab is one YAML file.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `netlab list` | Show the labs and your scores; `--difficulty` filters |
+| `netlab tui <lab>` | Open a lab full screen, or continue it |
+| `netlab start <lab>` | Start a lab as a plain console; `--fresh` discards saved progress |
+| `netlab resume <lab>` | Continue where you left off |
+| `netlab status [<lab>]` | Show saved sessions and what they score now |
+| `netlab assess <lab>` | Grade a saved session; `--hints` adds the fixes |
+| `netlab progress [<lab>]` | Show your scores over time and topics to review |
+| `netlab reset <lab>` | Back to the start; `--hard` deletes the session |
+
+`netlab <command> --help` lists the options. The [command reference](docs/command-reference.md)
+has every device command.
+
+Sessions and scores are kept in `~/.local/share/netlab/sessions/` on your computer. Set
+`NETLAB_SESSIONS_DIR` to use another folder.
+
+## What is simulated
+
+| Area | Supported |
+|---|---|
+| Switching | VLANs, access ports, 802.1Q trunks with native and allowed VLANs |
+| Routing | Connected, static, default and backup routes; router-on-a-stick |
+| Security | Standard and extended access lists, numbered and named |
+| Services | DHCP server, relay and clients |
+| Testing | `ping`, `telnet` to a port, and `show` commands |
+
+Not simulated yet: spanning tree, EtherChannel, routing protocols such as OSPF, NAT, IPv6, MAC and
+ARP tables, and traffic counters. NetLab teaches how configuration changes behaviour; it does not
+copy every detail of IOS.
+
+## How it works
+
+```text
+your commands → parser → network state ─┬→ show, ping, telnet
+                                        └→ grader → score and reasons
+```
+
+One network state is the only source of truth. Commands change it, `show` renders it and the grader
+reads it, so the three cannot disagree. Grading is plain, repeatable code without any AI.
+[Architecture](docs/architecture.md) has the details.
+
+## Development
 
 ```bash
-git clone <repository-url> netlab-cli
-cd netlab-cli
 uv sync
-```
-
-To use `netlab` from any folder, install it as a tool with `uv tool install .`; the labs come with it.
-
-## Quick start
-
-```bash
-uv run netlab version
-uv run netlab list
-uv run netlab start ccna-vlan-001 --device SW1
-uv run netlab tui ccna-vlan-001    # the same lab, full screen
-uv run netlab status
-uv run netlab progress            # your scores over time and topics to review
-```
-
-Inside a device session, `enable`, configure IOS-style, then `submit` (privileged EXEC) to see the
-deterministic assessment. `connect R1` moves to another device without leaving the session.
-Progress is saved after every command; leave with `exit` (or `Ctrl-C`/`Ctrl-D` on an empty line) and
-pick it up with `netlab resume <id>`. `netlab start` never overwrites saved progress unless you pass
-`--fresh`.
-
-## Running the tests
-
-```bash
 uv run pytest
 uv run ruff check .
 ```
 
+Every push runs the same checks on Python 3.12 and 3.14. Start with the
+[development guide](docs/development.md).
+
 ## Documentation
 
-- [Architecture](docs/architecture.md)
-- [Architecture review (Phase 0)](docs/architecture-review.md)
-- [Development guide](docs/development.md)
-- [Command reference](docs/command-reference.md)
-- [Scenario authoring](docs/scenario-authoring.md)
-- [Grading model](docs/grading.md)
-- [Grading engine](docs/grading-engine.md)
-- [Milestones 1–5 audit](docs/milestone-1-5-audit.md)
+| Guide | For |
+|---|---|
+| [Command reference](docs/command-reference.md) | Everything you can type |
+| [Scenario authoring](docs/scenario-authoring.md) | Writing labs |
+| [Grading](docs/grading.md) | How points are earned |
+| [Architecture](docs/architecture.md) | How the code fits together |
+| [Development guide](docs/development.md) | Working on NetLab |
+| [Changelog](CHANGELOG.md) | What changed in each version |
+
+Early design documents are kept in [docs/history](docs/history/README.md).
 
 ## Roadmap
 
-1. Domain model & network state ✅
-2. Scenario + topology YAML loading (`netlab list`) ✅
-3. IOS CLI state machine ✅
-4. Configuration commands (VLANs, switchports, IPv4) ✅
-5. Verification (`show`) commands rendered from state ✅
-6. Deterministic grading engine ✅
-7. Golden configuration & negative tests ✅
-8. Session persistence (save / resume / reset / status, auto-save on exit) ✅
-9. AI instructor (only after grading is proven deterministic)
-10. CML / hardware execution backends
+- More labs, including an exam that combines the topics.
+- More of the CCNA: spanning tree, EtherChannel, OSPF and NAT.
+- An optional AI instructor that explains results. It will never grade or change the network.
+- Running labs on Cisco Modeling Labs or real devices.
 
 ## License
 

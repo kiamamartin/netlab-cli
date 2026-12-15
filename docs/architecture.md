@@ -1,102 +1,85 @@
 # Architecture
 
-NetLab CLI is a terminal-first CCNA laboratory. The architecture separates three concerns that must
-never be conflated:
+NetLab keeps three things apart:
 
-1. **Deterministic simulation** — an authoritative network state mutated only by parsed IOS-style
-   commands.
-2. **Deterministic grading** — validators that compare state against scenario requirements.
-3. **AI instruction** — an explanation layer that consumes structured assessment evidence and never
-   decides correctness or mutates state.
-
-## Authoritative chain
+1. **Simulation.** One network state, changed only by commands.
+2. **Grading.** Checks that compare that state with what the lab asks for.
+3. **Presentation.** The console, the full-screen app and the reports. They show results and decide
+   nothing.
 
 ```text
-Student commands
-      ↓
-CLI parser
-      ↓
-Network state mutation
-      ↓
-Network state            (single source of truth)
-      ↓
-Verification  (show commands rendered from state)
-      ↓
-Deterministic grading
-      ↓
-Structured assessment
-      ↓
-AI explanation
+commands → parser → handlers → NetworkState ─┬→ show, ping, telnet
+                                             └→ grader → Assessment → report
 ```
 
-## Layering
+## Rules
 
-```text
-CLI (Typer/Rich)
- |
- v
-Application services (sessions, orchestration)
- |
- v
-IOS CLI engine (mode state machine, parser, command registry)
- |
- v
-Domain model (devices, network)  ←  NetworkState (authoritative aggregate)
- |
- v
-Verification engine ── Grading engine ── AI instructor
-```
+- `NetworkState` is the only source of truth. `show` output is rendered from it and never stored or
+  hard-coded.
+- The domain (`devices`, `network`) knows nothing about the terminal or the grader.
+- The grader reads state, never command text or `show` output.
+- The same state always gives the same output and the same score: no randomness, and no clock.
+- A command applies completely or not at all.
+- A package is created when it has something to do; there are no placeholders.
 
-Domain objects never depend on the terminal UI; the CLI depends on the domain, never the reverse.
+## Modules
 
-## Module map
+| Module | Responsibility |
+|---|---|
+| `netlab.core` | Configuration modes, device types, `Command` and the error classes |
+| `netlab.devices` | `Switch`, `Router`, `PC`, `Server`, interfaces, VLANs, access lists and DHCP settings |
+| `netlab.network` | `Topology` and `NetworkState`; `routing` builds routing tables, `reachability` follows traffic, `dhcp` finds an address for a host |
+| `netlab.ios` | The command line: parser, modes, handlers, error messages and the line editor |
+| `netlab.verification` | Text of the `show` commands, `ping` and `telnet` |
+| `netlab.scenarios` | The lab format, the YAML loader and the starting state |
+| `netlab.grading` | Checks, scoring and the plain-text report. See [Grading](grading.md) |
+| `netlab.persistence` | Saved sessions (JSON) and the lock that keeps a lab open only once |
+| `netlab.telemetry` | Submit history (SQLite) and topics, for `netlab progress` |
+| `netlab.diagram` | ASCII topology diagrams |
+| `netlab.cli` | The `netlab` commands (`app`), messages (`ui`), framed screens (`panels`) and the full-screen app (`fullscreen`) |
 
-| Module | Responsibility | Status |
-|---|---|---|
-| `netlab.core` | Shared primitives: configuration modes, `Command`, error taxonomy | ✅ implemented |
-| `netlab.devices` | `Device`, `Switch`, `Router`, `Host`, `Interface`, `VLAN`, configuration snapshots | ✅ implemented |
-| `netlab.network` | `Endpoint`, `Link`, `Topology` (validated), `NetworkState` aggregate, `reachability` (who can ping whom, derived from state) | ✅ implemented |
-| `netlab.cli` | Typer application, `netlab` console script, verbatim console writer (inline prompts), presentation layer (`netlab.cli.ui`) | ✅ `version`/`list`/`devices`/`start`/`console`/`save`/`resume`/`reset`/`status`/`assess` |
-| `netlab.ios` | Mode state machine, parser, command registry, IOS-style errors; console loop with raw-input/cooked-output line editor (prompt-anchored redraws, ↑/↓ command-buffer traversal with prefix recall) and show renderers | ✅ stage 3 implemented + milestone: console rendering & buffer traversal |
-| `netlab.scenarios` | Scenario schema, YAML loader, fail-early validation, initial-state builder | ✅ implemented |
-| `netlab.grading` | Deterministic engine: requirement→validator registry, `Assessment` model, scoring, report renderer; golden/negative gated | ✅ implemented |
-| `netlab.verification` | Show renderers (`show vlan brief`, `show interfaces trunk`, `show ip interface brief`, running/startup config) generated from state | ✅ core renderers implemented; expanding with simulation |
-| `netlab.persistence` | Session save/resume (JSON, decision B12), auto-save after every command and on exit, `netlab status`; later SQLite records | ✅ implemented |
-| `netlab.telemetry` | Submit history (SQLite, decision B12) and standing per topic, for `netlab progress`; command history later | ✅ submit history implemented |
-| `netlab.instructor` | AI instructor consuming structured assessment evidence (Phase 6) | ⏳ deferred |
-| `netlab.cml` | CML/hardware execution backends (Phase 9+) | ⏳ deferred |
+## Domain
 
-Modules are created only when they have a defined responsibility (no placeholder packages).
+- **Device.** `node_id` is the name from the lab and never changes; links, saves and grading use it.
+  `hostname` is configuration.
+- **Interface.** Stored under its full IOS name (`GigabitEthernet0/1`, `GigabitEthernet0/0/0.10`,
+  `Vlan10`), with its switchport, address and access list settings.
+- **Topology.** Devices and links. Works out whether an interface is up: enabled, connected, and the
+  other end enabled too. Loopbacks are up unless shut, and VLAN interfaces follow their VLAN's ports.
+- **Startup configuration.** A frozen copy made by `copy running-config startup-config`, rendered by
+  the same code as the running configuration.
 
-## Domain concepts
+## How traffic is followed
 
-- **Device** — `node_id` (fixed scenario name used by links, grading and saves), hostname
-  (configurable, IOS rules), device type, interfaces, startup-config snapshot. Subclasses:
-  `Switch` (VLAN database), `Router`, `Host` (PC/Server, default gateway).
-- **Interface** — canonical long name (`GigabitEthernet0/1`, `GigabitEthernet0/0/0.10`, `Vlan10`),
-  description, administrative state, switchport mode/access/native/allowed VLANs, IPv4
-  address/prefix, and for subinterfaces: parent interface + 802.1Q encapsulation VLAN.
-- **VLAN** — id (1–4094), name, status. Every switch starts with VLAN 1 (`default`).
-- **Link** — two endpoints (device + canonical interface) and link status. Topology validation
-  guarantees endpoints exist and each interface belongs to at most one link.
-- **Topology** — devices + links; computes derived operational state
-  (`interface_is_up = admin up ∧ connected ∧ link up ∧ far end admin up`;
-  loopbacks are up unless shut, VLAN interfaces follow their VLAN's ports).
-- **NetworkState** — the authoritative aggregate handed to verification, grading, and (later)
-  the AI instructor.
-- **Config** — frozen snapshot of a device's configuration; startup-config is one of these, captured
-  by `copy running-config startup-config` (a future `reload` restores it).
+`netlab.network.reachability` walks a packet from device to device. It finds the route or gateway,
+floods the frame through switches by VLAN, checks tags and access lists, and then does the same for
+the reply. It stops at the first obstacle and describes it.
 
-## Running vs startup configuration
+`ping`, `telnet`, the `connectivity` and `access_policy` checks and DHCP all use this walk, so the
+hint after a failed check is always the reason the traffic really fails.
 
-The network state is authoritative. `show running-config` is *rendered* from live state by the
-verification module. `startup-config` is a frozen snapshot (`Config`); `show startup-config`
-reconstructs the device from that snapshot and renders it with the same renderer as the running
-config, so neither output is ever synthesized independently. Mutation after
-`copy running-config startup-config` cannot affect the snapshot (verified by tests).
+## Running a command
 
-## Future backends
+1. `CommandRegistry` finds the command for the current mode and checks its arguments. An error
+   carries the position for the `^` marker.
+2. The session runs the handler. If it fails, the device is put back as it was.
+3. The session file is written.
 
-The grading engine consumes normalized state, not raw CLI text (doc §49). The simulator produces
-`NetworkState` directly; CML and SSH/Netmiko hardware backends will parse device output into the same
-normalized state, so one grader serves all execution backends.
+Each device type registers its own commands (`netlab.ios.commands.build_registry`), so a switch
+command on a router is simply unknown.
+
+## Terminal output
+
+- All `netlab` output goes through `netlab.cli.ui`. Errors are one line starting with `Error: `, with
+  exit code 1 and never a traceback.
+- Markup is disabled, so text such as `[beginner]` is printed as it is. Piped output has no colour
+  codes.
+- The console reads raw keys but leaves the terminal's output processing on. Prompts therefore always
+  start in the first column, and the editor redraws the whole line after each key.
+- The full-screen app uses the same session class and save file as the console.
+
+## Later
+
+The grader reads normalized state, so a backend for Cisco Modeling Labs or real devices only has to
+produce a `NetworkState`. An AI instructor may one day explain an `Assessment`; it will not grade or
+change the network.

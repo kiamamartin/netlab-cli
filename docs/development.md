@@ -16,31 +16,27 @@ uv run netlab version
 
 ```bash
 uv run pytest              # all tests
-uv run pytest tests/unit   # domain model tests
+uv run pytest tests/unit   # everything except playing the labs
 ```
-
-Test layout (directories appear as they gain content):
 
 ```text
 tests/
-├── unit/          # domain models, parsers, validators, grading checks — no I/O
-├── integration/   # CLI → parser → state → verification → grading
-├── scenarios/     # golden configurations, negative mutations, determinism
-└── regression/    # fixed regressions (see tests/unit/test_audit_regressions.py)
+├── unit/          # one part at a time: devices, parser, commands, checks, screens
+├── integration/   # from typed command to assessment
+└── scenarios/     # each lab played through the command line
 ```
 
-Every feature lands with tests. Scenario grading is only trusted once the golden configuration
-scores 100/100 and each negative mutation fails its expected checks
-(`tests/scenarios/test_golden_ccna_vlan_001.py` is that gate for the first lab).
+Every feature comes with tests, and every bug fix with one that fails without it. Tests never touch
+your own sessions: `tests/conftest.py` gives each one an empty folder. A lab is ready when it passes
+[these checks](grading.md#what-every-lab-has-to-prove).
 
-## Linting / formatting
+## Linting
 
 ```bash
 uv run ruff check .
 ```
 
-Type checking (mypy/pyright) is adopted before the IOS CLI milestone — see the quality gates in
-`docs/architecture-review.md`.
+There is no type checker yet, but new code has type hints.
 
 ## Continuous integration
 
@@ -56,7 +52,7 @@ and 3.14, then installs the built wheel and checks that the bundled labs are lis
 - **Type hints everywhere**, small functions, descriptive exceptions (`netlab.core.errors`),
   no global mutable state, no circular imports.
 - **Deterministic first.** No LLM involvement in simulation or grading. AI consumes structured
-  evidence only (Phase 6).
+  evidence only.
 - **No placeholder modules.** Packages are created when they gain responsibility.
 
 ## Git discipline
@@ -64,14 +60,31 @@ and 3.14, then installs the built wheel and checks that the bundled labs are lis
 Logical commits with conventional scopes, e.g.:
 
 ```text
-feat(core): add network state models
-feat(ios): implement CLI mode state machine
-feat(grading): add deterministic validators
-test(scenarios): add VLAN lab
+feat(routing): add static routes and a two-router lab
+fix(ios): accept interface names with a space
+docs: describe the DHCP commands
+chore(release): prepare 0.2.0
 ```
 
 Never commit: `.env`, credentials, API keys, CML passwords, SSH keys, local databases, venvs
 (enforced by `.gitignore`).
+
+## Adding a command
+
+1. Add a `CommandSpec` for each mode it works in: `netlab/ios/commands.py`, or `acl.py` and `dhcp.py`
+   for those topics. `pattern` sets the shortest accepted abbreviation.
+2. Write the handler and add it to `_build_handlers` in `netlab/ios/machine.py`. It changes the
+   device through its model and returns the text to show, usually none.
+3. If it is configuration, print it in `show running-config` so that pasting the output back gives
+   the same device.
+4. Add it to the [command reference](command-reference.md).
+
+## Releasing
+
+1. Set the version in `pyproject.toml` and `src/netlab/__init__.py`, and run `uv lock`.
+2. Move the `[Unreleased]` entries in `CHANGELOG.md` under the new version and update the links at
+   the bottom.
+3. When the checks on `main` are green, tag it `vX.Y.Z` and create the GitHub release.
 
 ## Workflow per feature
 
