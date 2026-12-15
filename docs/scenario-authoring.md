@@ -105,6 +105,18 @@ student creates during the lab.
   against real devices at load time — duplicate endpoints, unknown devices/interfaces fail here).
 - Requirement `id`s are unique; `points > 0`; requirement points **must sum to `grading.total`**.
 - Every field list is closed: unknown keys anywhere in the file are rejected.
+- Each requirement names a device of the right kind (`vlan_exists` needs a switch, `host_gateway` a
+  PC or server) and an existing port. Subinterfaces need an existing parent; `Loopback` and `Vlan`
+  interfaces may be left for the student to create.
+- Both ends of a `verification` check exist, and `initial_state` applies cleanly.
+
+A file that fails any of this is refused when it loads: `netlab list` reports it and it cannot be
+started.
+
+## Changing a published lab
+
+Raise `version` whenever requirements, points or the topology change. Sessions remember the version
+they were started on, and `resume`, `assess` and `status` tell the student when it differs.
 
 ## Loading scenarios programmatically
 

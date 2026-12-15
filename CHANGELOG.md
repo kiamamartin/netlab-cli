@@ -7,6 +7,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- Sessions remember the lab version they were started on; `resume`, `assess` and
+  `status` warn when the lab has changed since.
 - The assessment report shows what was expected and what was found for every lost
   point. `submit --hints` and `netlab assess --hints` also show how to fix it.
 - `show interfaces [<interface>]` reports state, description, address and 802.1Q tag.
@@ -166,6 +168,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 - Unit tests for the domain model and CLI entry point.
 
 ### Changed
+- Labs that grade missing devices or ports, use the wrong kind of device, or have
+  an initial state that cannot be applied are refused when they load. `start`
+  only warned about some of these.
 - Correct addresses, access VLANs and port modes earn half when their interface
   is down for any reason; only a shut interface with an address counted before.
 - `ccna-vlan-001` (version 2) also grades PC-B's default gateway. Host Addressing

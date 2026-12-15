@@ -51,19 +51,26 @@ class SessionSnapshot(BaseModel):
 
     schema_version: int = SCHEMA_VERSION
     scenario_id: str = Field(min_length=1)
+    # The lab version the student started on; unknown in older saves.
+    scenario_version: int | None = None
     hostname: str
     saved_at: datetime
     state: dict  # NetworkState.model_dump(mode="json")
 
     @classmethod
     def capture(
-        cls, scenario_id: str, hostname: str, state: NetworkState
+        cls,
+        scenario_id: str,
+        hostname: str,
+        state: NetworkState,
+        scenario_version: int | None = None,
     ) -> SessionSnapshot:
         # Topology.devices is SerializeAsAny[Device], so this dump uses each
         # device's runtime class and keeps subclass state (Switch.vlans,
         # Host.default_gateway) — snapshots are lossless by construction.
         return cls(
             scenario_id=scenario_id,
+            scenario_version=scenario_version,
             hostname=hostname,
             saved_at=datetime.now(UTC),
             state=state.model_dump(mode="json"),
@@ -111,7 +118,12 @@ def session_lock(scenario_id: str) -> Iterator[None]:
         yield
 
 
-def save_session(scenario_id: str, hostname: str, state: NetworkState) -> Path:
+def save_session(
+    scenario_id: str,
+    hostname: str,
+    state: NetworkState,
+    scenario_version: int | None = None,
+) -> Path:
     """Write ``state`` as the saved session for ``scenario_id``.
 
     Returns the path written. The directory is created on demand; a corrupt
@@ -119,14 +131,15 @@ def save_session(scenario_id: str, hostname: str, state: NetworkState) -> Path:
     is replaced in one step, so an interrupted save leaves the previous one
     intact.
     """
-    snapshot = SessionSnapshot.capture(scenario_id, hostname, state)
+    snapshot = SessionSnapshot.capture(scenario_id, hostname, state, scenario_version)
     path = session_path(scenario_id)
     # Not *.json, so a leftover can never be listed as a session.
     temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with temporary.open("w", encoding="utf-8") as file:
-            file.write(snapshot.model_dump_json(indent=2))
+            unknown = {"scenario_version"} if scenario_version is None else None
+            file.write(snapshot.model_dump_json(indent=2, exclude=unknown))
             file.flush()
             os.fsync(file.fileno())
         os.replace(temporary, path)
@@ -319,7 +332,7 @@ def _soft_reset(scenario_id: str, scenario) -> None:
             snapshot = None  # unreadable save: fall back to the first device
         if snapshot is not None and snapshot.hostname in names:
             hostname = snapshot.hostname
-    save_session(scenario_id, hostname, state)
+    save_session(scenario_id, hostname, state, scenario.version)
 
 
 def reset_all_sessions(

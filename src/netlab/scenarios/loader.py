@@ -83,7 +83,12 @@ def parse_scenario(data: Any, path: Path | None = None) -> Scenario:
 
 
 def load_scenario_file(path: str | Path) -> Scenario:
-    """Load and validate a single scenario YAML file."""
+    """Load a scenario YAML file, refusing one that could not be played.
+
+    Beyond the schema this checks that every reference resolves and that the
+    starting network can be built, so a mistake surfaces here rather than when
+    a student submits.
+    """
     file_path = Path(path)
     if not file_path.is_file():
         raise _scenario_error(file_path, "scenario file not found")
@@ -91,7 +96,18 @@ def load_scenario_file(path: str | Path) -> Scenario:
         data = yaml.safe_load(file_path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
         raise _scenario_error(file_path, f"invalid YAML: {exc}") from exc
-    return parse_scenario(data, file_path)
+    scenario = parse_scenario(data, file_path)
+    problems = validate_requirements(scenario)
+    if problems:
+        raise _scenario_error(
+            file_path,
+            "scenario validation failed:\n" + "\n".join(f"  {p}" for p in problems),
+        )
+    try:
+        build_initial_state(scenario)
+    except ScenarioError as exc:
+        raise _scenario_error(file_path, str(exc)) from exc
+    return scenario
 
 
 def discover_scenarios(
@@ -247,10 +263,32 @@ def resolve_scenario(scenarios_dir: str | Path, scenario_id: str) -> tuple[Path,
         if scenario.id == scenario_id:
             return path, scenario
     available = ", ".join(scenario.id for _p, scenario in loaded) or "none"
-    raise ScenarioError(
+    message = (
         f"scenario {scenario_id!r} not found in {scenarios_dir} "
         f"(available: {available})"
     )
+    if errors:  # the lab asked for may be one of these
+        message += "\nThese files could not be loaded:\n" + "\n".join(
+            error for _path, error in errors
+        )
+    raise ScenarioError(message)
+
+
+_SWITCH = (DeviceType.SWITCH,)
+_HOST = (DeviceType.PC, DeviceType.SERVER)
+_REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
+    "vlan_exists": _SWITCH,
+    "vlan_name": _SWITCH,
+    "interface_mode": _SWITCH,
+    "access_vlan": _SWITCH,
+    "trunk_native_vlan": _SWITCH,
+    "trunk_allowed_vlans": _SWITCH,
+    "host_ip": _HOST,
+    "host_gateway": _HOST,
+    "subinterface_encapsulation": (DeviceType.ROUTER,),
+}
+# Interfaces without hardware: the student creates them during the lab.
+_VIRTUAL_INTERFACES = ("Loopback", "Vlan")
 
 
 def validate_requirements(scenario: Scenario) -> list[str]:
@@ -273,18 +311,35 @@ def validate_requirements(scenario: Scenario) -> list[str]:
         if device not in devices:
             problems.append(f"{requirement.id}: unknown device {device!r}")
             continue
+        kind = devices[device].type
+        needed = _REQUIRED_DEVICE.get(requirement.type)
+        if needed is not None and kind not in needed:
+            wanted = " or ".join(option.value for option in needed)
+            problems.append(
+                f"{requirement.id}: {requirement.type} needs a {wanted}, "
+                f"but {device} is a {kind.value}"
+            )
+            continue
         interface = getattr(requirement, "interface", None)
         if interface is None:
             continue
         # Subinterfaces (names containing '.') are created by the student during
         # the lab, so only their declared parent is verified here.
-        if "." not in interface and interface not in interface_names[device]:
-            problems.append(f"{requirement.id}: {device} has no interface {interface!r}")
+        parent, dot, _number = interface.partition(".")
+        if interface.startswith(_VIRTUAL_INTERFACES) or parent in interface_names[device]:
+            continue
+        problem = f"{requirement.id}: {device} has no interface {parent!r}"
+        problems.append(f"{problem} to create {interface!r} on" if dot else problem)
 
     for check in scenario.verification:
         if check.source not in devices:
             problems.append(
                 f"verification {check.id}: unknown source device {check.source!r}"
+            )
+        if check.destination not in devices:
+            problems.append(
+                f"verification {check.id}: unknown destination device "
+                f"{check.destination!r}"
             )
 
     return problems

@@ -25,7 +25,6 @@ from netlab.scenarios import (
     default_scenarios_dir,
     discover_scenarios,
     resolve_scenario,
-    validate_requirements,
 )
 
 
@@ -333,8 +332,26 @@ def _refuse_to_overwrite(scenario_id: str, hostname: str, *, fresh: bool) -> Non
     raise typer.Exit(code=1)
 
 
+def _warn_if_changed(scenario: object, started_version: int | None) -> None:
+    """Say so when a lab was edited after this session began.
+
+    The saved work is graded by the lab as it is now, so the score can move
+    without the student touching anything.
+    """
+    if started_version is None or started_version == scenario.version:
+        return
+    ui.warning(
+        f"{scenario.id} has changed since you started it (version "
+        f"{started_version}, now {scenario.version}), so your score may differ. "
+        f"To start over on the new version: netlab reset {scenario.id}"
+    )
+
+
 def _autosaver(
-    scenario_id: str, attached: Callable[[], str], state: object
+    scenario_id: str,
+    attached: Callable[[], str],
+    state: object,
+    version: int | None = None,
 ) -> Callable[[], None]:
     """A callback that saves ``state`` after each accepted command.
 
@@ -352,7 +369,7 @@ def _autosaver(
     def save() -> None:
         nonlocal warned
         try:
-            persistence.save_session(scenario_id, attached(), state)
+            persistence.save_session(scenario_id, attached(), state, version)
         except persistence.PersistenceError as exc:
             if not warned:
                 ui.warning(f"Autosave failed, progress is not on disk: {exc}")
@@ -361,7 +378,9 @@ def _autosaver(
     return save
 
 
-def _end_session(scenario_id: str, hostname: str, state: object) -> None:
+def _end_session(
+    scenario_id: str, hostname: str, state: object, version: int | None
+) -> None:
     """Persist the session's *final* state, then render the farewell.
 
     Every termination path funnels here — ``exit``, Ctrl-C/Ctrl-D, pipe EOF —
@@ -372,12 +391,18 @@ def _end_session(scenario_id: str, hostname: str, state: object) -> None:
     """
     from netlab.persistence import save_session
 
-    save_session(scenario_id, hostname, state)
+    save_session(scenario_id, hostname, state, version)
     ui.farewell(scenario_id)
 
 
-def _run_session(scenario: object, hostname: str, state: object) -> None:
-    """Run one console session, saving throughout and when it ends."""
+def _run_session(
+    scenario: object, hostname: str, state: object, version: int | None
+) -> None:
+    """Run one console session, saving throughout and when it ends.
+
+    ``version`` is the lab version the work was started on, which a resumed
+    session keeps.
+    """
     from netlab.ios import SessionExit, run_console
 
     def connected(device: str) -> None:
@@ -391,12 +416,12 @@ def _run_session(scenario: object, hostname: str, state: object) -> None:
             sys.stdin,
             _console_write,
             scenario=scenario,
-            on_success=_autosaver(scenario.id, lambda: hostname, state),
+            on_success=_autosaver(scenario.id, lambda: hostname, state, version),
             on_connect=connected,
         )
     except SessionExit:
         pass
-    _end_session(scenario.id, hostname, state)
+    _end_session(scenario.id, hostname, state, version)
 
 
 @app.command("devices")
@@ -485,19 +510,12 @@ def start_scenario(
         scenario_argument, scenario_id_option, command="start"
     )
     _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
-    # Semantic validation so students get a useful message before the session starts.
-    problems = validate_requirements(scenario)
-    if problems:
-        ui.warning(
-            f"Scenario {scenario.id!r} has grading issues:\n"
-            + "\n".join(f"  - {p}" for p in problems)
-        )
     hostname = _pick_device(scenario, device)
     with session_lock(scenario.id):
         _refuse_to_overwrite(scenario.id, hostname, fresh=fresh)
         _session_banner(scenario, hostname)
         state = build_initial_state(scenario)
-        _run_session(scenario, hostname, state)
+        _run_session(scenario, hostname, state, scenario.version)
 
 
 @app.command()
@@ -554,7 +572,7 @@ def console(
         _refuse_to_overwrite(scenario.id, hostname, fresh=fresh)
         _session_banner(scenario, hostname)
         state = build_initial_state(scenario)
-        _run_session(scenario, hostname, state)
+        _run_session(scenario, hostname, state, scenario.version)
 
 
 @app.command()
@@ -611,7 +629,7 @@ def save(
         return
     state = build_initial_state(scenario)
     hostname = device if device is not None else _pick_device(scenario, None)
-    path = save_session(scenario_id, hostname, state)
+    path = save_session(scenario_id, hostname, state, scenario.version)
     ui.success(f"Session for {scenario_id} saved to {path}")
     ui.hint("Resume with", f"netlab resume {scenario_id}")
     ui.hint("Sessions directory", str(sessions_dir()))
@@ -670,7 +688,8 @@ def resume(
                 f"{scenario_id!r} (devices: {', '.join(names)})"
             )
         _session_banner(scenario, hostname, resumed=True)
-        _run_session(scenario, hostname, state)
+        _warn_if_changed(scenario, _snapshot.scenario_version)
+        _run_session(scenario, hostname, state, _snapshot.scenario_version)
 
 
 @app.command()
@@ -853,6 +872,7 @@ def status(
     ui.hint("Device", snapshot.hostname)
     ui.hint("Saved at", _format_saved_at(snapshot.saved_at))
     if scenario is not None:
+        _warn_if_changed(scenario, snapshot.scenario_version)
         try:
             assessment = grade(scenario, state)
         except NetLabError as exc:
@@ -912,6 +932,7 @@ def assess(
     )
     _snapshot, state = load_session(scenario_id)
     _path, scenario = resolve_scenario(scenarios_dir, scenario_id)
+    _warn_if_changed(scenario, _snapshot.scenario_version)
     assessment = grade(scenario, state)
     ui.line(render_assessment(assessment, hints=hints))
 
