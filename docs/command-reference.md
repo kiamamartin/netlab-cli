@@ -147,6 +147,8 @@ Sessions are JSON files (one per scenario id) under
 - **Starting never overwrites**: `netlab start` / `netlab console` refuse when
   the lab already has a save and point at `netlab resume <id>`. `--fresh`
   discards the save and starts over.
+- **Resume returns to the last device**: the save records the device the
+  session was on, including after `connect`.
 - **One session per lab**: opening or resetting a lab that is open in another
   terminal is refused, because each session saves the whole network. `status`
   and `assess` still work.
@@ -206,6 +208,13 @@ Example (`netlab list`, scenario `ccna-vlan-001`):
         SW1 Gi0/3 ↔ PC-B Ethernet0
 
 ## IOS-like device commands (milestone 1)
+
+### Any mode
+
+| Command | Effect | Status |
+|---|---|---|
+| `connect <device>` | Move the session to another device of the lab (`conn r1` works). Not an IOS command: it stands for moving the console cable, so each device keeps its mode. Takes the scenario name, even after `hostname` | ✅ implemented |
+| `connect` | List the lab's devices | ✅ implemented |
 
 ### EXEC (user)
 

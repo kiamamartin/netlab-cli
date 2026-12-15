@@ -294,6 +294,9 @@ def _session_banner(
         lines.extend(f"  • {objective}" for objective in objectives)
     ui.banner(*lines)
     ui.hint("Tip", "type 'help' or '?' for commands")
+    names = [spec.name for spec in scenario.topology.devices]
+    if len(names) > 1:
+        ui.hint("Switch device", f"'connect <device>' ({', '.join(names)})")
     ui.hint(
         "Quit",
         f"'exit' at the {hostname}> prompt, or Ctrl-C / Ctrl-D on an empty line",
@@ -320,8 +323,13 @@ def _refuse_to_overwrite(scenario_id: str, hostname: str, *, fresh: bool) -> Non
     raise typer.Exit(code=1)
 
 
-def _autosaver(scenario_id: str, hostname: str, state: object) -> Callable[[], None]:
+def _autosaver(
+    scenario_id: str, attached: Callable[[], str], state: object
+) -> Callable[[], None]:
     """A callback that saves ``state`` after each accepted command.
+
+    ``attached`` names the device the session is on now, so a resume returns
+    there even after ``connect``.
 
     This is what survives a closed terminal or a killed process. A failure
     warns once instead of ending the lab: the final save in
@@ -334,7 +342,7 @@ def _autosaver(scenario_id: str, hostname: str, state: object) -> Callable[[], N
     def save() -> None:
         nonlocal warned
         try:
-            persistence.save_session(scenario_id, hostname, state)
+            persistence.save_session(scenario_id, attached(), state)
         except persistence.PersistenceError as exc:
             if not warned:
                 ui.warning(f"Autosave failed, progress is not on disk: {exc}")
@@ -356,6 +364,29 @@ def _end_session(scenario_id: str, hostname: str, state: object) -> None:
 
     save_session(scenario_id, hostname, state)
     ui.farewell(scenario_id)
+
+
+def _run_session(scenario: object, hostname: str, state: object) -> None:
+    """Run one console session, saving throughout and when it ends."""
+    from netlab.ios import SessionExit, run_console
+
+    def connected(device: str) -> None:
+        nonlocal hostname
+        hostname = device
+
+    try:
+        run_console(
+            state,
+            hostname,
+            sys.stdin,
+            _console_write,
+            scenario=scenario,
+            on_success=_autosaver(scenario.id, lambda: hostname, state),
+            on_connect=connected,
+        )
+    except SessionExit:
+        pass
+    _end_session(scenario.id, hostname, state)
 
 
 @app.command("devices")
@@ -444,7 +475,6 @@ def start_scenario(
         netlab start ccna-vlan-001 --fresh      # discards saved progress
         netlab devices ccna-vlan-001            # list devices before choosing
     """
-    from netlab.ios import SessionExit, run_console
     from netlab.persistence import session_lock
 
     scenario_id = _resolve_scenario_id(
@@ -463,18 +493,7 @@ def start_scenario(
         _refuse_to_overwrite(scenario.id, hostname, fresh=fresh)
         _session_banner(scenario, hostname)
         state = build_initial_state(scenario)
-        try:
-            run_console(
-                state,
-                hostname,
-                sys.stdin,
-                _console_write,
-                scenario=scenario,
-                on_success=_autosaver(scenario.id, hostname, state),
-            )
-        except SessionExit:
-            pass
-        _end_session(scenario.id, hostname, state)
+        _run_session(scenario, hostname, state)
 
 
 @app.command()
@@ -523,7 +542,6 @@ def console(
         netlab console --scenario ccna-vlan-001 --device SW1
         netlab console --scenario ccna-vlan-001          # device chosen automatically
     """
-    from netlab.ios import SessionExit, run_console
     from netlab.persistence import session_lock
 
     scenario_id = _resolve_scenario_id(
@@ -535,18 +553,7 @@ def console(
         _refuse_to_overwrite(scenario.id, hostname, fresh=fresh)
         _session_banner(scenario, hostname)
         state = build_initial_state(scenario)
-        try:
-            run_console(
-                state,
-                hostname,
-                sys.stdin,
-                _console_write,
-                scenario=scenario,
-                on_success=_autosaver(scenario.id, hostname, state),
-            )
-        except SessionExit:
-            pass
-        _end_session(scenario.id, hostname, state)
+        _run_session(scenario, hostname, state)
 
 
 @app.command()
@@ -650,7 +657,6 @@ def resume(
         netlab resume ccna-vlan-001
         netlab resume ccna-vlan-001 --device R1
     """
-    from netlab.ios import SessionExit, run_console
     from netlab.persistence import load_session, session_lock
 
     scenario_id = _resolve_scenario_id(
@@ -669,18 +675,7 @@ def resume(
                 f"{scenario_id!r} (devices: {', '.join(names)})"
             )
         _session_banner(scenario, hostname, resumed=True)
-        try:
-            run_console(
-                state,
-                hostname,
-                sys.stdin,
-                _console_write,
-                scenario=scenario,
-                on_success=_autosaver(scenario.id, hostname, state),
-            )
-        except SessionExit:
-            pass
-        _end_session(scenario.id, hostname, state)
+        _run_session(scenario, hostname, state)
 
 
 @app.command()

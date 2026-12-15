@@ -44,9 +44,10 @@ uv run netlab status
 ```
 
 Inside a device session, `enable`, configure IOS-style, then `submit` (privileged EXEC) to see the
-deterministic assessment. Progress is saved after every command; leave with `exit` (or
-`Ctrl-C`/`Ctrl-D` on an empty line) and pick it up with `netlab resume <id>`. `netlab start` never
-overwrites saved progress unless you pass `--fresh`.
+deterministic assessment. `connect R1` moves to another device without leaving the session.
+Progress is saved after every command; leave with `exit` (or `Ctrl-C`/`Ctrl-D` on an empty line) and
+pick it up with `netlab resume <id>`. `netlab start` never overwrites saved progress unless you pass
+`--fresh`.
 
 ## Running the tests
 

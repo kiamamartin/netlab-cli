@@ -488,6 +488,15 @@ def base_specs(device_type: DeviceType | None) -> list:
         specs.append(CommandSpec(name="?", mode=mode,
                                  description="List available commands"))
 
+    # Not an IOS command: it stands for moving the console cable, so it works
+    # from every mode.
+    for mode in (ConfigMode.USER_EXEC, ConfigMode.PRIVILEGED_EXEC,
+                 ConfigMode.GLOBAL_CONFIG, ConfigMode.INTERFACE_CONFIG,
+                 ConfigMode.VLAN_CONFIG):
+        specs.append(CommandSpec(name="connect", mode=mode, pattern=("conn",),
+                                 argument="DEVICE", argument_min=0,
+                                 description="Move to another device (alone: list them)"))
+
     specs.append(CommandSpec(name="hostname", mode=ConfigMode.GLOBAL_CONFIG,
                              pattern=("host",), argument="WORD",
                              argument_validator=validate_hostname_argument,

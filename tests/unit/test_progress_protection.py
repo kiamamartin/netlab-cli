@@ -217,7 +217,7 @@ class TestSavedWhileWorking:
         state = _state()
         with pytest.raises(RuntimeError):
             run_console(
-                state, "SW1", lines(), on_success=_autosaver(LAB, "SW1", state)
+                state, "SW1", lines(), on_success=_autosaver(LAB, lambda: "SW1", state)
             )
         assert seen == [True]
 

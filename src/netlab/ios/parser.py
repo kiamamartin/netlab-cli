@@ -42,6 +42,7 @@ class CommandSpec:
     - ``argument="X"`` with ``argument_max=1`` — exactly one token.
     - ``argument_max > 1`` — 1..N tokens consumed by ``multi_validator``
       (``argument_min`` sets the lower bound, e.g. ``ip address`` needs 2).
+    - ``argument_min=0`` — the argument may be omitted; the handler gets ``None``.
     - ``free_text=True`` — the remainder of the line, joined with spaces
       (e.g. a VLAN name containing spaces).
     """
@@ -135,7 +136,7 @@ class CommandRegistry:
         mode: ConfigMode,
     ) -> tuple[Command, object | None]:
         argument: object | None = None
-        if spec.argument:
+        if spec.argument and len(tokens) > len(spec.words()):
             arg_start = len(spec.words())
             arg_tokens = tokens[arg_start:]
             fail_at = spans[arg_start][0]
@@ -242,6 +243,8 @@ def _match(
 
     if spec.argument:
         available = len(tokens) - len(words)
+        if available == 0 and spec.argument_min == 0:
+            return True, None, False, len(words)
         if available == 0:
             return False, None, True, len(words)  # name complete, argument missing
         if spec.free_text:

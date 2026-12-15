@@ -7,6 +7,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- `connect <device>` moves a running session to another device of the lab from
+  any mode; each device keeps its own mode. `connect` alone lists the devices,
+  and `netlab resume` returns to the last one used.
 - Session persistence milestone completed (roadmap item 8):
   - **Auto-save on session exit**: every termination path — `exit` at the `>`
     prompt, `Ctrl-C`/`Ctrl-D` on an empty line, pipe EOF — writes the session's

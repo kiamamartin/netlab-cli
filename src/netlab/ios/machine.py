@@ -30,6 +30,7 @@ from netlab.core.errors import (
     IncompleteCommandError,
     InvalidInputError,
     InvalidInterfaceError,
+    UnknownDeviceError,
     UnknownInterfaceError,
 )
 from netlab.devices.base import Device
@@ -502,6 +503,8 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
         self.registry = registry or build_registry(self._device.device_type)
         self.mode = ConfigMode.USER_EXEC
         self._context: str | int | None = None
+        # Where each other device was left: node_id -> (mode, context).
+        self._left_at: dict[str, tuple[ConfigMode, str | int | None]] = {}
         self.history: deque[HistoryEntry] = deque(maxlen=HISTORY_BUFFER_SIZE)
         self.session: CliSession = self  # bound reference used by the mixins
         self._handlers: dict[str, Callable[[object], str]] = self._build_handlers()
@@ -742,6 +745,44 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
         self._context = None
         return ""
 
+    def _cmd_connect(self, argument: object) -> str:
+        """Attach this session to another device, or list the devices.
+
+        Each device keeps its own mode, as real consoles do when the cable is
+        moved. Devices are named by ``node_id``, which ``hostname`` never
+        changes.
+        """
+        devices = self._state.topology.devices
+        if argument is None:
+            return self._device_list()
+        wanted = str(argument)
+        node_id = next((n for n in devices if n.lower() == wanted.lower()), None)
+        if node_id is None:
+            raise UnknownDeviceError(
+                f"unknown device {wanted!r} (devices: {', '.join(devices)})"
+            )
+        self._left_at[self._device.node_id] = (self.mode, self._context)
+        self._device = devices[node_id]
+        self.registry = build_registry(self._device.device_type)
+        self._handlers = self._build_handlers()
+        self.mode, self._context = self._left_at.get(
+            node_id, (ConfigMode.USER_EXEC, None)
+        )
+        return f"Connected to {node_id}."
+
+    def _device_list(self) -> str:
+        devices = self._state.topology.devices
+        width = max(len(node_id) for node_id in devices)
+        lines = []
+        for node_id, device in devices.items():
+            text = f"{node_id:<{width}}  {device.device_type.value}"
+            if device.hostname != node_id:
+                text += f"  hostname {device.hostname}"
+            if device is self._device:
+                text += "  (connected)"
+            lines.append(text)
+        return "\n".join([*lines, "", "Switch with: connect <device>"])
+
     def _cmd_hostname(self, argument: object) -> str:
         self._device.hostname = str(argument)  # validated by the parser
         return ""
@@ -840,6 +881,7 @@ class CliSession(DeviceConfigMixin, SwitchConfigMixin, HostConfigMixin):
             "configure terminal": self._cmd_configure_terminal,
             "exit": self._cmd_exit,
             "end": self._cmd_end,
+            "connect": self._cmd_connect,
             "hostname": self._cmd_hostname,
             "interface": self._cmd_interface,
             "help": self._cmd_help,
@@ -914,6 +956,7 @@ def run_console(
     write: Callable[[str], None] = lambda s: None,
     scenario: Scenario | None = None,
     on_success: Callable[[], None] | None = None,
+    on_connect: Callable[[str], None] | None = None,
 ) -> None:
     """Run an interactive device session over ``lines``/``write``.
 
@@ -927,7 +970,8 @@ def run_console(
     with continuation indent, and ↑/↓ command-buffer traversal over a
     session-scoped, in-memory history. ``scenario`` enables
     ``assess``/``submit``. ``on_success`` is called after every accepted
-    command (the CLI saves progress there).
+    command (the CLI saves progress there). ``on_connect`` receives the device
+    name when ``connect`` moves the session, before ``on_success``.
 
     Ends on ``exit`` in user EXEC (raising :class:`SessionExit`), on Ctrl-C or
     Ctrl-D on an empty line (TTY), or on end of input (pipe).
@@ -980,9 +1024,12 @@ def run_console(
                     # EOF: end the session exactly like the committed contract
                     # (input exhaustion terminates, without raising).
                     return
+            previous = session.device
             output = session.execute(line)
             if output:
                 write(f"{output}\n")
+            if on_connect is not None and session.device is not previous:
+                on_connect(session.device.node_id)
             if on_success is not None and line.strip() and session.history[-1].ok:
                 on_success()
     finally:
