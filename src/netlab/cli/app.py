@@ -17,7 +17,7 @@ import typer
 from rich.text import Text
 
 from netlab import __version__
-from netlab.cli import ui
+from netlab.cli import panels, ui
 from netlab.diagram import render_diagram
 from netlab.persistence import SessionSnapshot
 from netlab.scenarios import (
@@ -189,6 +189,21 @@ def _render_scenario_entry(scenario: object, *, diagram: bool) -> None:
     ui.line()
 
 
+def _saved_score(scenario: object) -> int | str | None:
+    """Percentage the saved session earns now; ``None`` without a session."""
+    from netlab.core.errors import NetLabError
+    from netlab.grading import grade
+    from netlab.persistence import has_session, load_session
+
+    if not has_session(scenario.id):
+        return None
+    try:
+        _snapshot, state = load_session(scenario.id)
+        return grade(scenario, state).percentage
+    except NetLabError:
+        return "unreadable"  # netlab status says why
+
+
 @app.command("list")
 @_guard
 def list_scenarios(
@@ -201,12 +216,14 @@ def list_scenarios(
         ),
     ] = None,
     diagram: Annotated[
-        bool,
+        bool | None,
         typer.Option(
             "--diagram/--no-diagram",
-            help="Render an ASCII topology diagram under each scenario.",
+            help="Render an ASCII topology diagram of each scenario. Off by default "
+            "in a terminal, on by default when the output is piped.",
+            show_default=False,
         ),
-    ] = True,
+    ] = None,
     scenarios_dir: ScenariosDir = None,  # type: ignore[assignment]
 ) -> None:
     """List available scenarios (invalid files are reported and skipped)."""
@@ -221,12 +238,17 @@ def list_scenarios(
     if not loaded and not errors:
         ui.info(f"No scenarios found in {scenarios_dir}")
         return
-    if loaded:
+    if loaded and panels.enabled():
+        panels.lab_table(
+            [(scenario, _saved_score(scenario)) for _path, scenario in loaded],
+            diagrams=bool(diagram),
+        )
+    elif loaded:
         ui.header("NetLab scenarios")
-    for index, (_path, scenario) in enumerate(loaded):
-        if index:
-            ui.rule()
-        _render_scenario_entry(scenario, diagram=diagram)
+        for index, (_path, scenario) in enumerate(loaded):
+            if index:
+                ui.rule()
+            _render_scenario_entry(scenario, diagram=diagram is not False)
     for _path, message in errors:
         ui.error(f"{_path}: {message}")
     if errors:
@@ -289,6 +311,9 @@ def _session_banner(
     The dim tip names the session's exit ramps — the same startup-hint role
     Argenta's ``PredefinedMessages`` play.
     """
+    if panels.enabled():
+        panels.welcome(scenario, hostname, resumed=resumed)
+        return
     if resumed:
         title = (
             f"Resuming scenario {scenario.id} — {scenario.title} (saved session)."

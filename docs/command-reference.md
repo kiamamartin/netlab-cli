@@ -126,7 +126,7 @@ a single rich printer plus a fixed message vocabulary, in the spirit of
 | Command | Description | Status |
 |---|---|---|
 | `netlab version` | Print the NetLab CLI version | ✅ implemented |
-| `netlab list` / `netlab scenarios` | List available scenarios, each with an ASCII topology diagram underneath (`--no-diagram` hides it; invalid files reported and skipped) | ✅ `netlab list` implemented |
+| `netlab list` / `netlab scenarios` | List available scenarios; invalid files are reported and skipped. In a terminal this is a table with saved scores (`--diagram` adds the topology diagrams). When piped it is plain text with the diagrams (`--no-diagram` hides them) | ✅ `netlab list` implemented |
 | `netlab console --scenario <id> --device <host>` | Interactive IOS-like session on one device of a scenario | ✅ implemented |
 | `netlab start <scenario>` | Load a scenario and start a managed lab session | ✅ implemented |
 | `netlab devices --scenario-id <id>` | List a scenario's devices and interfaces, followed by its topology diagram | ✅ implemented |
@@ -183,8 +183,8 @@ Sessions are JSON files (one per scenario id) under
 
 ### Topology diagrams
 
-`netlab list` renders an ASCII topology diagram under every scenario
-(`--no-diagram` for the compact list), and `netlab devices` prints the same
+`netlab list --diagram` renders an ASCII topology diagram of every scenario
+(when piped, this is the default), starting a lab shows its diagram, and `netlab devices` prints the same
 drawing under `Topology:` after the interface list. The renderer
 (`netlab.diagram.render_diagram`) is deterministic and dependency-free:
 
