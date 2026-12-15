@@ -11,10 +11,11 @@ from pathlib import Path
 import pytest
 from textual import events
 from textual.pilot import Pilot
+from textual.widgets import Static
 from typer.testing import CliRunner
 
 from netlab.cli import app as cli
-from netlab.cli.fullscreen import CommandInput, LabApp
+from netlab.cli.fullscreen import CommandInput, DevicePicker, LabApp
 from netlab.core.errors import NetLabError
 from netlab.persistence import has_session, load_session, save_session, session_lock
 from netlab.scenarios import build_initial_state, load_scenario_file
@@ -285,3 +286,121 @@ class TestCommand:
 def test_other_commands_do_not_load_textual() -> None:
     code = "import sys, netlab.cli.app; sys.exit('textual' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
+
+
+def _text(app: LabApp, selector: str) -> str:
+    return str(app.query_one(selector, Static).render())
+
+
+class TestFunctionKeys:
+    def test_help_keeps_the_unfinished_line(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            await pilot.press(*"ena", "f1")
+            await pilot.pause()
+            assert "Enter privileged EXEC" in _log(app)
+            assert app.query_one(CommandInput).value == "ena"
+
+        _drive(app, script)
+
+    def test_pick_a_device(self) -> None:
+        saved: list[str] = []
+        app = _app(save=saved.append)
+
+        async def script(pilot: Pilot) -> None:
+            await _type(pilot, "enable", "conf t", "hostname CORE")
+            await pilot.press("f2")
+            await pilot.pause()
+            await pilot.press("down", "enter")  # starts on SW1, the second device
+            await pilot.pause()
+            assert app.session.device.node_id == "PC-A"
+            assert "Connected to PC-A." in _log(app)
+            assert saved[-1] == "PC-A"
+            assert app.query_one(CommandInput).has_focus
+            await _type(pilot, "connect SW1")
+            assert app.prompt_line == "CORE(config)# "
+
+        _drive(app, script)
+
+    @pytest.mark.parametrize("key", ["escape", "f2"])
+    def test_leave_the_picker(self, key: str) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            await pilot.press("f2")
+            await pilot.pause()
+            # Neither another function key nor a resize may disturb the picker.
+            await pilot.press("f1", "f3", "f5")
+            await pilot.resize_terminal(80, 24)
+            assert isinstance(app.screen, DevicePicker)
+            await pilot.press(key)
+            await pilot.pause()
+            assert not isinstance(app.screen, DevicePicker)
+            assert app.session.device.node_id == "SW1"
+            assert _log(app) == ""
+            assert not app.query_one("#side").display
+            assert app.query_one(CommandInput).has_focus
+
+        _drive(app, script)
+
+    @pytest.mark.parametrize("commands", [[], ["enable", "conf t", "interface gi0/1"]])
+    def test_submit_in_any_mode_without_leaving_it(self, commands: list[str]) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            await _type(pilot, *commands)
+            before = app.prompt_line
+            await pilot.press("f5")
+            await pilot.pause()
+            assert "─ Score " in _log(app)
+            assert "PC-B has no IP address" not in _log(app)
+            await pilot.press("f6")
+            await pilot.pause()
+            assert "PC-B has no IP address" in _log(app)
+            assert app.prompt_line == before
+
+        _drive(app, script)
+
+    def test_every_key_is_listed_at_80_columns(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            rows = app.screen._compositor.render_strips()
+            footer = "".join(segment.text for segment in rows[-1])
+            for label in ("f1 Help", "f2 Devices", "f3 Panels", "f5 Submit", "f6 Hints",
+                          "Scroll", "Quit"):
+                assert label in footer
+
+        _drive(app, script, size=(80, 24))
+
+
+class TestLastResult:
+    @pytest.mark.parametrize("how", ["f5", "submit"])
+    def test_only_changes_when_submitting(self, how: str) -> None:
+        """Live marks would tell students what is right before they submit."""
+        app = _app()
+
+        async def submit(pilot: Pilot) -> None:
+            if how == "f5":
+                await pilot.press("f5")
+                await pilot.pause()
+            else:
+                await _type(pilot, "do submit")
+
+        async def script(pilot: Pilot) -> None:
+            await _type(pilot, "enable", "conf t", "vlan 10", "name ADMIN")
+            assert not app.query_one("#result").display
+            assert _text(app, "#score") == ""
+            await submit(pilot)
+            assert app.query_one("#result").display
+            assert "Last submit 15 / 100" in _text(app, "#score")
+            assert "~ VLAN Configuration 15/20" in _text(app, "#result")
+            assert "✗ Connectivity" in _text(app, "#result")
+            await _type(pilot, "vlan 20")
+            assert "15 / 100" in _text(app, "#score")
+            await submit(pilot)
+            assert "20 / 100" in _text(app, "#score")
+            assert "✓ VLAN Configuration 20/20" in _text(app, "#result")
+
+        _drive(app, script)

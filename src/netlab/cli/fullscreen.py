@@ -18,11 +18,13 @@ from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.widgets import Footer, Input, RichLog, Static
+from textual.screen import ModalScreen
+from textual.widgets import Footer, Input, OptionList, RichLog, Static
+from textual.widgets.option_list import Option
 
 from netlab.cli import panels
 from netlab.core.errors import NetLabError
-from netlab.grading.models import Assessment
+from netlab.grading import Assessment, grade
 from netlab.ios import CliSession, SessionExit
 from netlab.network.state import NetworkState
 from netlab.scenarios.schema import Scenario
@@ -95,21 +97,66 @@ class CommandInput(Input):
             self.app.exit()
 
 
+class DevicePicker(ModalScreen[str | None]):
+    """Choose a device; dismissed with its name, or ``None`` to stay."""
+
+    BINDINGS = [Binding("escape,f2", "dismiss(None)", "Cancel", priority=True)]
+    CSS = """
+    DevicePicker { align: center middle; }
+    DevicePicker OptionList {
+        width: 36; height: auto; max-height: 80%;
+        border: round $primary; background: $background;
+    }
+    """
+
+    def __init__(self, session: CliSession, state: NetworkState) -> None:
+        super().__init__()
+        self._session = session
+        self._devices = list(state.topology.devices.values())
+
+    def compose(self) -> ComposeResult:
+        choices = OptionList(
+            *(
+                Option(
+                    Text.assemble(
+                        (device.node_id, "bold"), (f"  {device.device_type.value}", "dim")
+                    ),
+                    id=device.node_id,
+                )
+                for device in self._devices
+            )
+        )
+        choices.border_title = "Switch device"
+        choices.border_subtitle = "Enter connects, Esc cancels"
+        choices.highlighted = self._devices.index(self._session.device)
+        yield choices
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self.dismiss(event.option.id)
+
+
 class LabApp(App[None]):
     """One lab on one screen. ``run`` returns when the student leaves."""
 
     ENABLE_COMMAND_PALETTE = False
     BINDINGS = [
-        Binding("f3", "toggle_side", "Network and objectives", priority=True),
-        Binding("pageup", "scroll_log(-1)", "Scroll up", priority=True),
-        Binding("pagedown", "scroll_log(1)", "Scroll down", priority=True),
+        Binding("f1", "help", "Help", priority=True),
+        Binding("f2", "pick_device", "Devices", priority=True),
+        Binding("f3", "toggle_side", "Panels", priority=True),
+        Binding("f5", "submit(False)", "Submit", priority=True),
+        Binding("f6", "submit(True)", "Hints", priority=True),
+        Binding("pageup", "scroll_log(-1)", "Scroll", key_display="pgup/dn", priority=True),
+        Binding("pagedown", "scroll_log(1)", show=False, priority=True),
         Binding("ctrl+q", "quit", "Quit", priority=True),
     ]
     CSS = """
-    #title { height: 1; background: $panel; }
-    #side { width: 32; }
-    #network, #objectives { border: round $primary; padding: 0 1; height: auto; }
+    #bar { height: 1; background: $panel; }
+    #title { width: 1fr; }
+    #score { width: auto; }
+    #side { width: 32; scrollbar-size-vertical: 1; }
+    #network, #objectives, #result { border: round $primary; padding: 0 1; height: auto; }
     #objectives { border: round $warning; }
+    #result { border: round $success; display: none; }
     #console { border: round $success; padding: 0 1; }
     .narrow #console { border-left: none; border-right: none; padding: 0; }
     #log { height: 1fr; scrollbar-size-vertical: 1; background: $background; }
@@ -143,15 +190,21 @@ class LabApp(App[None]):
     # --- Layout ------------------------------------------------------------------
 
     def compose(self) -> ComposeResult:
-        yield Static(
-            Text.assemble(
-                (" NetLab ", "black on cyan"), f" {self.scenario.id} · {self.scenario.title}"
-            ),
-            id="title",
-        )
+        with Horizontal(id="bar"):
+            yield Static(
+                Text.assemble(
+                    (" NetLab ", "black on cyan"),
+                    f" {self.scenario.id} · {self.scenario.title}",
+                    overflow="ellipsis",
+                    no_wrap=True,
+                ),
+                id="title",
+            )
+            yield Static(id="score")
         with Horizontal():
             with VerticalScroll(id="side", can_focus=False):
                 yield Static(id="network")
+                yield Static(id="result")
                 if self.scenario.objectives:
                     yield Static(self._objectives(), id="objectives")
             with Vertical(id="console"):
@@ -165,6 +218,7 @@ class LabApp(App[None]):
 
     def on_mount(self) -> None:
         self.query_one("#network").border_title = "Network"
+        self.query_one("#result").border_title = "Last submit"
         for panel in self.query("#objectives"):
             panel.border_title = "Objectives"
         if self.notice:
@@ -177,8 +231,11 @@ class LabApp(App[None]):
 
     def _arrange(self, width: int) -> None:
         roomy = width >= MIN_WIDTH_FOR_SIDE
-        self.screen.set_class(not roomy, "narrow")
-        self.query_one("#side").display = roomy if self._side_wanted is None else self._side_wanted
+        main = self.screen_stack[0]  # the device picker may be on top
+        main.set_class(not roomy, "narrow")
+        main.query_one("#side").display = (
+            roomy if self._side_wanted is None else self._side_wanted
+        )
 
     @property
     def console_log(self) -> RichLog:
@@ -231,8 +288,39 @@ class LabApp(App[None]):
     # --- Console -----------------------------------------------------------------
 
     def _hold_report(self, assessment: Assessment, hints: bool) -> str:
+        """Keep the report for :meth:`_show_report`, which can fit it to the log."""
         self._report = panels.score_panels(assessment, hints=hints)
+        self._show_result(assessment)
         return ""
+
+    def _show_report(self) -> None:
+        if self._report is not None:
+            self.console_log.write(self._report, expand=True)
+            self._report = None
+
+    def _show_result(self, assessment: Assessment) -> None:
+        """The outcome of the last submit. Never updated in between: live marks
+        would tell students what is right before they submit."""
+        rows = []
+        for category in assessment.categories:
+            if category.earned >= category.possible:
+                mark = ("✓ ", "green")
+            else:
+                mark = ("~ ", "yellow") if category.earned else ("✗ ", "red")
+            points = f" {category.earned}/{category.possible}"
+            rows.append(Text.assemble(mark, category.category, (points, "dim")))
+        result = self.query_one("#result", Static)
+        result.update(Text("\n").join(rows))
+        result.display = True
+        self.query_one("#score", Static).update(
+            Text.assemble(
+                "Last submit ",
+                (
+                    f"{assessment.earned_points} / {assessment.total_points} ",
+                    f"bold {panels.score_style(assessment.percentage)}",
+                ),
+            )
+        )
 
     def run_command(self, command: str) -> None:
         """Run one line exactly as the line console does."""
@@ -245,9 +333,7 @@ class LabApp(App[None]):
             return
         if output:
             log.write(Text(output))
-        if self._report is not None:
-            log.write(self._report, expand=True)
-            self._report = None
+        self._show_report()
         self.refresh_panels()
         is_command = bool(command.strip()) and not command.lstrip().startswith("!")
         if is_command and self.session.history[-1].ok:
@@ -265,6 +351,26 @@ class LabApp(App[None]):
 
     # --- Keys --------------------------------------------------------------------
 
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """While the device picker is open, only its own keys and quitting work."""
+        return len(self.screen_stack) == 1 or action == "quit"
+
+    def action_help(self) -> None:
+        self.run_command("help")
+
+    def action_pick_device(self) -> None:
+        def connect(node_id: str | None) -> None:
+            if node_id is not None and node_id != self.session.device.node_id:
+                self.run_command(f"connect {node_id}")
+
+        self.push_screen(DevicePicker(self.session, self.state), connect)
+
+    def action_submit(self, hints: bool) -> None:
+        """Grade from any mode; the ``submit`` command needs privileged EXEC."""
+        self.console_log.write(Text("Submitted with hints" if hints else "Submitted", style="dim"))
+        self._hold_report(grade(self.scenario, self.state), hints)
+        self._show_report()
+
     def action_toggle_side(self) -> None:
         self._side_wanted = not self.query_one("#side").display
         self._arrange(self.size.width)
@@ -276,4 +382,4 @@ class LabApp(App[None]):
             self.console_log.scroll_page_down(animate=False)
 
 
-__all__ = ["CommandInput", "LabApp"]
+__all__ = ["CommandInput", "DevicePicker", "LabApp"]
