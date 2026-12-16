@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from rich.text import Text
 from textual.pilot import Pilot
+from textual.widget import Widget
 from textual.widgets import OptionList
 from typer.testing import CliRunner
 
@@ -181,6 +182,40 @@ class TestBranding:
             assert app._packet is None
             assert app._lit >= len(LOGO[0])
             assert "●" not in _screen(app)
+
+        _drive(app, script)
+
+    @pytest.mark.parametrize("tick", ["_light_up", "_move_packet"])
+    def test_a_tick_while_closing(self, monkeypatch: pytest.MonkeyPatch, tick: str) -> None:
+        """Timers outlive the widgets for a moment when the screen closes."""
+        prune = StartApp._prune
+        late: list[str] = []
+
+        async def then_tick(app: StartApp, *nodes: Widget, **options: object) -> None:
+            await prune(app, *nodes, **options)  # type: ignore[arg-type]
+            if not app.is_running:
+                app._lit = app._packet = 0
+                getattr(app, tick)()
+                late.append(tick)
+
+        monkeypatch.setattr(StartApp, "_prune", then_tick)
+
+        async def script(pilot: Pilot) -> None:
+            assert not late
+
+        _drive(_app(), script)
+        assert late
+
+    def test_a_tick_after_the_packet_has_arrived(self) -> None:
+        """Stopping a timer does not take back a tick that is already waiting."""
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            app._send_packet()
+            while app._packet is not None:
+                app._move_packet()
+            app._move_packet()
+            assert app._packet is None
 
         _drive(app, script)
 

@@ -222,6 +222,8 @@ class StartApp(App[str]):
         self.query_one("#logo", Static).update(logo_text(lines, lit))
 
     def _light_up(self) -> None:
+        if not self.is_running:  # closing: the widgets are gone before the timers
+            return
         self._lit += 2
         self._draw_logo()
         if self._lit >= len(LOGO[0]) and self._logo_timer is not None:
@@ -243,7 +245,9 @@ class StartApp(App[str]):
         self._packet_timer = self.set_interval(_FRAME, self._move_packet)
 
     def _move_packet(self) -> None:
-        assert self._packet is not None and self._packet_timer is not None
+        # A tick may also have been waiting when the timer was stopped.
+        if not self.is_running or self._packet is None or self._packet_timer is None:
+            return
         self._packet += max(self._cable_width // 30, 1)  # about a second for the way
         if self._packet >= self._cable_width:
             self._packet = None
