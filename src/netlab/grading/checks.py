@@ -22,7 +22,7 @@ from netlab.devices.base import Device
 from netlab.devices.host import Host
 from netlab.devices.interface import format_vlan_list
 from netlab.devices.router import Router
-from netlab.devices.switch import Switch
+from netlab.devices.switch import CHANNEL_PROTOCOLS, Switch
 from netlab.network.dhcp import why_no_address
 from netlab.network.ospf import (
     OspfRoute,
@@ -45,6 +45,7 @@ from netlab.scenarios.schema import (
     AccessVlanRequirement,
     ConnectivityRequirement,
     DhcpClientRequirement,
+    EtherChannelRequirement,
     HostGatewayRequirement,
     HostIpRequirement,
     InterfaceModeRequirement,
@@ -146,6 +147,8 @@ def _down_reason(state: NetworkState, hostname: str, name: str) -> str | None:
         if not part.admin_enabled:
             return f"{part.name} is shut down; configure: no shutdown"
     port = chain[-1].name
+    if interface.channel_number is not None and not state.interface_is_up(hostname, port):
+        return "no port is bundled in it; compare channel-group on both switches"
     far_end = state.connected_endpoint(hostname, port)
     if far_end is None or state.interface_is_up(hostname, port):
         return None
@@ -157,6 +160,8 @@ def _down_reason(state: NetworkState, hostname: str, name: str) -> str | None:
     for end, name in ((hostname, port), (far_end.device, far_end.interface)):
         if state.topology.err_disabled(end, name):
             return f"BPDU guard took {end} {name} down: there is a switch behind it"
+        if state.topology.suspended(end, name):
+            return f"{end} {name} is suspended: its settings differ from its port-channel"
     return "the link is down"
 
 
@@ -244,7 +249,9 @@ def _switch_interface(
         return device, device.get_interface(interface)
     except UnknownInterfaceError:
         return CheckOutcome.fail(
-            f"{hostname} {interface} exists", "interface does not exist"
+            f"{hostname} {interface} exists", "interface does not exist",
+            detail="Create it by putting ports in its channel group"
+            if interface.startswith("Port-channel") else "",
         )
 
 
@@ -787,6 +794,55 @@ def check_stp_edge(state: NetworkState, requirement: object) -> CheckOutcome:
     return CheckOutcome.partial(expected, f"only {only} is on", fraction=0.5, detail=detail)
 
 
+def check_etherchannel(state: NetworkState, requirement: object) -> CheckOutcome:
+    """Half for a bundle that lacks a port or uses another protocol."""
+    req: EtherChannelRequirement = requirement  # type: ignore[assignment]
+    device = _device(state, req.device)
+    if not isinstance(device, Switch):
+        return CheckOutcome.fail("ports bundled", f"{req.device} is not a switch")
+    ports = [device.get_interface(name) for name in req.interfaces]
+    names = " and ".join(port.short_name for port in ports)
+    how = {"lacp": " by LACP", "pagp": " by PAgP", "static": " without a protocol"}
+    expected = f"{names} bundled into one link{how.get(req.protocol or '', '')}"
+    modes = {None: "active", "lacp": "active", "pagp": "desirable", "static": "on"}
+    advice = (
+        f"Configure on each port, here and at the other end: channel-group <n> mode "
+        f"{modes[req.protocol]}"
+    )
+    bundles = {
+        group: [p.name for p in ports if p.name in state.topology.bundled_ports(req.device, group)]
+        for group in device.channel_groups
+    }
+    best = max(bundles.values(), key=len, default=[])
+    if not best:
+        suspended = [p.short_name for p in ports if device.is_suspended(p)]
+        if suspended:
+            return CheckOutcome.fail(
+                expected, f"{', '.join(suspended)} suspended",
+                detail="Make the trunk settings of the port the same as on its port-channel",
+            )
+        grouped = any(p.channel_group is not None for p in ports)
+        return CheckOutcome.fail(
+            expected,
+            "in a channel group, but not bundled" if grouped else "separate links",
+            detail=f"The modes at both ends have to go together. {advice}" if grouped else advice,
+        )
+    if len(best) < len(ports):
+        left_out = ", ".join(p.short_name for p in ports if p.name not in best)
+        return CheckOutcome.partial(
+            expected, f"{left_out} is not in the bundle", fraction=0.5,
+            detail=f"{advice}. The port must be up, and its settings the same as the others",
+        )
+    used = CHANNEL_PROTOCOLS[ports[0].channel_mode or "on"]
+    if req.protocol is not None and used != CHANNEL_PROTOCOLS[modes[req.protocol]]:
+        found = "without a protocol" if used == "-" else f"by {used}"
+        return CheckOutcome.partial(
+            expected, f"bundled {found}", fraction=0.5,
+            detail=f"Take the ports out with no channel-group first. {advice}",
+        )
+    return CheckOutcome(passed=True, expected=expected, actual=expected)
+
+
 def check_nat_source(state: NetworkState, requirement: object) -> CheckOutcome:
     """Half if the address is translated, but to another one than asked for."""
     req: NatSourceRequirement = requirement  # type: ignore[assignment]
@@ -835,6 +891,7 @@ __all__ = [
     "check_ospf_neighbor",
     "check_ospf_passive",
     "check_ospf_route",
+    "check_etherchannel",
     "check_host_gateway",
     "check_host_ip",
     "check_interface_mode",

@@ -10,6 +10,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 - Network maps in `netlab tui`, with routers on top and hosts under the device they are plugged
   into. In a lab the map stays above the console and shows which cables are up;
   `F7` hides it. The start screen draws the chosen lab.
+- EtherChannel on switches: `channel-group` with LACP, PAgP or `on`, `interface port-channel` and
+  `show etherchannel summary`. Spanning tree treats a bundle as one link.
+- A lab on EtherChannel, `ccna-bundle-001`, and an `etherchannel` requirement for lab authors.
 - A `ping` in `netlab tui` travels over the map, there and back, and shows where it was lost.
 - Labs on spanning tree (`ccna-stp-001`), switch management (`ccna-mgmt-001`), subnetting
   (`ccna-subnet-001`) and backup routes (`ccna-route-002`).

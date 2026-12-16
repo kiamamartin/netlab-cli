@@ -12,7 +12,7 @@ from netlab.core.errors import (
 )
 from netlab.devices.base import Device
 from netlab.devices.interface import canonical_interface_name
-from netlab.devices.switch import Switch
+from netlab.devices.switch import Switch, modes_agree
 from netlab.network.link import Endpoint, Link
 
 
@@ -96,13 +96,16 @@ class Topology(BaseModel):
         preventing divergence between administrative and operational state.
 
         Interfaces without a cable differ: a loopback is up unless shut, and a
-        VLAN interface needs its VLAN to exist with at least one live port.
+        VLAN interface needs its VLAN to exist with at least one live port. A
+        port-channel needs a port that is bundled.
         """
         iface = self.device(hostname).get_interface(interface)
         if not iface.admin_enabled:
             return False
         if iface.is_subinterface:
             return self.interface_is_up(hostname, iface.parent or "")
+        if iface.channel_number is not None:
+            return bool(self.bundled_ports(hostname, iface.channel_number))
         if iface.is_virtual:
             return iface.name.startswith("Loopback") or self._vlan_is_live(
                 self.device(hostname), int(iface.name.removeprefix("Vlan"))
@@ -113,7 +116,44 @@ class Topology(BaseModel):
         ends = (link.source, link.destination)
         return all(
             self.device(end.device).get_interface(end.interface).admin_enabled for end in ends
-        ) and not any(self.err_disabled(end.device, end.interface) for end in ends)
+        ) and not any(
+            out_of_use(end.device, end.interface)
+            for end in ends
+            for out_of_use in (self.err_disabled, self.suspended)
+        )
+
+    def suspended(self, hostname: str, interface: str) -> bool:
+        """Whether a port is out of use because it does not match its port-channel."""
+        device = self.device(hostname)
+        return isinstance(device, Switch) and device.is_suspended(device.get_interface(interface))
+
+    def bundled_ports(self, hostname: str, group: int) -> list[str]:
+        """The ports that really form channel ``group``, in order.
+
+        Both ends have to agree on a mode, and all cables have to lead to the
+        same group of the same switch. The rest stand alone.
+        """
+        partner = self._channel_partner(hostname, group)
+        if partner is None or self._channel_partner(*partner) != (hostname, group):
+            return []
+        return [name for name, far in self._agreeing_ports(hostname, group) if far == partner]
+
+    def _channel_partner(self, hostname: str, group: int) -> tuple[str, int] | None:
+        return next((far for _name, far in self._agreeing_ports(hostname, group)), None)
+
+    def _agreeing_ports(self, hostname: str, group: int) -> list[tuple[str, tuple[str, int]]]:
+        """Working members whose other end agrees, with the switch and group there."""
+        device = self.device(hostname)
+        found = []
+        for name in device.channel_members(group) if isinstance(device, Switch) else ():
+            far_end = self.connected_endpoint(hostname, name)
+            if far_end is None or not self.interface_is_up(hostname, name):
+                continue
+            other = self.device(far_end.device).get_interface(far_end.interface)
+            mode = device.get_interface(name).channel_mode
+            if other.channel_group is not None and modes_agree(mode, other.channel_mode):
+                found.append((name, (far_end.device, other.channel_group)))
+        return found
 
     def err_disabled(self, hostname: str, interface: str) -> bool:
         """Whether BPDU guard keeps the port down because a switch is behind it.

@@ -58,6 +58,7 @@ _TOPICS = {
     "ospf_passive": "OSPF",
     "stp_root": "Spanning tree",
     "stp_edge": "Spanning tree",
+    "etherchannel": "EtherChannel",
     "nat_source": "NAT",
     "nat_published": "NAT",
 }

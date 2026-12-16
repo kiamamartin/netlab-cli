@@ -1,0 +1,200 @@
+# NetLab scenario: ccna-bundle-001 — Two Cables, One Link
+#
+#   PC-A --- SW2 ======= SW1 ======= SW3 --- PC-B
+#                 LACP    |    PAgP
+#                       SRV1
+#
+# Two pairs of cables without any configuration. Trunks alone would leave one
+# cable of each pair blocked by spanning tree; bundled, both are used.
+
+id: ccna-bundle-001
+title: Two Cables, One Link
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 25
+  skills:
+    - etherchannel
+    - trunking
+
+topology:
+  devices:
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+        - name: GigabitEthernet0/4
+        - name: GigabitEthernet0/5
+    - name: SW2
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+    - name: SW3
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-B
+      type: pc
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: SW1:Gi0/1
+      destination: SW2:Gi0/1
+    - source: SW1:Gi0/2
+      destination: SW2:Gi0/2
+    - source: SW1:Gi0/3
+      destination: SW3:Gi0/1
+    - source: SW1:Gi0/4
+      destination: SW3:Gi0/2
+    - source: SW1:Gi0/5
+      destination: SRV1:Ethernet0
+    - source: SW2:Gi0/3
+      destination: PC-A:Ethernet0
+    - source: SW3:Gi0/3
+      destination: PC-B:Ethernet0
+
+initial_state:
+  vlans:
+    - { device: SW1, vlan_id: 10, name: STAFF }
+    - { device: SW2, vlan_id: 10, name: STAFF }
+    - { device: SW3, vlan_id: 10, name: STAFF }
+  interfaces:
+    - device: SW1
+      interface: GigabitEthernet0/5
+      description: SRV1
+      switchport: { mode: access, access_vlan: 10 }
+    - device: SW2
+      interface: GigabitEthernet0/3
+      description: PC-A
+      switchport: { mode: access, access_vlan: 10 }
+    - device: SW3
+      interface: GigabitEthernet0/3
+      description: PC-B
+      switchport: { mode: access, access_vlan: 10 }
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 192.168.10.100, prefix: 24 }
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 192.168.10.10, prefix: 24 }
+    - device: PC-B
+      interface: Ethernet0
+      ip: { address: 192.168.10.20, prefix: 24 }
+
+objectives:
+  - "Two cables join SW1 (Gi0/1 and Gi0/2) and SW2 (Gi0/1 and Gi0/2). Bundle them into port-channel 1 with LACP, the open standard."
+  - "Two more join SW1 (Gi0/3 and Gi0/4) and SW3 (Gi0/1 and Gi0/2). Bundle them into port-channel 2 with PAgP, the protocol of Cisco."
+  - Make both port-channels trunks, at both ends. Settings on a port-channel reach its ports by themselves.
+  - "Check with `show etherchannel summary`: every port should be marked (P). Then look at `show spanning-tree`, where each bundle is a single port and nothing is blocked."
+  - "Ping SRV1 (192.168.10.100) from PC-A and PC-B. It must keep working when one cable of a bundle fails."
+
+requirements:
+  - id: sw1-lacp
+    category: EtherChannel
+    description: SW1 Gi0/1 and Gi0/2 must be one link by LACP
+    points: 15
+    type: etherchannel
+    device: SW1
+    interfaces: [GigabitEthernet0/1, GigabitEthernet0/2]
+    protocol: lacp
+
+  - id: sw2-lacp
+    category: EtherChannel
+    description: SW2 Gi0/1 and Gi0/2 must be one link by LACP
+    points: 15
+    type: etherchannel
+    device: SW2
+    interfaces: [GigabitEthernet0/1, GigabitEthernet0/2]
+    protocol: lacp
+
+  - id: sw1-pagp
+    category: EtherChannel
+    description: SW1 Gi0/3 and Gi0/4 must be one link by PAgP
+    points: 15
+    type: etherchannel
+    device: SW1
+    interfaces: [GigabitEthernet0/3, GigabitEthernet0/4]
+    protocol: pagp
+
+  - id: sw3-pagp
+    category: EtherChannel
+    description: SW3 Gi0/1 and Gi0/2 must be one link by PAgP
+    points: 15
+    type: etherchannel
+    device: SW3
+    interfaces: [GigabitEthernet0/1, GigabitEthernet0/2]
+    protocol: pagp
+
+  - id: sw1-po1-trunk
+    category: Trunking
+    description: Port-channel 1 on SW1 must be a trunk
+    points: 5
+    type: interface_mode
+    device: SW1
+    interface: Port-channel1
+    mode: trunk
+
+  - id: sw2-po1-trunk
+    category: Trunking
+    description: Port-channel 1 on SW2 must be a trunk
+    points: 5
+    type: interface_mode
+    device: SW2
+    interface: Port-channel1
+    mode: trunk
+
+  - id: sw1-po2-trunk
+    category: Trunking
+    description: Port-channel 2 on SW1 must be a trunk
+    points: 5
+    type: interface_mode
+    device: SW1
+    interface: Port-channel2
+    mode: trunk
+
+  - id: sw3-po2-trunk
+    category: Trunking
+    description: Port-channel 2 on SW3 must be a trunk
+    points: 5
+    type: interface_mode
+    device: SW3
+    interface: Port-channel2
+    mode: trunk
+
+  - id: pc-a-survives
+    category: Redundancy
+    description: PC-A must reach SRV1 without the first cable between SW1 and SW2
+    points: 10
+    type: connectivity
+    source: PC-A
+    destination: SRV1
+    without: SW1:Gi0/1
+
+  - id: pc-b-survives
+    category: Redundancy
+    description: PC-B must reach SRV1 without the first cable between SW1 and SW3
+    points: 10
+    type: connectivity
+    source: PC-B
+    destination: SRV1
+    without: SW1:Gi0/3
+
+grading:
+  total: 100

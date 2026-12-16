@@ -51,6 +51,7 @@ class SkillTag(StrEnum):
     DHCP = "dhcp"
     OSPF = "ospf"
     SPANNING_TREE = "spanning-tree"
+    ETHERCHANNEL = "etherchannel"
     NAT = "nat"
     DEFAULT_GATEWAY = "default-gateway"
     MANAGEMENT = "management"
@@ -544,6 +545,23 @@ class StpEdgeRequirement(RequirementBase):
             raise ValueError(str(exc)) from exc
 
 
+class EtherChannelRequirement(RequirementBase):
+    """Ports of a switch that work as one link, by a given protocol if named."""
+
+    type: Literal["etherchannel"] = "etherchannel"
+    device: str
+    interfaces: list[str] = Field(min_length=2)
+    protocol: Literal["lacp", "pagp", "static"] | None = None
+
+    @field_validator("interfaces", mode="after")
+    @classmethod
+    def _canonical(cls, value: list[str]) -> list[str]:
+        try:
+            return [canonical_interface_name(name) for name in value]
+        except Exception as exc:
+            raise ValueError(str(exc)) from exc
+
+
 class NatSourceRequirement(RequirementBase):
     """The address ``destination`` sees traffic from ``source`` come from."""
 
@@ -616,6 +634,7 @@ Requirement = Annotated[
     | OspfPassiveRequirement
     | StpRootRequirement
     | StpEdgeRequirement
+    | EtherChannelRequirement
     | NatSourceRequirement
     | NatPublishedRequirement,
     Field(discriminator="type"),

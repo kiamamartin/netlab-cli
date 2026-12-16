@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterable
 from typing import Literal
 
 from pydantic import Field, model_validator
@@ -11,6 +13,24 @@ from netlab.core.errors import DuplicateVlanError, InvalidOperationError, Unknow
 from netlab.devices.base import Device
 from netlab.devices.interface import Interface, validate_vlan_id
 from netlab.devices.vlan import VLAN
+
+# Mode of ``channel-group`` -> protocol that negotiates the bundle.
+CHANNEL_PROTOCOLS = {
+    "active": "LACP", "passive": "LACP", "desirable": "PAgP", "auto": "PAgP", "on": "-",
+}
+_ASKING = ("active", "desirable")  # one side has to; the other may only answer
+# Settings a port-channel and its members have in common.
+_SHARED = (
+    "switchport_mode", "access_vlan", "native_vlan", "allowed_vlans", "trunk_encapsulation",
+    "admin_enabled",
+)
+
+
+def modes_agree(one: str | None, other: str | None) -> bool:
+    """Whether two ports with these channel modes form a bundle."""
+    if one is None or other is None or CHANNEL_PROTOCOLS[one] != CHANNEL_PROTOCOLS[other]:
+        return False
+    return one == "on" or one in _ASKING or other in _ASKING
 
 
 class Switch(Device):
@@ -45,6 +65,66 @@ class Switch(Device):
         if port.bpduguard is None:
             return self.bpduguard_default and self.is_portfast(port)
         return port.bpduguard
+
+    # --- EtherChannel ------------------------------------------------------------
+
+    @property
+    def channel_groups(self) -> list[int]:
+        numbers = (port.channel_number for port in self.interfaces.values())
+        return sorted(number for number in numbers if number is not None)
+
+    def channel_members(self, group: int) -> list[str]:
+        """The ports configured for ``group``, whether or not they are bundled."""
+        return sorted(
+            (name for name, port in self.interfaces.items() if port.channel_group == group),
+            key=lambda name: [int(number) for number in re.findall(r"\d+", name)],
+        )
+
+    def channel_of(self, port: Interface) -> Interface | None:
+        """The port-channel interface ``port`` belongs to."""
+        if port.channel_group is None:
+            return None
+        return self.interfaces.get(f"Port-channel{port.channel_group}")
+
+    def join_channel(self, port: Interface, group: int, mode: str) -> None:
+        """Put ``port`` in ``group``; the first one gives a new port-channel its settings."""
+        name = f"Port-channel{group}"
+        if name not in self.interfaces:
+            channel = Interface(name=name)
+            self._copy_shared(port, channel, _SHARED)
+            self.add_interface(channel)
+        port.channel_group = group
+        port.channel_mode = mode  # type: ignore[assignment]
+
+    def is_suspended(self, port: Interface) -> bool:
+        """Whether a member is kept out because its settings differ from the bundle's."""
+        channel = self.channel_of(port)
+        if channel is None:
+            return False
+
+        def carried(interface: Interface) -> tuple[object, ...]:
+            if interface.switchport_mode is SwitchportMode.TRUNK:
+                return True, interface.native_vlan, interface.allowed_vlans
+            return False, interface.access_vlan
+
+        return carried(port) != carried(channel)
+
+    def shared_settings(self, channel: Interface) -> dict[str, object]:
+        return {name: getattr(channel, name) for name in _SHARED}
+
+    def pass_on(self, channel: Interface, before: dict[str, object]) -> None:
+        """Give the members what changed on their port-channel since ``before``."""
+        changed = [name for name in _SHARED if getattr(channel, name) != before[name]]
+        for name in self.channel_members(channel.channel_number or 0):
+            self._copy_shared(channel, self.interfaces[name], changed)
+
+    @staticmethod
+    def _copy_shared(source: Interface, target: Interface, names: Iterable[str]) -> None:
+        for name in names:
+            value = getattr(source, name)
+            setattr(target, name, set(value) if isinstance(value, set) else value)
+
+    # --- VLANs -------------------------------------------------------------------
 
     def create_vlan(self, vlan_id: int, name: str | None = None) -> VLAN:
         """Create a VLAN; raises :class:`DuplicateVlanError` if it already exists."""

@@ -113,9 +113,10 @@ class SpanningTreeMixin:
 
     session: CliSession
 
-    def _tree_port(self) -> Interface:
+    def _tree_port(self, *, edge: bool = False) -> Interface:
+        """``edge`` settings are for ports with a host, so not for a port-channel."""
         interface = self.session.selected_interface()
-        if interface.is_virtual:
+        if interface.is_virtual and (edge or interface.channel_number is None):
             raise InvalidInputError(f"{interface.name} takes no part in spanning tree")
         return interface
 
@@ -187,19 +188,19 @@ class SpanningTreeMixin:
         return ""
 
     def cmd_stp_portfast(self, word: object) -> str:
-        self._tree_port().portfast = word != "disable"
+        self._tree_port(edge=True).portfast = word != "disable"
         return ""
 
     def cmd_no_stp_portfast(self, _argument: object) -> str:
-        self._tree_port().portfast = None
+        self._tree_port(edge=True).portfast = None
         return ""
 
     def cmd_stp_bpduguard(self, word: object) -> str:
-        self._tree_port().bpduguard = word == "enable"
+        self._tree_port(edge=True).bpduguard = word == "enable"
         return ""
 
     def cmd_no_stp_bpduguard(self, _argument: object) -> str:
-        self._tree_port().bpduguard = None
+        self._tree_port(edge=True).bpduguard = None
         return ""
 
     def cmd_show_spanning_tree(self, vlan: object) -> str:

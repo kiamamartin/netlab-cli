@@ -116,6 +116,7 @@ without output, so a typo is reported instead of becoming a hidden fault.
 | `ospf_passive` | `device`, `interface` | Interface takes part in OSPF and is passive |
 | `stp_root` | `device` (a switch), `vlan_id` | Switch is the spanning-tree root of the VLAN because of its priority. Being the root by address alone earns nothing |
 | `stp_edge` | `device` (a switch), `interface` | Port has PortFast and BPDU guard; half with one of them |
+| `etherchannel` | `device` (a switch), `interfaces` (list), optional `protocol: lacp\|pagp\|static` | These ports are bundled into one link, by this protocol; half if a port is left out or the protocol differs |
 | `dhcp_client` | `device`, `first_address`, `last_address`, `gateway`, optional `dns_server` | Host has an address from DHCP in this range with these settings; half if a setting is wrong |
 | `connectivity` | `source`, `destination` (a PC or server), optional `without` | `source` gets a ping reply from `destination`; with `without` (`R1:Gi0/0/0`), also when the cable there is pulled out |
 

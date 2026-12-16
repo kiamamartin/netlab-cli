@@ -49,6 +49,7 @@ from netlab.ios.commands import (
 )
 from netlab.ios.dhcp import DhcpClientMixin, DhcpConfigMixin
 from netlab.ios.errors import render_error
+from netlab.ios.etherchannel import EtherChannelMixin
 from netlab.ios.nat import NatConfigMixin
 from netlab.ios.ospf import OspfConfigMixin
 from netlab.ios.parser import CommandRegistry
@@ -504,6 +505,7 @@ class CliSession(
     DeviceConfigMixin,
     SwitchConfigMixin,
     SpanningTreeMixin,
+    EtherChannelMixin,
     RouterConfigMixin,
     DhcpConfigMixin,
     OspfConfigMixin,
@@ -823,7 +825,7 @@ class CliSession(
         if command_mode is not mode and command_mode is ConfigMode.GLOBAL_CONFIG:
             self.mode, self._context = command_mode, None
         try:
-            return handler(argument)
+            return self._run_on_channel(handler, argument)
         except SessionExit:
             raise
         except Exception:
@@ -831,6 +833,19 @@ class CliSession(
             self._device.__dict__.update(pickle.loads(before).__dict__)
             self.mode, self._context = mode, context
             raise
+
+    def _run_on_channel(self, handler: Callable[[object], str], argument: object) -> str:
+        """Run ``handler``; what it changes on a port-channel reaches the members."""
+        switch = self._device
+        if self.mode is not ConfigMode.INTERFACE_CONFIG or not isinstance(switch, Switch):
+            return handler(argument)
+        interface = self.selected_interface()
+        if interface.channel_number is None:
+            return handler(argument)
+        before = switch.shared_settings(interface)
+        output = handler(argument)
+        switch.pass_on(interface, before)
+        return output
 
     def _record(self, raw: str, *, ok: bool, error: str | None = None) -> None:
         self.history.append(
@@ -1133,6 +1148,10 @@ class CliSession(
                     "spanning-tree bpduguard": self.cmd_stp_bpduguard,
                     "no spanning-tree bpduguard": self.cmd_no_stp_bpduguard,
                     "show spanning-tree": self.cmd_show_spanning_tree,
+                    # EtherChannel
+                    "channel-group": self.cmd_channel_group,
+                    "no channel-group": self.cmd_no_channel_group,
+                    "show etherchannel": self.cmd_show_etherchannel,
                 }
             )
         if isinstance(self._device, Router):
@@ -1228,7 +1247,13 @@ class CliSession(
             parent = canonical.rsplit(".", 1)[0]
             if parent not in self._device.interfaces:
                 raise InvalidInterfaceError("Invalid interface type and number.")
-        self._device.add_interface(Interface(name=canonical, parent=parent))
+        interface = Interface(name=canonical, parent=parent)
+        if interface.name.startswith("Port-channel"):
+            number = interface.name.removeprefix("Port-channel")
+            valid = number.isdecimal() and 1 <= int(number) <= 48
+            if not valid or not isinstance(self._device, Switch):
+                raise InvalidInterfaceError("Invalid interface type and number.")
+        self._device.add_interface(interface)
 
 
 # --- Console loop ----------------------------------------------------------------

@@ -889,6 +889,7 @@ def base_specs(device_type: DeviceType | None) -> list:
     """
     from netlab.core.enums import ConfigMode
     from netlab.ios.dhcp import dhcp_host_specs, dhcp_router_specs
+    from netlab.ios.etherchannel import etherchannel_specs
     from netlab.ios.nat import nat_specs
     from netlab.ios.ospf import ospf_specs
     from netlab.ios.parser import (
@@ -960,6 +961,7 @@ def base_specs(device_type: DeviceType | None) -> list:
     if device_type is None or device_type is DeviceType.SWITCH:
         specs.extend(switch_specs())
         specs.extend(stp_specs())
+        specs.extend(etherchannel_specs())
     if router:
         specs.extend(router_specs())
         specs.extend(dhcp_router_specs())

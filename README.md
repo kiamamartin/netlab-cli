@@ -97,6 +97,7 @@ A good order is from top to bottom.
 | `ccna-mgmt-001` Keys to the Switches | beginner | 20 min | A management VLAN and switch addresses |
 | `ccna-trunk-002` Inter-VLAN Routing with Router-on-a-Stick | intermediate | 25 min | Subinterfaces, 802.1Q tags, gateways |
 | `ccna-stp-001` A Ring Without a Storm | intermediate | 25 min | Spanning tree: root bridges, PortFast, BPDU guard |
+| `ccna-bundle-001` Two Cables, One Link | intermediate | 25 min | EtherChannel with LACP and PAgP |
 | `ccna-tshoot-001` Sales Cannot Be Reached | troubleshooting | 10 min | One VLAN fault |
 | `ccna-tshoot-002` Three Tickets, One Server | troubleshooting | 25 min | Three faults in a switched network |
 | `ccna-subnet-001` One Block, Four Networks | intermediate | 30 min | Subnetting with networks of different sizes |
@@ -136,7 +137,7 @@ Sessions and scores are kept in `~/.local/share/netlab/sessions/` on your comput
 
 | Area | Supported |
 |---|---|
-| Switching | VLANs, access ports, 802.1Q trunks with native and allowed VLANs, spanning tree |
+| Switching | VLANs, access ports, 802.1Q trunks with native and allowed VLANs, spanning tree, EtherChannel |
 | Routing | Connected, static, default and backup routes; OSPF in one area; router-on-a-stick |
 | Security | Standard and extended access lists, numbered and named |
 | Services | DHCP server, relay and clients; static NAT, pools and PAT |

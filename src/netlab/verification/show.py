@@ -13,7 +13,7 @@ from netlab.core.errors import InvalidInputError
 from netlab.devices.base import Device
 from netlab.devices.interface import format_vlan_list
 from netlab.devices.switch import Switch
-from netlab.network.spanning_tree import blocked_vlans
+from netlab.network.spanning_tree import blocked_vlans, logical_port
 from netlab.network.state import NetworkState
 
 
@@ -64,6 +64,11 @@ def show_vlan_brief(state: NetworkState, device: Device) -> str:
     return "\n".join(lines)
 
 
+def _is_bundled(state: NetworkState, switch: Switch, name: str) -> bool:
+    """Whether a port is listed as part of its port-channel instead of by itself."""
+    return logical_port(state, switch, switch.get_interface(name)).name != name
+
+
 def show_interfaces_trunk(state: NetworkState, device: Device) -> str:
     """Render ``show interfaces trunk`` for a switch.
 
@@ -79,6 +84,7 @@ def show_interfaces_trunk(state: NetworkState, device: Device) -> str:
         for name in device.interface_names
         if device.get_interface(name).switchport_mode is SwitchportMode.TRUNK
         and "." not in name
+        and not (isinstance(device, Switch) and _is_bundled(state, device, name))
     ]
     if not trunks:
         return ""

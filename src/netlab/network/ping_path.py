@@ -15,7 +15,7 @@ from ipaddress import IPv4Address
 
 from netlab.devices.switch import Switch
 from netlab.network.reachability import Leg, follow_ping
-from netlab.network.spanning_tree import spanning_tree
+from netlab.network.spanning_tree import logical_port, spanning_tree
 from netlab.network.state import NetworkState
 from netlab.network.switching import _incoming_vlan, _knows, _tag
 
@@ -99,7 +99,8 @@ def _exits(
 def _open(state: NetworkState, switch: Switch, name: str, vlan: int) -> bool:
     """Whether a port takes part in ``vlan`` and spanning tree does not block it."""
     tree = spanning_tree(state, switch, vlan)
-    return tree is not None and any(p.interface.name == name and p.forwards for p in tree.ports)
+    port = logical_port(state, switch, switch.get_interface(name)).name
+    return tree is not None and any(p.interface.name == port and p.forwards for p in tree.ports)
 
 
 __all__ = ["Crossing", "PingPath", "ping_path"]

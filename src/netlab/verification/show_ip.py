@@ -26,12 +26,16 @@ def _config_lines(device: Device) -> list[str]:
     Shared by ``show running-config`` and ``show startup-config`` so both
     render the same configuration language.
     """
-    from netlab.ios import stp  # here, because netlab.ios imports this module
+    # Here, because netlab.ios imports this module.
+    from netlab.ios import etherchannel, stp
 
     lines = [f"hostname {device.hostname}"]
     if isinstance(device, Switch):
         lines.extend(stp.config_lines(device))
-    for name in device.interface_names:
+    # Port-channels come first, so that a pasted configuration keeps what differs
+    # between one and its members.
+    names = sorted(device.interface_names, key=lambda name: not name.startswith("Port-channel"))
+    for name in names:
         interface = device.get_interface(name)
         lines.append(f"interface {name}")
         if interface.description:
@@ -75,6 +79,7 @@ def _config_lines(device: Device) -> list[str]:
             lines.append(f" ip ospf cost {interface.ospf_cost}")
         if isinstance(device, Switch):
             lines.extend(stp.interface_config_lines(interface))
+            lines.extend(etherchannel.interface_config_lines(interface))
     if isinstance(device, Host) and device.default_gateway and not device.uses_dhcp:
         lines.append(f"ip default-gateway {device.default_gateway}")
     if isinstance(device, Router):
@@ -127,10 +132,17 @@ def show_interfaces(state: NetworkState, device: Device, only: str | None = None
             reason = {"up": "connected", "down": "notconnect"}.get(status, "disabled")
             if state.topology.err_disabled(device.node_id, name):
                 reason = "err-disabled"
+            elif state.topology.suspended(device.node_id, name) and status == "down":
+                reason = "suspended"
             head += f" ({reason})"
         lines = [head]
         if interface.description:
             lines.append(f"  Description: {interface.description}")
+        if isinstance(device, Switch) and interface.channel_number is not None:
+            members = state.topology.bundled_ports(device.node_id, interface.channel_number)
+            if members:
+                names = " ".join(device.get_interface(member).short_name for member in members)
+                lines.append(f"  Members in this channel: {names}")
         if interface.has_ip:
             lines.append(f"  Internet address is {interface.cidr}")
         if interface.encapsulation_vlan is not None:

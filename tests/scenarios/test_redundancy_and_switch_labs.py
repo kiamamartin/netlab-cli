@@ -63,6 +63,39 @@ def test_spanning_tree(parts: list[Part], points: int) -> None:
     assert _grade("switching/ccna-stp-001", *parts).earned_points == points
 
 
+# --- EtherChannel -----------------------------------------------------------------
+
+
+def _channel(device: str, group: int, mode: str, *ports: str) -> Part:
+    commands = [c for p in ports for c in (f"int {p}", f"channel-group {group} mode {mode}")]
+    return device, [*commands, f"int port-channel {group}", "switchport mode trunk"]
+
+
+LACP = [
+    _channel("SW1", 1, "active", "gi0/1", "gi0/2"),
+    _channel("SW2", 1, "passive", "gi0/1", "gi0/2"),
+]
+PAGP = [
+    _channel("SW1", 2, "desirable", "gi0/3", "gi0/4"),
+    _channel("SW3", 2, "auto", "gi0/1", "gi0/2"),
+]
+
+
+@pytest.mark.parametrize(
+    ("parts", "points"),
+    [
+        ([], 0),
+        ([*LACP, *PAGP], 100),
+        (LACP, 50),
+        ([*LACP, _channel("SW1", 2, "active", "gi0/3", "gi0/4"),
+          _channel("SW3", 2, "active", "gi0/1", "gi0/2")], 84),  # the wrong protocol
+        ([_channel("SW1", 1, "passive", "gi0/1", "gi0/2"), LACP[1]], 14),  # nobody asks
+    ],
+)
+def test_etherchannel(parts: list[Part], points: int) -> None:
+    assert _grade("switching/ccna-bundle-001", *parts).earned_points == points
+
+
 # --- Management -------------------------------------------------------------------
 
 

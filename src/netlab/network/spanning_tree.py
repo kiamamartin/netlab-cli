@@ -7,6 +7,8 @@ Blocking only takes redundant links out. The tree still joins every switch, so
 it does not change who can reach whom, and ``switching`` does not need it. BPDU
 guard does take links down; see :meth:`Topology.err_disabled`.
 
+Ports bundled into an EtherChannel count as one port, the port-channel.
+
 Not modelled: port priorities, the states between blocking and forwarding,
 root guard, loop guard, MST and turning spanning tree off.
 """
@@ -80,6 +82,35 @@ def port_cost(interface: Interface, vlan: int) -> int:
     return next((cost for kind, cost in speeds.items() if interface.name.startswith(kind)), 100)
 
 
+def logical_port(state: NetworkState, switch: Switch, port: Interface) -> Interface:
+    """The port-channel ``port`` is bundled in, or else the port itself."""
+    channel = switch.channel_of(port)
+    if channel is None or port.channel_group is None:
+        return port
+    bundled = state.topology.bundled_ports(switch.node_id, port.channel_group)
+    return channel if port.name in bundled else port
+
+
+def _cable_port(state: NetworkState, switch: Switch, port: Interface) -> str:
+    """A physical port behind ``port``: the first of a port-channel."""
+    if port.channel_number is None:
+        return port.name
+    return state.topology.bundled_ports(switch.node_id, port.channel_number)[0]
+
+
+def _cost(state: NetworkState, switch: Switch, port: Interface, vlan: int) -> int:
+    """As :func:`port_cost`, with the speed of a bundle added up."""
+    if port.channel_number is None or port.stp_cost is not None or vlan in port.stp_vlan_costs:
+        return port_cost(port, vlan)
+    members = state.topology.bundled_ports(switch.node_id, port.channel_number)
+    single = port_cost(Interface(name=members[0]), vlan)
+    if len(members) == 1:
+        return single
+    if single == 19:  # 200, 300, ... 800 Mbit/s
+        return {2: 12, 3: 9, 4: 8, 5: 7, 6: 6}.get(len(members), 5)
+    return {4: 3, 2: 1}.get(single, single)
+
+
 def spanning_tree(state: NetworkState, switch: Switch, vlan: int) -> SpanningTree | None:
     """The tree of ``vlan`` as ``switch`` sees it; ``None`` without a working port in it."""
     members = _member_ports(state, switch, vlan)
@@ -99,7 +130,7 @@ def spanning_tree(state: NetworkState, switch: Switch, vlan: int) -> SpanningTre
     root_port = min(
         peers,
         key=lambda name: (
-            distance[peers[name][0]] + port_cost(switch.get_interface(name), vlan),
+            distance[peers[name][0]] + _cost(state, switch, switch.get_interface(name), vlan),
             claim(*peers[name])[1:],
             _number(switch, switch.get_interface(name)),
         ),
@@ -115,13 +146,19 @@ def spanning_tree(state: NetworkState, switch: Switch, vlan: int) -> SpanningTre
             elif claim(far, far_port) < claim(here, port):
                 role = "Back" if far == here else "Altn"
         edge = switch.is_portfast(port) and port.name not in peers
-        ports.append(TreePort(port, role, port_cost(port, vlan), _number(switch, port), edge))
+        cost = _cost(state, switch, port, vlan)
+        ports.append(TreePort(port, role, cost, _number(switch, port), edge))
     return SpanningTree(vlan, root[0], ids[root], ids[here], distance[here], tuple(ports))
 
 
 def blocked_vlans(state: NetworkState, switch: Switch, interface: Interface) -> set[int]:
     """The VLANs whose traffic spanning tree keeps off a port."""
-    far_end = state.connected_endpoint(switch.node_id, interface.name)
+    interface = logical_port(state, switch, interface)
+    if interface.channel_number is None or state.interface_is_up(switch.node_id, interface.name):
+        cable = _cable_port(state, switch, interface)
+        far_end = state.connected_endpoint(switch.node_id, cable)
+    else:
+        far_end = None
     if far_end is None or not isinstance(state.device(far_end.device), Switch):
         return set()
     found = set()
@@ -173,17 +210,20 @@ def _physical_ports(switch: Switch) -> list[Interface]:
 
 
 def _number(switch: Switch, port: Interface) -> int:
+    if port.channel_number is not None:
+        return 64 + port.channel_number
     return [other.name for other in _physical_ports(switch)].index(port.name) + 1
 
 
 def _member_ports(state: NetworkState, switch: Switch, vlan: int) -> list[Interface]:
     if not _knows(switch, vlan):
         return []
-    return [
-        port
+    ports = (
+        logical_port(state, switch, port)
         for port in _physical_ports(switch)
         if port.carries_vlan(vlan) and state.interface_is_up(switch.node_id, port.name)
-    ]
+    )
+    return list({port.name: port for port in ports}.values())
 
 
 def _peers(state: NetworkState, node: _Node) -> Iterator[tuple[Interface, _Node, Interface]]:
@@ -194,12 +234,13 @@ def _peers(state: NetworkState, node: _Node) -> Iterator[tuple[Interface, _Node,
     """
     switch, vlan = _switch(state, node), node[1]
     for port in _member_ports(state, switch, vlan):
-        far_end = state.connected_endpoint(switch.node_id, port.name)
+        cable = _cable_port(state, switch, port)
+        far_end = state.connected_endpoint(switch.node_id, cable)
         assert far_end is not None
         other = state.device(far_end.device)
         if not isinstance(other, Switch):
             continue
-        far_port = other.get_interface(far_end.interface)
+        far_port = logical_port(state, other, other.get_interface(far_end.interface))
         far_vlan = _incoming_vlan(far_port, _tag(port, vlan))
         if far_vlan is None or not _knows(other, far_vlan):
             continue
@@ -232,7 +273,8 @@ def _distances(state: NetworkState, neighbours: _Neighbours, root: _Node) -> dic
             continue
         distance[node] = cost
         for _port, far, far_port in neighbours[node]:
-            heapq.heappush(queue, (cost + port_cost(far_port, far[1]), far))
+            step = _cost(state, _switch(state, far), far_port, far[1])
+            heapq.heappush(queue, (cost + step, far))
     return distance
 
 
@@ -242,6 +284,7 @@ __all__ = [
     "TreePort",
     "blocked_vlans",
     "bridge_address",
+    "logical_port",
     "port_cost",
     "priority_to_win",
     "spanning_tree",

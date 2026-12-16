@@ -463,6 +463,11 @@ def _why_down(state: NetworkState, device: Device, interface: Interface) -> str:
     for guarded, at in ((device, port), (other, other_port)):
         if state.topology.err_disabled(guarded.node_id, at.name):
             return f"BPDU guard took {_label(guarded, at)} down: there is a switch behind it"
+        if state.topology.suspended(guarded.node_id, at.name):
+            return (
+                f"{_label(guarded, at)} is suspended: its settings differ from "
+                f"Po{at.channel_group}"
+            )
     return f"the link between {_label(device, port)} and {_label(other, other_port)} is down"
 
 

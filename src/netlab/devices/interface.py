@@ -21,7 +21,9 @@ MAX_VLAN = 4094
 ALL_VLANS: frozenset[int] = frozenset(range(MIN_VLAN, MAX_VLAN + 1))
 
 # Interface type followed by slot/port numbers and an optional subinterface id.
-_INTERFACE_RE = re.compile(r"^(?P<prefix>[A-Za-z]+)\s*(?P<number>\d+(?:/\d+)*(?:\.\d+)?)$")
+_INTERFACE_RE = re.compile(
+    r"^(?P<prefix>[A-Za-z]+(?:-[A-Za-z]+)?)\s*(?P<number>\d+(?:/\d+)*(?:\.\d+)?)$"
+)
 
 _INTERFACE_TYPE_ALIASES: dict[str, str] = {
     "e": "Ethernet",
@@ -44,6 +46,9 @@ _INTERFACE_TYPE_ALIASES: dict[str, str] = {
     "vlan": "Vlan",
     "lo": "Loopback",
     "loopback": "Loopback",
+    "po": "Port-channel",
+    "port": "Port-channel",
+    "port-channel": "Port-channel",
 }
 
 _SHORT_NAME_PREFIXES: dict[str, str] = {
@@ -54,6 +59,7 @@ _SHORT_NAME_PREFIXES: dict[str, str] = {
     "Serial": "Se",
     "Vlan": "Vlan",
     "Loopback": "Lo",
+    "Port-channel": "Po",
 }
 
 
@@ -179,6 +185,10 @@ class Interface(BaseModel):
     portfast: bool | None = None
     bpduguard: bool | None = None
 
+    # EtherChannel (switches): the Port-channel this port belongs to
+    channel_group: int | None = Field(default=None, ge=1)
+    channel_mode: Literal["active", "passive", "desirable", "auto", "on"] | None = None
+
     # Subinterface state (routers)
     parent: str | None = None  # canonical name of the physical parent
     encapsulation_vlan: int | None = Field(default=None, ge=MIN_VLAN, le=MAX_VLAN)
@@ -239,8 +249,14 @@ class Interface(BaseModel):
 
     @property
     def is_virtual(self) -> bool:
-        """Loopbacks and VLAN interfaces, which have no cable."""
-        return self.name.startswith(("Loopback", "Vlan"))
+        """Loopbacks, VLAN interfaces and port-channels, which have no cable of their own."""
+        return self.name.startswith(("Loopback", "Vlan", "Port-channel"))
+
+    @property
+    def channel_number(self) -> int | None:
+        """The group of a port-channel interface; ``None`` for any other."""
+        kind, found, number = self.name.partition("Port-channel")
+        return int(number) if found and not kind else None
 
     def carries_vlan(self, vlan_id: int) -> bool:
         """Whether a switch port is a member of ``vlan_id``.

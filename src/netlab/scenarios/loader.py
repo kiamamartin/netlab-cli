@@ -30,6 +30,7 @@ from netlab.scenarios.schema import (
     AccessPolicyRequirement,
     ConnectivityRequirement,
     DeviceSpec,
+    EtherChannelRequirement,
     InitialConfigurationSpec,
     InitialInterfaceSpec,
     NatPublishedRequirement,
@@ -351,6 +352,7 @@ _REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
     "ospf_passive": (DeviceType.ROUTER,),
     "stp_root": _SWITCH,
     "stp_edge": _SWITCH,
+    "etherchannel": _SWITCH,
 }
 _BETWEEN_DEVICES = (
     ConnectivityRequirement,
@@ -359,7 +361,7 @@ _BETWEEN_DEVICES = (
     NatPublishedRequirement,
 )
 # Interfaces without hardware: the student creates them during the lab.
-_VIRTUAL_INTERFACES = ("Loopback", "Vlan")
+_VIRTUAL_INTERFACES = ("Loopback", "Vlan", "Port-channel")
 
 
 def validate_requirements(scenario: Scenario) -> list[str]:
@@ -428,6 +430,13 @@ def validate_requirements(scenario: Scenario) -> list[str]:
                     f"{requirement.id}: neighbor must be another router, "
                     f"not {requirement.neighbor!r}"
                 )
+            continue
+        if isinstance(requirement, EtherChannelRequirement):
+            problems.extend(
+                f"{requirement.id}: {device} has no interface {name!r}"
+                for name in requirement.interfaces
+                if name not in interface_names[device]
+            )
             continue
         interface = getattr(requirement, "interface", None)
         if interface is None:
