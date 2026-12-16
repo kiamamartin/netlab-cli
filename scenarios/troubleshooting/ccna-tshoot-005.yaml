@@ -1,0 +1,295 @@
+# NetLab scenario: ccna-tshoot-005 — The New Branch
+#
+#   PC-A  192.168.10.0/24 --\
+#   SRV1  192.168.40.0/24 --- R1 ------------------ ISP --- INET
+#                             |    203.0.113.0/28       198.51.100.0/24
+#                             | 10.0.12.0/30
+#   PC-B  192.168.20.0/24 --- R2
+#                             | 10.0.23.0/30
+#   PC-C  192.168.30.0/24 --- R3 (the new branch)
+#
+# Four faults behind three tickets, marked FAULT below:
+#   1. On R3 the line to R2 is passive instead of the office port, so R2 and R3
+#      are no neighbours.
+#   2. R1 does not pass its default route on to R2 and R3.
+#   3. The access list for NAT knows only the head office. It only shows once
+#      fault 2 is repaired.
+#   4. The static translation points to 192.168.40.11, but SRV1 is .10.
+
+id: ccna-tshoot-005
+title: The New Branch
+version: 1
+
+difficulty: troubleshooting
+
+metadata:
+  estimated_minutes: 35
+  skills:
+    - troubleshooting
+    - ospf
+    - nat
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+        - name: GigabitEthernet0/0/2
+        - name: GigabitEthernet0/0/3
+    - name: R2
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+        - name: GigabitEthernet0/0/2
+    - name: R3
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: ISP
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-B
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-C
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+    - name: INET
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: R1:Gi0/0/3
+      destination: ISP:Gi0/0/0
+    - source: R1:Gi0/0/2
+      destination: R2:Gi0/0/0
+    - source: R2:Gi0/0/1
+      destination: R3:Gi0/0/0
+    - source: R1:Gi0/0/0
+      destination: PC-A:Ethernet0
+    - source: R1:Gi0/0/1
+      destination: SRV1:Ethernet0
+    - source: R2:Gi0/0/2
+      destination: PC-B:Ethernet0
+    - source: R3:Gi0/0/1
+      destination: PC-C:Ethernet0
+    - source: ISP:Gi0/0/1
+      destination: INET:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: ISP
+      interface: GigabitEthernet0/0/0
+      description: Customer
+      ip: { address: 203.0.113.1, prefix: 28 }
+    - device: ISP
+      interface: GigabitEthernet0/0/1
+      description: Internet
+      ip: { address: 198.51.100.1, prefix: 24 }
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 192.168.10.10, prefix: 24 }
+    - device: PC-B
+      interface: Ethernet0
+      ip: { address: 192.168.20.10, prefix: 24 }
+    - device: PC-C
+      interface: Ethernet0
+      ip: { address: 192.168.30.10, prefix: 24 }
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 192.168.40.10, prefix: 24 }
+    - device: INET
+      interface: Ethernet0
+      ip: { address: 198.51.100.10, prefix: 24 }
+  hosts:
+    - { device: PC-A, gateway: 192.168.10.1 }
+    - { device: PC-B, gateway: 192.168.20.1 }
+    - { device: PC-C, gateway: 192.168.30.1 }
+    - { device: SRV1, gateway: 192.168.40.1 }
+    - { device: INET, gateway: 198.51.100.1 }
+  configuration:
+    # FAULT 2: router ospf 1 should also have: default-information originate
+    # FAULT 3: OFFICES should also permit 192.168.20.0 and 192.168.30.0
+    # FAULT 4: the static translation should be for 192.168.40.10
+    - device: R1
+      commands: |
+        interface GigabitEthernet0/0/0
+         description Head-Office
+         ip address 192.168.10.1 255.255.255.0
+         ip nat inside
+        interface GigabitEthernet0/0/1
+         description Servers
+         ip address 192.168.40.1 255.255.255.0
+         ip nat inside
+        interface GigabitEthernet0/0/2
+         description Link-to-R2
+         ip address 10.0.12.1 255.255.255.252
+         ip nat inside
+        interface GigabitEthernet0/0/3
+         description Provider
+         ip address 203.0.113.2 255.255.255.240
+         ip nat outside
+        ip route 0.0.0.0 0.0.0.0 203.0.113.1
+        router ospf 1
+         network 10.0.12.0 0.0.0.3 area 0
+         network 192.168.10.0 0.0.0.255 area 0
+         network 192.168.40.0 0.0.0.255 area 0
+         passive-interface GigabitEthernet0/0/0
+         passive-interface GigabitEthernet0/0/1
+        ip access-list standard OFFICES
+         permit 192.168.10.0 0.0.0.255
+        ip nat inside source list OFFICES interface GigabitEthernet0/0/3 overload
+        ip nat inside source static 192.168.40.11 203.0.113.10
+    - device: R2
+      commands: |
+        interface GigabitEthernet0/0/0
+         description Link-to-R1
+         ip address 10.0.12.2 255.255.255.252
+        interface GigabitEthernet0/0/1
+         description Link-to-R3
+         ip address 10.0.23.1 255.255.255.252
+        interface GigabitEthernet0/0/2
+         description Branch-B
+         ip address 192.168.20.1 255.255.255.0
+        router ospf 1
+         network 10.0.12.0 0.0.0.3 area 0
+         network 10.0.23.0 0.0.0.3 area 0
+         network 192.168.20.0 0.0.0.255 area 0
+         passive-interface GigabitEthernet0/0/2
+    # FAULT 1: the passive interface should be GigabitEthernet0/0/1
+    - device: R3
+      commands: |
+        interface GigabitEthernet0/0/0
+         description Link-to-R2
+         ip address 10.0.23.2 255.255.255.252
+        interface GigabitEthernet0/0/1
+         description Branch-C
+         ip address 192.168.30.1 255.255.255.0
+        router ospf 1
+         network 10.0.23.0 0.0.0.3 area 0
+         network 192.168.30.0 0.0.0.255 area 0
+         passive-interface GigabitEthernet0/0/0
+
+objectives:
+  - "Ticket 1: PC-C in the new branch reaches nothing outside its own office. It should reach SRV1 (192.168.40.10) and the internet (INET, 198.51.100.10)."
+  - "Ticket 2: PC-B reaches SRV1, but not the internet. PC-A has no problems."
+  - "Ticket 3: customers on the internet cannot open SRV1 at its public address, 203.0.113.10."
+  - "The design stays: R1, R2 and R3 learn all routes from each other by OSPF, with one static default route on R1. All offices share R1's address 203.0.113.2 on the internet."
+  - "Cabling and interface addresses are correct, and ISP and INET belong to the provider: leave them alone. There are four faults, and fixing one may reveal another."
+
+requirements:
+  # --- The tickets (85 points) ---
+  - id: pc-c-reaches-srv1
+    category: Trouble Tickets
+    description: PC-C must reach SRV1
+    points: 20
+    type: connectivity
+    source: PC-C
+    destination: SRV1
+
+  - id: pc-c-reaches-inet
+    category: Trouble Tickets
+    description: PC-C must reach INET
+    points: 10
+    type: connectivity
+    source: PC-C
+    destination: INET
+
+  - id: pc-b-reaches-inet
+    category: Trouble Tickets
+    description: PC-B must reach INET
+    points: 10
+    type: connectivity
+    source: PC-B
+    destination: INET
+
+  - id: srv1-published
+    category: Trouble Tickets
+    description: INET must reach SRV1 at 203.0.113.10
+    points: 20
+    type: nat_published
+    source: INET
+    destination: SRV1
+    address: 203.0.113.10
+
+  - id: r2-default
+    category: Branch Design
+    description: R2 must learn a default route by OSPF
+    points: 5
+    type: ospf_route
+    device: R2
+    network: 0.0.0.0/0
+
+  - id: r3-default
+    category: Branch Design
+    description: R3 must learn a default route by OSPF
+    points: 5
+    type: ospf_route
+    device: R3
+    network: 0.0.0.0/0
+
+  - id: pc-b-address
+    category: Branch Design
+    description: INET must see PC-B as 203.0.113.2
+    points: 10
+    type: nat_source
+    source: PC-B
+    destination: INET
+    first_address: 203.0.113.2
+
+  - id: pc-c-address
+    category: Branch Design
+    description: INET must see PC-C as 203.0.113.2
+    points: 5
+    type: nat_source
+    source: PC-C
+    destination: INET
+    first_address: 203.0.113.2
+
+  # --- The design must survive the repair (15 points) ---
+  - id: pc-a-address
+    category: Design Kept
+    description: INET must still see PC-A as 203.0.113.2
+    points: 5
+    type: nat_source
+    source: PC-A
+    destination: INET
+    first_address: 203.0.113.2
+
+  - id: pc-b-reaches-srv1
+    category: Design Kept
+    description: PC-B must still reach SRV1
+    points: 5
+    type: connectivity
+    source: PC-B
+    destination: SRV1
+
+  - id: srv1-keeps-its-address
+    category: Design Kept
+    description: SRV1 must keep 192.168.40.10/24
+    points: 5
+    type: host_ip
+    device: SRV1
+    interface: Ethernet0
+    address: 192.168.40.10
+    prefix: 24
+
+grading:
+  total: 100

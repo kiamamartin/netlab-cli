@@ -29,7 +29,7 @@ LABS = {
     if scenario.difficulty.value == "troubleshooting"
 }
 ONE, THREE, ROUTES = "ccna-tshoot-001", "ccna-tshoot-002", "ccna-tshoot-003"
-OFFICE = "ccna-tshoot-004"
+OFFICE, BRANCH = "ccna-tshoot-004", "ccna-tshoot-005"
 
 Repair = tuple[str, list[str]]
 TRUNK: Repair = ("SW1", ["interface gi0/1", "switchport trunk allowed vlan add 20"])
@@ -48,11 +48,19 @@ WILDCARD: Repair = ("R1", ["ip access-list extended SERVERS", "no 20",
 REQUESTS: Repair = ("R1", ["ip access-list extended GUESTS", "permit udp any any eq bootps"])
 ROUTER: Repair = ("R1", ["ip dhcp pool GUEST", "default-router 192.168.20.1"])
 RENEW: list[Repair] = [("PC-A", ["ip address dhcp"]), ("PC-B", ["ip address dhcp"])]
+PASSIVE: Repair = ("R3", ["router ospf 1", "no passive-interface gi0/0/0",
+                          "passive-interface gi0/0/1"])
+DEFAULT: Repair = ("R1", ["router ospf 1", "default-information originate"])
+NAT_LIST: Repair = ("R1", ["ip access-list standard OFFICES", "permit 192.168.20.0 0.0.0.255",
+                           "permit 192.168.30.0 0.0.0.255"])
+STATIC: Repair = ("R1", ["no ip nat inside source static 192.168.40.11 203.0.113.10",
+                         "ip nat inside source static 192.168.40.10 203.0.113.10"])
 REPAIRS = {
     ONE: [TRUNK],
     THREE: [GATEWAY, TAG, PORT],
     ROUTES: [NEXT_HOP, NETWORK, WAY_BACK],
     OFFICE: [EXCLUDED, WILDCARD, REQUESTS, ROUTER, *RENEW],
+    BRANCH: [PASSIVE, DEFAULT, NAT_LIST, STATIC],
 }
 
 
@@ -87,7 +95,7 @@ class TestEveryLab:
         assert all(result.detail for result in assessment.failed_checks)
 
 
-@pytest.mark.parametrize("lab_id", [ONE, THREE, ROUTES])  # OFFICE: see TestMondayMorning
+@pytest.mark.parametrize("lab_id", [ONE, THREE, ROUTES])  # the others: see below
 def test_default_report_tells_the_symptom_not_the_cause(lab_id: str) -> None:
     _state, assessment = _after(LABS[lab_id])
     failed = render_assessment(assessment).split("FAILED")[1].split("By category")[0]
@@ -219,6 +227,75 @@ class TestMondayMorning:
         assert assessment.earned_points == 80
 
 
+class TestNewBranch:
+    """ccna-tshoot-005: OSPF and NAT faults, one behind another."""
+
+    def test_report_tells_symptoms(self) -> None:
+        _state, assessment = _after(LABS[BRANCH])
+        failed = render_assessment(assessment).split("FAILED")[1].split("By category")[0]
+        assert "no reply" in failed
+        assert not re.search(r"Gi|passive|neighbour|originate|OFFICES|access list|\.40\.11", failed)
+
+    def test_hints_name_the_three_visible_faults(self) -> None:
+        _state, assessment = _after(LABS[BRANCH])
+        hints = {r.requirement_id: r.detail or "" for r in assessment.failed_checks}
+        assert hints["pc-c-reaches-srv1"].endswith(
+            "R3 and R2 are not OSPF neighbours: R3 Gi0/0/0 is a passive interface"
+        )
+        for requirement in ("pc-b-reaches-inet", "r2-default"):
+            assert hints[requirement].endswith(
+                "R1 has a default route, but does not pass it on by OSPF "
+                "(default-information originate)"
+            )
+        assert hints["srv1-published"] == "no device has the address 192.168.40.11"
+
+    def test_the_fourth_fault_appears_after_the_default_route(self) -> None:
+        _state, assessment = _after(LABS[BRANCH], DEFAULT)
+        hints = {r.requirement_id: r.detail or "" for r in assessment.failed_checks}
+        reason = "access list OFFICES on R1 does not permit 192.168.20.10"
+        assert hints["pc-b-address"] == reason
+        assert reason in hints["pc-b-reaches-inet"]
+        assert "OSPF" not in hints["pc-b-reaches-inet"]  # the provider is not to blame
+
+    @pytest.mark.parametrize(
+        ("repairs", "points"),
+        [
+            ([PASSIVE], 35),
+            ([DEFAULT], 20),
+            ([NAT_LIST], 15),
+            ([STATIC], 35),
+            ([DEFAULT, NAT_LIST], 40),
+            ([PASSIVE, DEFAULT, STATIC], 65),
+            ([PASSIVE, DEFAULT, NAT_LIST], 80),
+        ],
+    )
+    def test_points_per_repair(self, repairs: list[Repair], points: int) -> None:
+        _state, assessment = _after(LABS[BRANCH], *repairs)
+        assert assessment.earned_points == points
+
+    @pytest.mark.parametrize(
+        ("repairs", "lost"),
+        [
+            # Static routes around the broken OSPF.
+            ([NAT_LIST, STATIC,
+              ("R1", ["ip route 192.168.30.0 255.255.255.0 10.0.12.2"]),
+              ("R2", ["ip route 0.0.0.0 0.0.0.0 10.0.12.1",
+                      "ip route 192.168.30.0 255.255.255.0 10.0.23.2"]),
+              ("R3", ["ip route 0.0.0.0 0.0.0.0 10.0.23.1"])],
+             {"r2-default", "r3-default"}),
+            # Teaching the provider the private networks.
+            ([PASSIVE, DEFAULT, STATIC,
+              ("ISP", ["ip route 192.168.0.0 255.255.0.0 203.0.113.2"])],
+             {"pc-b-address", "pc-c-address"}),
+        ],
+    )
+    def test_ways_around_the_design_cost_points(
+        self, repairs: list[Repair], lost: set[str]
+    ) -> None:
+        _state, assessment = _after(LABS[BRANCH], *repairs)
+        assert {r.requirement_id for r in assessment.failed_checks} == lost
+
+
 @pytest.mark.parametrize(
     ("lab_id", "repairs"),
     [
@@ -237,6 +314,9 @@ class TestMondayMorning:
                   ("PC-B", ["ip address 192.168.2.10 255.255.255.0",
                             "ip default-gateway 192.168.2.1"]),
                   ("R3", ["ip route 192.168.2.0 255.255.255.0 10.0.23.1"])]),
+        # Moving SRV1 to the mistyped address.
+        (BRANCH, [PASSIVE, DEFAULT, NAT_LIST,
+                  ("SRV1", ["ip address 192.168.40.11 255.255.255.0"])]),
     ],
 )
 def test_working_around_the_design_is_not_full_marks(
@@ -262,6 +342,11 @@ def test_working_around_the_design_is_not_full_marks(
         (OFFICE, "R1", "show running-config", "default-router 192.168.20.254"),
         (OFFICE, "R1", "show access-lists", r"192\.168\.10\.0 0\.0\.0\.15"),
         (OFFICE, "R1", "show access-lists", r"(?s)\A(?!.*bootps)"),
+        (BRANCH, "R3", "show ip protocols", r"Passive Interface\(s\):\n +GigabitEthernet0/0/0\n"),
+        (BRANCH, "R3", "show ip ospf neighbor", r"(?s)\A(?!.*FULL)"),
+        (BRANCH, "R2", "show ip route", "Gateway of last resort is not set"),
+        (BRANCH, "R1", "show access-lists", r"(?s)\A(?!.*192\.168\.20\.0)"),
+        (BRANCH, "R1", "show ip nat translations", r"203\.0\.113\.10 +192\.168\.40\.11"),
     ],
 )
 def test_faults_can_be_found_with_show_commands(
@@ -385,6 +470,6 @@ def test_list_filters_by_every_level() -> None:
 
 
 def test_files_load() -> None:
-    for number in ("001", "002", "003", "004"):
+    for number in ("001", "002", "003", "004", "005"):
         path = SCENARIOS_DIR / "troubleshooting" / f"ccna-tshoot-{number}.yaml"
         assert load_scenario_file(path).difficulty.value == "troubleshooting"

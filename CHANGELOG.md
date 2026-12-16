@@ -9,6 +9,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ### Added
 - `netlab tui` without a lab opens a start screen with the NetLab logo and your overall
   progress: every lab with its level and score, and what the chosen one is about. Leaving a lab leads back to it.
+- A troubleshooting lab with four OSPF and NAT faults, `ccna-tshoot-005`.
+
+### Fixed
+- Hints no longer ask for OSPF on a line where neither side uses it, such as the one to a
+  provider. They name a default route that is not passed on instead.
 
 ## [0.4.0] - 2026-12-16
 

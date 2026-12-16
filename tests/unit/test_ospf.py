@@ -226,6 +226,31 @@ class TestReasons:
             "and NetLab has no routes between areas"
         )
 
+    def test_a_default_route_that_is_not_passed_on(self, running: NetworkState) -> None:
+        """The line to a router outside OSPF is no broken neighbour relation."""
+        _configure(running, "R3", "no router ospf 1")
+        for router, link in (("R1", "10.0.13.1"), ("R2", "10.0.23.1")):
+            _configure(running, router, "router ospf 1",
+                       "no network 0.0.0.0 255.255.255.255 area 0",
+                       "network 10.0.12.0 0.0.0.3 area 0", "network 192.168.0.0 0.0.255.255 area 0")
+            assert link not in _show(running, router, "show ip ospf interface brief")
+        plain = "R1 has no interface on the network of 192.168.30.10, and no route to it"
+        assert why_unreachable(running, "PC-A", "SRV1") == plain
+        _configure(running, "R2", "ip route 0.0.0.0 0.0.0.0 10.0.99.1")
+        assert why_unreachable(running, "PC-A", "SRV1") == plain  # passing it on would not help
+        _configure(running, "R2", "no ip route 0.0.0.0 0.0.0.0 10.0.99.1",
+                   "ip route 0.0.0.0 0.0.0.0 10.0.23.2")
+        assert why_unreachable(running, "PC-A", "SRV1") == (
+            "R1 has no route to 192.168.30.10: R2 has a default route, but does not pass it on "
+            "by OSPF (default-information originate)"
+        )
+        _configure(running, "R2", "router ospf 1", "default-information originate")
+        assert (why_unreachable(running, "PC-A", "SRV1") or "").startswith("SRV1 cannot reply")
+
+    def test_a_router_that_was_forgotten(self, running: NetworkState) -> None:
+        _configure(running, "R3", "no router ospf 1")
+        assert (why_unreachable(running, "PC-A", "SRV1") or "").endswith("R3 does not run OSPF")
+
     def test_without_ospf_nothing_changes(self, state: NetworkState) -> None:
         assert why_unreachable(state, "PC-A", "SRV1") == (
             "R1 has no interface on the network of 192.168.30.10, and no route to it"

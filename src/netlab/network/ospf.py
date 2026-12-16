@@ -156,8 +156,7 @@ def why_not_neighbors(state: NetworkState, router: Router, other: Router) -> str
 def why_no_ospf_route(state: NetworkState, router: Router, target: IPv4Address) -> str | None:
     """Why OSPF does not bring ``router`` a route to ``target``.
 
-    ``None`` if nobody uses OSPF, or if no router is on the network of
-    ``target``.
+    ``None`` if nobody uses OSPF, or if OSPF is not what is missing.
     """
     routers = [d for d in state.topology.devices.values() if isinstance(d, Router)]
     if all(r.ospf is None for r in routers):
@@ -192,11 +191,20 @@ def why_no_ospf_route(state: NetworkState, router: Router, target: IPv4Address) 
         for interface in _up_interfaces(state, r)
         for other, remote in _routers_on(state, r, interface)
         if other.node_id not in reached
+        and (_takes_part(r, interface) or _takes_part(other, remote))
         and (reason := _mismatch(state, r, interface, other, remote)) is not None
     ]
-    if not homes or not gaps:
+    gap = min(gaps) if homes and gaps else None
+    if gap is None or gap[0]:  # no gap right in front of the target
+        for r in routers:
+            if r is not router and r.node_id in reached and _keeps_default(state, r):
+                return (
+                    f"{r.node_id} has a default route, but does not pass it on by OSPF "
+                    "(default-information originate)"
+                )
+    if gap is None:
         return None
-    _beyond, _elsewhere, here, there, reason = min(gaps)
+    _beyond, _elsewhere, here, there, reason = gap
     return f"{here} and {there} are not OSPF neighbours: {reason}"
 
 
@@ -267,6 +275,28 @@ def _mismatch(
         if entry is None or entry.action == "deny":
             return f"access list {name} (in on {_label(receiver, into)}) stops OSPF"
     return None
+
+
+def _takes_part(router: Router, interface: Interface) -> bool:
+    """Whether OSPF is meant to run here. On a line to a provider, neither side does."""
+    address = interface.ip_address
+    return (
+        router.ospf is not None
+        and address is not None
+        and router.ospf.area_of(address) is not None
+    )
+
+
+def _keeps_default(state: NetworkState, router: Router) -> bool:
+    """Whether ``router`` has a usable default route that its neighbours never hear of."""
+    if router.ospf is None or router.ospf.default_originate:
+        return False
+    return any(
+        route.network.prefixlen == 0
+        and route.next_hop in IPv4Network(str(interface.cidr), strict=False)
+        for route in router.static_routes
+        for interface in _up_interfaces(state, router)
+    )
 
 
 def _not_covered(router: Router, interface: Interface) -> str:

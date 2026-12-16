@@ -42,6 +42,7 @@ LEARNING_ORDER = (
     "ccna-dhcp-001",
     "ccna-nat-001",
     "ccna-tshoot-004",
+    "ccna-tshoot-005",
     "ccna-exam-001",
 )
 
