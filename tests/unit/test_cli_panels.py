@@ -102,7 +102,7 @@ class TestStartScreen:
         screen = output[: output.index("Connecting to SW1")]
         for text in (
             f"╭─ {LAB} ", "Department VLAN Deployment", "beginner", "20 min", "SW1 Gi0/2 ↔ PC-A",
-            "╭─ Objectives ", "Create VLAN 10", "verify it with ping", "connect",
+            "╭─ Objectives ", "On SW1, create VLAN 10", "Ping PC-B", "connect",
         ):
             assert text in screen
         assert max(len(line) for line in screen.splitlines()) <= 80

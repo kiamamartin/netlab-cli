@@ -30,6 +30,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   blocked VLANs out of its last list.
 
 ### Fixed
+- The objectives of `ccna-vlan-001`, `ccna-trunk-001`, `ccna-trunk-002` and `ccna-exam-001` name
+  every address, gateway, VLAN name and port they grade. Before, some were only in the hints.
 - Hints no longer ask for OSPF on a line where neither side uses it, such as the one to a
   provider. They name a default route that is not passed on instead.
 

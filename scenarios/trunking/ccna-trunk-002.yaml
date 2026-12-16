@@ -101,12 +101,11 @@ initial_state:
 # - the PCs' addressing and gateways.
 
 objectives:
-  - Inspect the pre-configured switch and verify the trunk is 802.1Q with VLANs 10 and 20 allowed.
-  - Configure the trunk to allow only VLANs 10 and 20.
-  - Configure R1 subinterfaces Gi0/0/0.10 and Gi0/0/0.20 with 802.1Q encapsulation.
-  - Address R1's subinterfaces (192.168.10.1/24 and 192.168.20.1/24).
-  - Address PC-A and PC-B and point each at its gateway.
-  - Verify with `show interfaces trunk` and `show ip interface brief` before submitting.
+  - "SW1 is set up already: PC-A on Gi0/2 in VLAN 10 (ADMIN), PC-B on Gi0/3 in VLAN 20 (SALES), and a trunk on Gi0/1 to R1. Look at it with `show interfaces trunk`."
+  - "Limit the trunk to VLANs 10 and 20, and keep VLAN 1 as its native VLAN."
+  - "On R1, create subinterfaces of Gi0/0/0 with 802.1Q tags: Gi0/0/0.10 for VLAN 10 with 192.168.10.1/24, and Gi0/0/0.20 for VLAN 20 with 192.168.20.1/24."
+  - "Give PC-A 192.168.10.10/24 with gateway 192.168.10.1, and PC-B 192.168.20.10/24 with gateway 192.168.20.1."
+  - "Check with `show interfaces trunk` and `show ip interface brief`, and ping PC-B from PC-A before you submit."
 
 requirements:
   # --- Trunking (25 points) ---

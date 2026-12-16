@@ -93,9 +93,9 @@ initial_state:
 
 objectives:
   - "VLANs on SW1: 10 STAFF (PC-A), 20 GUESTS (PC-B) and 30 SERVERS (SRV1). The uplink to R1 is a trunk for these three VLANs only."
-  - "R1 routes between the VLANs and is .1 in each: 10.1.10.0/24, 10.1.20.0/24 and 10.1.30.0/24. SRV1 has the fixed address 10.1.30.10."
-  - "Link to the branch: 10.1.255.0/30, with R1 as .1 and R2 as .2. The branch network is 10.1.40.0/24, with R2 as .1."
-  - "R1 connects to the internet with 203.0.113.1/24. The provider's side, INET (203.0.113.10), is ready."
+  - "R1 routes between the VLANs on Gi0/0/0, with a subinterface named after each VLAN (Gi0/0/0.10, .20 and .30). It is .1 in each: 10.1.10.0/24, 10.1.20.0/24 and 10.1.30.0/24. SRV1 has the fixed address 10.1.30.10, with R1 as gateway."
+  - "Link to the branch, R1 Gi0/0/1 to R2 Gi0/0/0: 10.1.255.0/30, with R1 as .1 and R2 as .2. The branch network on R2 Gi0/0/1 is 10.1.40.0/24, with R2 as .1."
+  - "R1 connects to the internet on Gi0/0/2 with 203.0.113.1/24. The provider's side, INET (203.0.113.10), is ready."
   - "R1 is the DHCP server for staff, guests and the branch. Keep .1 to .10 of each network free, and hand out SRV1 as DNS server."
   - "Staff and the branch can reach SRV1 and the internet, and each other."
   - "Guests can reach the internet. On SRV1 they get only the web page (TCP 80) and DNS (UDP 53), and they cannot reach the staff or branch network."

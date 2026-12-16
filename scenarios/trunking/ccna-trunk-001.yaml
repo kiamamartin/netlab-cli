@@ -68,12 +68,12 @@ topology:
       destination: PC-B:Ethernet0
 
 objectives:
-  - Create VLAN 10 (ADMIN) and VLAN 20 (SALES) on both switches.
-  - Assign SW1 Gi0/2 to VLAN 10 and SW2 Gi0/2 to VLAN 20 as access ports.
-  - Configure the SW1↔SW2 link as an 802.1Q trunk on both ends.
-  - Prune each trunk to allow only VLANs 10 and 20.
-  - Set VLAN 99 as the native VLAN of each trunk.
-  - Verify with `show interfaces trunk` before submitting.
+  - "Create VLAN 10 named ADMIN and VLAN 20 named SALES on both switches."
+  - "Make SW1 Gi0/2 (PC-A) an access port in VLAN 10, and SW2 Gi0/2 (PC-B) one in VLAN 20."
+  - "Make the cable between the switches, Gi0/1 at both ends, an 802.1Q trunk that allows only VLANs 10 and 20."
+  - "Set VLAN 99 as the native VLAN at both ends of the trunk."
+  - "Give PC-A 192.168.10.10/24 with gateway 192.168.10.1, and PC-B 192.168.20.10/24 with gateway 192.168.20.1. There is no router yet, so they cannot reach each other."
+  - "Check with `show interfaces trunk` and `show vlan brief` before you submit."
 
 requirements:
   # --- VLAN configuration (25 points) ---

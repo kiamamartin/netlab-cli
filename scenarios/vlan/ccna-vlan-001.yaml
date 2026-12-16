@@ -71,12 +71,12 @@ topology:
 # to interfaces that appear only after configuration.
 
 objectives:
-  - Create VLAN 10 for the Administration department and VLAN 20 for Sales.
-  - Assign SW1 access ports so PC-A uses VLAN 10 and PC-B uses VLAN 20.
-  - Configure the SW1 uplink to R1 as an 802.1Q trunk.
-  - Configure R1 for inter-VLAN routing with router-on-a-stick subinterfaces.
-  - Address the PCs so each can reach its own gateway.
-  - Make sure PC-A can reach PC-B, and verify it with ping before submitting.
+  - "On SW1, create VLAN 10 named ADMIN for Administration, and VLAN 20 for Sales."
+  - "Make SW1 Gi0/2 (PC-A) an access port in VLAN 10, and Gi0/3 (PC-B) one in VLAN 20."
+  - "Make Gi0/1, the uplink to R1, an 802.1Q trunk that carries VLANs 10 and 20, with VLAN 1 as the native VLAN."
+  - "On R1, route between the VLANs over Gi0/0/0 with subinterfaces: Gi0/0/0.10 for VLAN 10 with 192.168.10.1/24, and Gi0/0/0.20 for VLAN 20 with 192.168.20.1/24."
+  - "Give PC-A 192.168.10.10/24 with gateway 192.168.10.1, and PC-B 192.168.20.10/24 with gateway 192.168.20.1."
+  - "Ping PC-B (192.168.20.10) from PC-A before you submit."
 
 requirements:
   # --- VLAN configuration (20 points) ---
