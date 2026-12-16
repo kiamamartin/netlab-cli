@@ -18,6 +18,7 @@ from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, ScrollableContainer, Vertical, VerticalScroll
+from textual.geometry import Size
 from textual.screen import ModalScreen
 from textual.widgets import Footer, Input, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
@@ -32,6 +33,9 @@ from netlab.scenarios.schema import Scenario
 # ``show`` output is up to 79 columns wide. In a window too narrow for that next
 # to the side panels, they are hidden and the console drops its side borders.
 MIN_WIDTH_FOR_SIDE = 116
+_SIDE_WIDTH = 32  # as in the CSS of #side
+# Rows the console keeps, frame included; the map goes above it if the rest is enough.
+_MIN_CONSOLE_HEIGHT = 12
 
 
 class CommandInput(Input):
@@ -136,7 +140,7 @@ class DevicePicker(ModalScreen[str | None]):
 
 
 class MapScreen(ModalScreen[None]):
-    """The network as a drawing, as it was when the map was opened."""
+    """The map on a screen of its own, for windows without room next to the console."""
 
     BINDINGS = [Binding("escape,f7", "dismiss(None)", "Back to the lab", priority=True)]
     # No frame: the largest lab needs all 80 columns of a small window.
@@ -204,9 +208,12 @@ class LabApp(App[None]):
     #network, #objectives, #result { border: round $primary; padding: 0 1; height: auto; }
     #objectives { border: round $warning; }
     #result { border: round $success; display: none; }
+    #map-pane { border: round $primary; height: auto; align-horizontal: center; }
+    #live-map { width: auto; height: auto; }
     #console { border: round $success; padding: 0 1; }
     .narrow #console { border-left: none; border-right: none; padding: 0; }
-    #log { height: 1fr; scrollbar-size-vertical: 1; background: $background; }
+    /* As high as its text, so that the command line follows the last output. */
+    #log { height: auto; min-height: 1; scrollbar-size-vertical: 1; background: $background; }
     #line { height: 1; }
     #prompt { width: auto; }
     CommandInput { width: 1fr; background: $background; }
@@ -238,6 +245,9 @@ class LabApp(App[None]):
         self._record = record
         self._report: RenderableType | None = None
         self._side_wanted: bool | None = None  # None: whatever the width allows
+        self._map_wanted = True  # shown if there is room
+        self._window = Size(0, 0)
+        self._log_room = 0
 
     # --- Layout ------------------------------------------------------------------
 
@@ -259,17 +269,21 @@ class LabApp(App[None]):
                 yield Static(id="result")
                 if self.scenario.objectives:
                     yield Static(self._objectives(), id="objectives")
-            with Vertical(id="console"):
-                log = RichLog(id="log", wrap=True, min_width=1)
-                log.can_focus = False  # typing always goes to the command line
-                yield log
-                with Horizontal(id="line"):
-                    yield Static(id="prompt")
-                    yield CommandInput(self.run_command)
+            with Vertical():
+                with Vertical(id="map-pane"):
+                    yield Static(id="live-map")
+                with Vertical(id="console"):
+                    log = RichLog(id="log", wrap=True, min_width=1)
+                    log.can_focus = False  # typing always goes to the command line
+                    yield log
+                    with Horizontal(id="line"):
+                        yield Static(id="prompt")
+                        yield CommandInput(self.run_command)
         yield Footer()
 
     def on_mount(self) -> None:
-        self.query_one("#network").border_title = "Network · F7 map"
+        self.query_one("#network").border_title = "Network"
+        self.query_one("#map-pane").border_title = "Map · F7"
         self.query_one("#result").border_title = "Last submit"
         for panel in self.query("#objectives"):
             panel.border_title = "Objectives · F4"
@@ -279,15 +293,45 @@ class LabApp(App[None]):
         self.query_one(CommandInput).focus()
 
     def on_resize(self, event: events.Resize) -> None:
-        self._arrange(event.size.width)
+        self._window = event.size  # ``self.size`` is still the old one here
+        self._arrange()
 
-    def _arrange(self, width: int) -> None:
-        roomy = width >= MIN_WIDTH_FOR_SIDE
+    def _arrange(self) -> None:
+        roomy = self._window.width >= MIN_WIDTH_FOR_SIDE
         main = self.screen_stack[0]  # the device picker may be on top
         main.set_class(not roomy, "narrow")
         main.query_one("#side").display = (
             roomy if self._side_wanted is None else self._side_wanted
         )
+        self._draw_map()
+
+    def _fitting_map(self) -> Text | None:
+        """The map for the room above the console, or ``None`` if that is too small."""
+        side = self.screen_stack[0].query_one("#side").display
+        width = self._window.width - (_SIDE_WIDTH if side else 0) - 2
+        height = self._window.height - 2 - _MIN_CONSOLE_HEIGHT - 2  # bars and frame
+        drawing = panels.live_map(self.state, self.session.device.node_id, width, height)
+        lines = drawing.plain.splitlines()
+        fits = len(lines) <= height and max(map(len, lines), default=0) <= width
+        return drawing if fits else None
+
+    def _draw_map(self) -> None:
+        main = self.screen_stack[0]
+        drawing = self._fitting_map() if self._map_wanted else None
+        main.query_one("#map-pane").display = drawing is not None
+        above = 0
+        if drawing is not None:
+            main.query_one("#live-map", Static).update(drawing)
+            above = len(drawing.plain.splitlines()) + 2
+        # What is left for output: without both bars, the frame and the command line.
+        log = main.query_one("#log", RichLog)
+        room = max(self._window.height - above - 5, 1)
+        if room != self._log_room:
+            self._log_room = room
+            at_end = log.is_vertical_scroll_end
+            log.styles.max_height = room
+            if at_end:  # a lower log would otherwise lose its last lines from view
+                self.call_after_refresh(log.scroll_end, animate=False)
 
     @property
     def console_log(self) -> RichLog:
@@ -300,6 +344,7 @@ class LabApp(App[None]):
     def refresh_panels(self) -> None:
         self.query_one("#prompt", Static).update(panels.prompt_text(self.prompt_line))
         self.query_one("#network", Static).update(self.network_text)
+        self._draw_map()
         self.query_one("#console").border_title = self.session.device.node_id
 
     @property
@@ -427,6 +472,11 @@ class LabApp(App[None]):
         self.push_screen(DevicePicker(self.session, self.state), connect)
 
     def action_show_map(self) -> None:
+        """Show or hide the map; without room for it, open it on its own screen."""
+        if self._fitting_map() is not None:
+            self._map_wanted = not self._map_wanted
+            self._draw_map()
+            return
         title = f"{self.scenario.id} · {self.scenario.title}"
         self.push_screen(MapScreen(title, self.state, self.session.device.node_id))
 
@@ -444,7 +494,7 @@ class LabApp(App[None]):
 
     def action_toggle_side(self) -> None:
         self._side_wanted = not self.query_one("#side").display
-        self._arrange(self.size.width)
+        self._arrange()
 
     def action_scroll_log(self, direction: int) -> None:
         if direction < 0:

@@ -61,6 +61,8 @@ devices, network map and objectives of the chosen lab. Leaving a lab leads back 
 with `netlab tui <lab>`. `TEXTUAL_ANIMATIONS=none` switches the moving parts off.
 
 A lab shows the network (● working link, ○ down), the objectives and the console together.
+Above the console is a map of the network, which follows every command: green cables are up, red
+dashed ones down. A smaller one without port names is used where the full one does not fit.
 
 | Key | Effect |
 |---|---|
@@ -69,7 +71,7 @@ A lab shows the network (● working link, ○ down), the objectives and the con
 | `F3` | Show or hide the side panels. They start hidden below 116 columns |
 | `F4` | Show the objectives in the console, for when the panel is hidden or too short |
 | `F5` / `F6` | Submit / submit with hints. The last score stays on screen |
-| `F7` | Map of the network: green cables are up, red dashed ones down. Opens on the current state; `Esc` or `F7` closes it and the arrow keys scroll. Windows too narrow for port names get a smaller map without them |
+| `F7` | Show or hide the map. In a window too small for it, opens it on its own screen; `Esc` or `F7` closes that |
 | `Page Up` / `Page Down` | Scroll the console |
 | `Ctrl-Q` | Quit; progress is saved |
 

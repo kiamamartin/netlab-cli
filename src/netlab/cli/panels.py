@@ -151,13 +151,15 @@ def _map_text(
     devices: Sequence[MapDevice],
     links: Sequence[MapLink],
     width: int,
+    height: int | None = None,
     *,
     here: str | None = None,
     compact: bool = False,
 ) -> Text:
-    """The map, without port names if it is wider than ``width`` with them."""
+    """The map, without port names if it is too large with them."""
     lines = network_map(devices, links, here=here, compact=compact)
-    if not compact and max(map(len, lines), default=0) > width:
+    too_wide = max(map(len, lines), default=0) > width
+    if not compact and (too_wide or (height is not None and len(lines) > height)):
         lines = network_map(devices, links, here=here, compact=True)
     text = Text(no_wrap=True)
     for number, line in enumerate(lines):
@@ -181,7 +183,9 @@ def lab_map(scenario: Scenario, width: int) -> Text | None:
     return text if max(map(len, text.plain.splitlines()), default=0) <= width else None
 
 
-def live_map(state: NetworkState, here: str, width: int) -> Text:
+def live_map(
+    state: NetworkState, here: str, width: int, height: int | None = None
+) -> Text:
     """The network as it is now, with working and dead cables told apart."""
     devices = [
         MapDevice(device.node_id, device.device_type.value)
@@ -199,7 +203,7 @@ def live_map(state: NetworkState, here: str, width: int) -> Text:
                 state.interface_is_up(one.device, one.interface),
             )
         )
-    return _map_text(devices, links, width, here=here)
+    return _map_text(devices, links, width, height, here=here)
 
 
 def welcome(scenario: Scenario, hostname: str, *, resumed: bool = False) -> None:

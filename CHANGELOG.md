@@ -8,7 +8,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ### Added
 - Network maps in `netlab tui`, with routers on top and hosts under the device they are plugged
-  into. `F7` in a lab shows which cables are up, and the start screen draws the chosen lab.
+  into. In a lab the map stays above the console and shows which cables are up;
+  `F7` hides it. The start screen draws the chosen lab.
+- The command line of `netlab tui` follows the last output instead of staying at the bottom.
 - `netlab tui` without a lab opens a start screen with the NetLab logo and your overall
   progress: every lab with its level and score, and what the chosen one is about. Leaving a lab leads back to it.
 - A troubleshooting lab with four OSPF and NAT faults, `ccna-tshoot-005`.

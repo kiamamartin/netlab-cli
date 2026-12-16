@@ -432,43 +432,86 @@ class TestLastResult:
 
 
 class TestMap:
-    @pytest.mark.parametrize("key", ["escape", "f7"])
-    def test_open_and_leave(self, key: str) -> None:
+    def test_it_is_above_the_console_and_follows_the_commands(self) -> None:
         app = _app()
 
         async def script(pilot: Pilot) -> None:
+            drawing = app.query_one("#live-map", Static)
+            before = str(drawing.render())
+            assert "▶ SW1" in before and "Gi0/2" in before
+            assert before.count("○") == 0
+            await _type(pilot, "enable", "configure terminal", "interface gi0/2", "shutdown")
+            assert str(drawing.render()).count("○") == 2
+            await _type(pilot, "end", "connect R1")
+            assert "▶ R1" in str(drawing.render())
+            assert app.query_one("#map-pane").region.bottom <= app.console_log.region.y
+
+        _drive(app, script)
+
+    @pytest.mark.parametrize("size", [(120, 40), (80, 24)])
+    def test_the_command_line_follows_the_output(self, size: tuple[int, int]) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            log, line, frame = app.console_log, app.query_one("#line"), app.query_one("#console")
+
+            def in_place() -> bool:
+                at_end = log.scroll_y == log.max_scroll_y
+                below = line.region.y == log.region.bottom
+                return at_end and below and line.region.bottom <= frame.content_region.bottom
+
+            await _type(pilot, "enable")
+            first = line.region.y
+            assert in_place()
+            await _type(pilot, "show vlan brief")
+            assert line.region.y > first
+            assert in_place()
+            await _type(pilot, *["show running-config"] * 4)
+            assert log.max_scroll_y > 0
+            assert in_place()
+            for _ in range(2):
+                await pilot.press("f7")
+                await pilot.pause()
+                assert in_place()
+            await pilot.resize_terminal(120, 30)
+            await pilot.pause()
+            assert in_place()
+
+        _drive(app, script, size)
+
+    def test_f7_hides_it_and_brings_it_back(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            pane = app.query_one("#map-pane")
+            assert pane.display
+            await pilot.press("f7")
+            assert not pane.display
+            await _type(pilot, "enable")  # drawing it again does not bring it back
+            assert not pane.display
+            await pilot.press("f7")
+            assert pane.display
+
+        _drive(app, script)
+
+    @pytest.mark.parametrize("key", ["escape", "f7"])
+    def test_without_room_it_gets_its_own_screen(self, key: str) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            assert not app.query_one("#map-pane").display
             await pilot.press("f7")
             await pilot.pause()
             assert isinstance(app.screen, MapScreen)
             # Neither another function key nor a resize may disturb the map.
             await pilot.press("f2")
-            await pilot.resize_terminal(80, 24)
+            await pilot.resize_terminal(90, 22)
             await pilot.pause()
             assert isinstance(app.screen, MapScreen)
+            assert "▶ SW1" in str(app.screen.query_one("#map", Static).render())
             await pilot.press(key)
             await pilot.pause()
             assert len(app.screen_stack) == 1
             assert app.query_one(CommandInput).has_focus
 
-        _drive(app, script)
-
-    def test_it_follows_the_commands(self) -> None:
-        app = _app()
-
-        async def drawn(pilot: Pilot) -> str:
-            await pilot.press("f7")
-            await pilot.pause()
-            text = app.screen.query_one("#map", Static).render()
-            await pilot.press("escape")
-            await pilot.pause()
-            return str(text)
-
-        async def script(pilot: Pilot) -> None:
-            await _type(pilot, "enable", "configure terminal", "interface gi0/2")
-            before = await drawn(pilot)
-            await _type(pilot, "shutdown")
-            after = await drawn(pilot)
-            assert "▶ SW1" in before and "Gi0/2" in before
-            assert before.count("○") == 0 and after.count("○") == 2
-
-        _drive(app, script)
+        _drive(app, script, (80, 24))
