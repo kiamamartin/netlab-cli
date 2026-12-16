@@ -30,8 +30,11 @@ def test_lists_every_interface() -> None:
 
 @pytest.mark.parametrize("name", ["gi0/1", "gi 0/1", "GigabitEthernet0/1"])
 def test_one_interface(name: str) -> None:
-    assert _session("SW1").execute(f"{SHOW} {name}") == (
+    session = _session("SW1")
+    address = session.device.mac_address("Gi0/1")
+    assert session.execute(f"{SHOW} {name}") == (
         "GigabitEthernet0/1 is up, line protocol is up (connected)\n"
+        f"  Hardware address is {address}\n"
         "  Description: Uplink-to-R1"
     )
 
@@ -41,7 +44,7 @@ def test_shutdown_and_unconnected_switch_ports() -> None:
     assert session.execute(f"{SHOW} gi0/2").splitlines()[0] == (
         "GigabitEthernet0/2 is administratively down, line protocol is down (disabled)"
     )
-    assert session.execute(f"{SHOW} gi0/9") == (
+    assert session.execute(f"{SHOW} gi0/9").splitlines()[0] == (
         "GigabitEthernet0/9 is down, line protocol is down (notconnect)"
     )
 
@@ -62,8 +65,10 @@ def test_router_addressing_and_tag() -> None:
         "R1", "interface gi0/0/0.10", "encapsulation dot1q 10",
         "ip address 192.168.10.1 255.255.255.0",
     )
+    parent = session.device.mac_address("Gi0/0/0")
     assert session.execute(f"{SHOW} gi0/0/0.10") == (
         "GigabitEthernet0/0/0.10 is up, line protocol is up\n"
+        f"  Hardware address is {parent}\n"
         "  Internet address is 192.168.10.1/24\n"
         "  Encapsulation 802.1Q Virtual LAN, Vlan ID 10"
     )

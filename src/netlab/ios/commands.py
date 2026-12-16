@@ -953,8 +953,8 @@ def base_specs(device_type: DeviceType | None) -> list:
                              argument_validator=validate_hostname_argument,
                              description="Set the device hostname"))
     specs.append(CommandSpec(name="interface", mode=ConfigMode.GLOBAL_CONFIG,
-                             pattern=("int",), argument="TYPE/NUM",
-                             argument_max=2,
+                             pattern=("int",), argument="TYPE/NUM|range LIST",
+                             argument_max=24,
                              multi_validator=validate_interface_tokens,
                              description="Enter interface configuration mode"))
 

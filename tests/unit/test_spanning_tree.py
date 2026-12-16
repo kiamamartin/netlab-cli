@@ -217,7 +217,7 @@ class TestPortFastAndGuard:
     def test_guard_takes_a_port_to_a_switch_down(self, triangle: NetworkState) -> None:
         _configure(triangle, "SW1", "int gi0/1", "shutdown")
         _configure(triangle, "SW2", "int gi0/2", "spanning-tree bpduguard enable")
-        assert _show(triangle, "SW2", "show interfaces gi0/2") == (
+        assert _show(triangle, "SW2", "show interfaces gi0/2").splitlines()[0] == (
             "GigabitEthernet0/2 is down, line protocol is down (err-disabled)"
         )
         assert "(notconnect)" in _show(triangle, "SW3", "show interfaces gi0/2")

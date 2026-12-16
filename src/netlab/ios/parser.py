@@ -311,8 +311,45 @@ def validate_interface_argument(value: str) -> str:
     return canonical_interface_name(value)
 
 
-def validate_interface_tokens(tokens: list[str]) -> str:
-    """Canonicalize ``gi0/1`` or ``gi 0/1``; the space is optional in IOS."""
+_RANGE_ITEM = re.compile(r"^(?P<base>[A-Za-z-]+(?:\d+/)*)(?P<first>\d+)(?:-(?P<last>\d+))?$")
+
+
+def validate_interface_range(text: str) -> tuple[str, ...]:
+    """``gi0/1 - 3, gi0/7`` -> the canonical names, in the order given."""
+    names: list[str] = []
+    for item in text.replace(" ", "").split(","):
+        match = _RANGE_ITEM.match(item)
+        if match is None:
+            raise InvalidInterfaceError(f"{item!r} is not an interface or a range of them")
+        first = int(match.group("first"))
+        last = int(match.group("last") or first)
+        if last < first:
+            raise InvalidInterfaceError(f"{item!r} counts down")
+        base = match.group("base")
+        if not is_interface_type(base.rstrip("0123456789/")):
+            raise InvalidInterfaceError(f"{item!r} is not an interface or a range of them")
+        names += [canonical_interface_name(f"{base}{number}") for number in range(first, last + 1)]
+    if len(set(names)) != len(names):
+        raise InvalidInterfaceError("an interface is named twice")
+    return tuple(names)
+
+
+def validate_interface_tokens(tokens: list[str]) -> str | tuple[str, ...]:
+    """Canonicalize ``gi0/1`` or ``gi 0/1``; the space is optional in IOS.
+
+    ``range`` first gives the names of every interface in the range.
+    """
+    if tokens[0].lower() != "range" and "range".startswith(tokens[0].lower()) and len(tokens) > 1:
+        tokens = ["range", *tokens[1:]]
+    if tokens[0].lower() == "range":
+        if len(tokens) == 1:
+            raise ArgumentError("missing interfaces", index=1)
+        try:
+            return validate_interface_range(" ".join(tokens[1:]))
+        except InvalidInterfaceError as exc:
+            raise ArgumentError(str(exc), index=1) from exc
+    if len(tokens) > 2:
+        raise ArgumentError("unexpected word", index=2)
     if len(tokens) == 1:
         if is_interface_type(tokens[0]):
             raise ArgumentError("missing interface number", index=1)
@@ -333,6 +370,7 @@ __all__ = [
     "CommandSpec",
     "validate_hostname_argument",
     "validate_interface_argument",
+    "validate_interface_range",
     "validate_interface_tokens",
     "validate_vlan_id_argument",
 ]

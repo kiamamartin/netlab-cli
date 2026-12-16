@@ -141,10 +141,10 @@ Sessions and scores are kept in `~/.local/share/netlab/sessions/` on your comput
 | Routing | Connected, static, default and backup routes; OSPF in one area; router-on-a-stick |
 | Security | Standard and extended access lists, numbered and named |
 | Services | DHCP server, relay and clients; static NAT, pools and PAT |
-| Testing | `ping`, `telnet` to a port, and `show` commands |
+| Testing | `ping`, `telnet` to a port, `show` commands and the MAC address table |
 
-Not simulated yet: EtherChannel, OSPF between areas, other routing protocols,
-IPv6, MAC and ARP tables, and traffic counters. NetLab teaches how configuration changes behaviour; it does not
+Not simulated yet: OSPF between areas, other routing protocols, IPv6, ARP tables, port
+security and traffic counters. NetLab teaches how configuration changes behaviour; it does not
 copy every detail of IOS.
 
 ## How it works

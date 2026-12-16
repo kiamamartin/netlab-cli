@@ -130,6 +130,7 @@ The last 100 accepted commands are remembered until the session ends.
 | `show interfaces [<interface>]` | all | State, description, address and 802.1Q tag |
 | `show ip interface brief` | all | Addresses and state, one line each |
 | `show vlan brief` | switches | VLANs and their ports. Trunks are listed under their native VLAN |
+| `show mac address-table [vlan <id>\|interface <interface>]` | switches | Which hardware address the switch hears on which port, per VLAN. A port-channel counts as one port |
 | `show interfaces trunk` | switches | Trunks, with their native and allowed VLANs |
 | `show spanning-tree [vlan <id>]` | switches | Root bridge, and the role, state and cost of each working port, per VLAN. No timers |
 | `show etherchannel summary` | switches | Port-channels and their ports: `P` bundled, `I` stand-alone, `s` suspended, `D` down |
@@ -156,6 +157,7 @@ The last 100 accepted commands are remembered until the session ends.
 |---|---|---|
 | `hostname <name>` | all | Rename the device |
 | `interface <interface>` | all | Configure an interface; `gi0/1` and `gi 0/1` both work. Creates subinterfaces, loopbacks, VLAN interfaces and, on switches, port-channels |
+| `interface range <list>` | all | Configure several at once: `gi0/1 - 4`, or a list such as `gi0/1 - 2, gi0/7`. Each command then runs on every one; if it fails on one, none of them change |
 | `vlan <id>` | switches | Create or configure a VLAN. `no` deletes it; its ports keep the assignment |
 | `spanning-tree vlan <list> priority <n>` | switches | The lowest priority becomes the root; steps of 4096, default 32768 |
 | `spanning-tree vlan <list> root primary\|secondary` | switches | Set a priority low enough to win now, or 28672 for the runner-up |
@@ -280,16 +282,19 @@ Hosts are set up directly at the prompt, in user or privileged EXEC:
 | `ip address dhcp` | Ask for an address, gateway and DNS server; again to renew |
 | `no ip address` | Clear the address. A leased one is given back with its gateway |
 | `ip default-gateway <address>` | Set the default gateway |
-| `ipconfig` | Show address, mask, gateway and DNS server, and where they came from |
+| `ipconfig` | Show the hardware address, and address, mask, gateway and DNS server, with where they came from |
 
 ## Limits
 
-- **Interfaces:** no counters, MAC addresses or speeds.
+- **Interfaces:** no counters or speeds. Hardware addresses are made up from the device and port names,
+  so they are the same in every session.
+- **MAC address table:** filled as if every device had sent a frame, and nothing ages out. There
+  are no static entries, and no `clear mac address-table`.
 - **Routes:** a next hop is required; exit interfaces are not supported.
 - **Spanning tree:** always on and always converged: no timers, learning state or port priorities, and
-  no root guard, loop guard or MST. Without MAC addresses, the first switch of the lab wins a tie.
+  no root guard, loop guard or MST. Bridge addresses are made up so that the first switch of the lab wins a tie.
   Ports that BPDU guard took down recover once the switch behind them is gone.
-- **EtherChannel:** switches only. No `interface range`, load-balancing settings, LACP priorities or limits
+- **EtherChannel:** switches only. No load-balancing settings, LACP priorities or limits
   on the number of ports, and speeds are not compared. `on` against a port that is not `on` gives
   two separate links instead of an error.
 - **NAT:** no port forwarding (`static tcp`), `ip nat outside source`, timeouts or counters.

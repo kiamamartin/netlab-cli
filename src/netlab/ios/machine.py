@@ -586,7 +586,10 @@ class CliSession(
 
     def prompt(self) -> str:
         """The IOS-style prompt reflecting the current mode."""
-        return prompt_for(self.mode, self._device.hostname)
+        prompt = prompt_for(self.mode, self._device.hostname)
+        if isinstance(self._context, tuple):
+            return prompt.replace("(config-if)", "(config-if-range)")
+        return prompt
 
     def _enable_raw_mode(self) -> None:
         """Raw *input*, cooked output: the terminal layout contract.
@@ -825,7 +828,7 @@ class CliSession(
         if command_mode is not mode and command_mode is ConfigMode.GLOBAL_CONFIG:
             self.mode, self._context = command_mode, None
         try:
-            return self._run_on_channel(handler, argument)
+            return self._run_on_range(handler, argument, command_mode)
         except SessionExit:
             raise
         except Exception:
@@ -834,10 +837,31 @@ class CliSession(
             self.mode, self._context = mode, context
             raise
 
+    def _run_on_range(
+        self, handler: Callable[[object], str], argument: object, command_mode: ConfigMode
+    ) -> str:
+        """After ``interface range``, run an interface command on every interface in it."""
+        names = self._context
+        transition = handler in (self._cmd_exit, self._cmd_end, self._cmd_connect)
+        if not isinstance(names, tuple) or command_mode is not ConfigMode.INTERFACE_CONFIG:
+            return self._run_on_channel(handler, argument)
+        if transition or handler == self._cmd_help:
+            return handler(argument)
+        outputs: list[str] = []
+        for name in names:
+            self._context = name
+            output = self._run_on_channel(handler, argument)
+            if output and output not in outputs:
+                outputs.append(output)
+        self._context = names
+        return "\n".join(outputs)
+
     def _run_on_channel(self, handler: Callable[[object], str], argument: object) -> str:
         """Run ``handler``; what it changes on a port-channel reaches the members."""
         switch = self._device
-        if self.mode is not ConfigMode.INTERFACE_CONFIG or not isinstance(switch, Switch):
+        if not isinstance(switch, Switch) or not isinstance(self._context, str):
+            return handler(argument)
+        if self.mode is not ConfigMode.INTERFACE_CONFIG:
             return handler(argument)
         interface = self.selected_interface()
         if interface.channel_number is None:
@@ -932,12 +956,27 @@ class CliSession(
         return ""
 
     def _cmd_interface(self, argument: object) -> str:
+        if isinstance(argument, tuple):
+            return self._cmd_interface_range(argument)
         canonical = str(argument)
         try:
             self._device.get_interface(canonical)
         except UnknownInterfaceError:
             self._create_interface(canonical)
         self._context = canonical
+        self.mode = ConfigMode.INTERFACE_CONFIG
+        return ""
+
+    def _cmd_interface_range(self, argument: object) -> str:
+        names = tuple(argument)  # type: ignore[call-overload]
+        for name in names:
+            try:
+                self._device.get_interface(name)
+            except UnknownInterfaceError:
+                if not name.startswith(("Vlan", "Loopback")):
+                    raise InvalidInterfaceError(f"{name} does not exist") from None
+                self._create_interface(name)
+        self._context = names
         self.mode = ConfigMode.INTERFACE_CONFIG
         return ""
 
@@ -1151,6 +1190,7 @@ class CliSession(
                     # EtherChannel
                     "channel-group": self.cmd_channel_group,
                     "no channel-group": self.cmd_no_channel_group,
+                    "show mac address-table": self.cmd_show_mac_address_table,
                     "show etherchannel": self.cmd_show_etherchannel,
                 }
             )

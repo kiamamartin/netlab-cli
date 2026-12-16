@@ -5,10 +5,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from netlab.core.enums import ConfigMode
-from netlab.core.errors import InvalidInputError, InvalidOperationError
+from netlab.core.errors import InvalidInputError, InvalidInterfaceError, InvalidOperationError
 from netlab.devices.interface import Interface
 from netlab.devices.switch import CHANNEL_PROTOCOLS, Switch
-from netlab.ios.parser import ArgumentError, CommandSpec
+from netlab.ios.parser import ArgumentError, CommandSpec, validate_interface_tokens
 from netlab.ios.stp import _end, _number, _word
 from netlab.network.state import NetworkState
 
@@ -73,6 +73,13 @@ class EtherChannelMixin:
     def cmd_show_etherchannel(self, _argument: object) -> str:
         return show_etherchannel_summary(self.session.state, self.session.require_switch())
 
+    def cmd_show_mac_address_table(self, argument: object) -> str:
+        vlan, port = argument if argument is not None else (None, None)  # type: ignore[misc]
+        switch = self.session.require_switch()
+        if port is not None:
+            switch.get_interface(port)
+        return show_mac_address_table(self.session.state, switch, vlan, port)
+
 
 def show_etherchannel_summary(state: NetworkState, switch: Switch) -> str:
     """Render ``show etherchannel summary``."""
@@ -107,6 +114,52 @@ def show_etherchannel_summary(state: NetworkState, switch: Switch) -> str:
     return "\n".join(lines)
 
 
+def show_mac_address_table(
+    state: NetworkState, switch: Switch, vlan: int | None, port: str | None
+) -> str:
+    """Render ``show mac address-table [vlan N | interface X]``."""
+    from netlab.network.mac_table import mac_table  # imports ping_path, which is heavy
+
+    entries = [
+        entry for entry in mac_table(state, switch)
+        if (vlan is None or entry.vlan == vlan)
+        and (port is None or entry.port == switch.get_interface(port).short_name)
+    ]
+    lines = [
+        "          Mac Address Table",
+        "-------------------------------------------",
+        "",
+        "Vlan    Mac Address       Type        Ports",
+        "----    -----------       --------    -----",
+    ]
+    lines += [f"{e.vlan:>4}    {e.address}    DYNAMIC     {e.port}" for e in entries]
+    lines.append(f"Total Mac Addresses for this criterion: {len(entries)}")
+    return "\n".join(lines)
+
+
+def validate_mac_filter(tokens: list[str]) -> tuple[int | None, str | None]:
+    """``[dynamic] [vlan N | interface X]``."""
+    if tokens and "dynamic".startswith(tokens[0].lower()) and tokens[0].lower().startswith("d"):
+        tokens = tokens[1:]
+        offset = 1
+    else:
+        offset = 0
+    if not tokens:
+        return None, None
+    try:
+        which = _word(tokens, 0, "vlan", "interface")
+        if which == "vlan":
+            _end(tokens, 2)
+            return _number(tokens, 1, 1, 4094), None
+        if len(tokens) < 2:
+            raise ArgumentError("missing interface", index=1)
+        return None, validate_interface_tokens(tokens[1:])
+    except ArgumentError as exc:
+        raise ArgumentError(str(exc), index=exc.index + offset) from exc
+    except InvalidInterfaceError as exc:
+        raise ArgumentError(str(exc), index=1 + offset) from exc
+
+
 def interface_config_lines(interface: Interface) -> list[str]:
     if interface.channel_group is None:
         return []
@@ -137,6 +190,15 @@ def etherchannel_specs() -> list[CommandSpec]:
         )
         for mode in (ConfigMode.USER_EXEC, ConfigMode.PRIVILEGED_EXEC)
     ]
+    specs += [
+        CommandSpec(
+            name="show mac address-table", mode=mode, pattern=("sh", "m", "a"),
+            argument="[dynamic] [vlan ID|interface IF]", argument_min=0, argument_max=4,
+            multi_validator=validate_mac_filter,
+            description="Show which address the switch hears on which port",
+        )
+        for mode in (ConfigMode.USER_EXEC, ConfigMode.PRIVILEGED_EXEC)
+    ]
     return specs
 
 
@@ -145,4 +207,5 @@ __all__ = [
     "etherchannel_specs",
     "interface_config_lines",
     "show_etherchannel_summary",
+    "show_mac_address_table",
 ]

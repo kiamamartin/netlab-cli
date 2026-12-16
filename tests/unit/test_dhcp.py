@@ -66,6 +66,7 @@ class TestLeases:
         output = CliSession(state, "PC-A").execute("ip address dhcp")
         assert [line.split(": ")[1] for line in output.splitlines()] == [
             "DHCP", "192.168.10.2", "255.255.255.0", "192.168.10.1", "203.0.113.53",
+            state.device("PC-A").mac_address("Ethernet0"),
         ]
 
     def test_addresses_in_use_and_excluded_are_skipped(self, state: NetworkState) -> None:

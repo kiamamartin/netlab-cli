@@ -194,6 +194,7 @@ def ipconfig(host: Host) -> str:
         ("Subnet Mask", mask),
         ("Default Gateway", host.default_gateway),
         ("DNS Server", host.dns_server),
+        ("Physical Address", host.mac_address(interface.name) if interface else None),
     )
     return "\n".join(f"   {label + ' ':.<24}: {value or '0.0.0.0'}" for label, value in rows)
 

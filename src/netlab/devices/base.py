@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -118,6 +119,18 @@ class Device(BaseModel):
             )
         self.interfaces[interface.name] = interface
         return interface
+
+    def mac_address(self, name: str) -> str:
+        """The hardware address of an interface, the same in every session.
+
+        Made up from the lab's name for the device: locally administered, so it
+        can never be a real vendor's. Subinterfaces share their parent's.
+        """
+        interface = self.get_interface(name)
+        port = interface.parent or interface.name
+        digest = hashlib.sha256(f"{self.node_id}:{port}".encode()).hexdigest()
+        hexa = "02" + digest[:10]
+        return ".".join(hexa[n : n + 4] for n in (0, 4, 8))
 
     @property
     def interface_names(self) -> list[str]:

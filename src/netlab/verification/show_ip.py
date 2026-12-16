@@ -136,6 +136,8 @@ def show_interfaces(state: NetworkState, device: Device, only: str | None = None
                 reason = "suspended"
             head += f" ({reason})"
         lines = [head]
+        if not interface.is_virtual or interface.name.startswith("Vlan"):
+            lines.append(f"  Hardware address is {device.mac_address(name)}")
         if interface.description:
             lines.append(f"  Description: {interface.description}")
         if isinstance(device, Switch) and interface.channel_number is not None:
