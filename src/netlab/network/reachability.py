@@ -81,6 +81,15 @@ def can_ping(state: NetworkState, source: str, address: str | IPv4Address) -> bo
     return _blocker(state, state.device(source), IPv4Address(address)) is None
 
 
+def follow_ping(state: NetworkState, source: str, address: IPv4Address) -> FollowedPing:
+    """The way a ping takes, as far as it gets."""
+    trace = _Trace()
+    blocked = _blocker(state, state.device(source), address, trace=trace)
+    if blocked is not None and not trace.request_legs:  # never arrived
+        return FollowedPing(tuple(trace.legs), (), False)
+    return FollowedPing(tuple(trace.request_legs), tuple(trace.legs), blocked is None)
+
+
 def connect_to_port(
     state: NetworkState, source: str, address: str | IPv4Address, port: int
 ) -> bool | None:
@@ -138,14 +147,33 @@ class _Arrival:
     packet: Packet
 
 
+@dataclass(frozen=True)
+class Leg:
+    """One step of a packet, from a host or router to the next, past any switches."""
+
+    sender: str
+    interface: str
+    receiver: str
+
+
+@dataclass(frozen=True)
+class FollowedPing:
+    request: tuple[Leg, ...]
+    reply: tuple[Leg, ...]
+    answered: bool
+
+
 @dataclass
 class _Trace:
-    """What the routers on the way did to the addresses of a packet."""
+    """What the routers on the way did to a packet, and the way it took."""
 
     # (router, protocol, outside address) -> inside address, for the replies
     inside: dict[tuple[str, str, IPv4Address], IPv4Address] = field(default_factory=dict)
     translated: list[tuple[Router, Packet]] = field(default_factory=list)
     untranslated: list[str] = field(default_factory=list)
+    # The path taken last: with several, that is the one that fails, if any does.
+    legs: list[Leg] = field(default_factory=list)
+    request_legs: list[Leg] = field(default_factory=list)
 
 
 def _blocker(
@@ -162,6 +190,7 @@ def _blocker(
         arrivals = _send(state, device, target, traffic, trace)
     except _Blocked as blocked:
         return blocked
+    trace.request_legs, trace.legs = trace.legs, []
     answering = arrivals[0].device
     if goal is not None and answering is not goal:
         return _Blocked(
@@ -221,6 +250,7 @@ def _walk(
     if isinstance(device, Router) and arrived is not None and arrived.nat == "outside":
         packet = _to_inside(device, packet, trace)
     target = packet.destination
+    del trace.legs[len(visited):]  # a path tried before this one
     if _owns(state, device, target):
         return [_Arrival(device, packet)]
     if device.node_id in visited:
@@ -230,6 +260,7 @@ def _walk(
         raise _Blocked(f"{device.node_id} is not a router, so it cannot pass packets on")
     arrivals: list[_Arrival] = []
     for interface, next_address in _next_hops(state, device, target):
+        del trace.legs[len(visited):]
         if packet.source == _UNKNOWN:
             assert interface.ip_address is not None
             sent = replace(packet, source=interface.ip_address)
@@ -252,6 +283,7 @@ def _walk(
             raise _Blocked(_why_no_owner(state, device, interface, next_address, role))
         neighbour = state.device(owners[0][0])
         port = neighbour.get_interface(owners[0][1])
+        trace.legs.append(Leg(device.node_id, interface.name, neighbour.node_id))
         _filter(neighbour, port, "in", sent)
         arrivals += _walk(state, neighbour, sent, trace, port, (*visited, device.node_id))
     if len({arrival.device.node_id for arrival in arrivals}) > 1:
@@ -613,9 +645,12 @@ def _cables(
 
 __all__ = [
     "PING",
+    "FollowedPing",
+    "Leg",
     "Traffic",
     "can_ping",
     "connect_to_port",
+    "follow_ping",
     "remember_translations",
     "seen_as",
     "stopped_by_access_list",

@@ -9,7 +9,7 @@ It imports Textual, which is slow to load: import it only when it is used.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 from rich.console import RenderableType
 from rich.table import Table
@@ -20,13 +20,16 @@ from textual.binding import Binding
 from textual.containers import Horizontal, ScrollableContainer, Vertical, VerticalScroll
 from textual.geometry import Size
 from textual.screen import ModalScreen
+from textual.timer import Timer
 from textual.widgets import Footer, Input, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
 
 from netlab.cli import panels
 from netlab.core.errors import NetLabError
+from netlab.diagram.network_map import Cell, Drawing
 from netlab.grading import Assessment, grade
 from netlab.ios import CliSession, SessionExit
+from netlab.network.ping_path import Crossing, PingPath, ping_path
 from netlab.network.state import NetworkState
 from netlab.scenarios.schema import Scenario
 
@@ -36,6 +39,9 @@ MIN_WIDTH_FOR_SIDE = 116
 _SIDE_WIDTH = 32  # as in the CSS of #side
 # Rows the console keeps, frame included; the map goes above it if the rest is enough.
 _MIN_CONSOLE_HEIGHT = 12
+_FRAME = 0.03  # seconds
+_FRAMES_PER_WAY = 35  # at most: about a second for the request and for the reply
+_Cells = dict[tuple[int, int], Cell]
 
 
 class CommandInput(Input):
@@ -179,8 +185,29 @@ class MapScreen(ModalScreen[None]):
 
     def on_resize(self, event: events.Resize) -> None:
         self.query_one("#map", Static).update(
-            panels.live_map(self._state, self._here, event.size.width)
+            panels.map_text(panels.live_map(self._state, self._here, event.size.width))
         )
+
+
+def _ping_frames(drawing: Drawing, path: PingPath) -> Iterator[_Cells]:
+    """What to draw over the map, frame by frame; the last one stays."""
+
+    def travel(crossings: tuple[Crossing, ...], style: str) -> Iterator[_Cells]:
+        way = [
+            cell for c in crossings for cell in drawing.cables.get((c.device, c.port), [])
+        ]
+        # Short ways go slower, or they would be over before anyone looks.
+        frames = min(3 * len(way), _FRAMES_PER_WAY)
+        for frame in range(1, frames + 1):
+            end = -(-frame * len(way) // frames)
+            trail = way[max(end - 3, 0) : end]
+            yield {cell: ("•", style) for cell in trail[:-1]} | {trail[-1]: ("●", style)}
+
+    yield from travel(path.request, "bold bright_yellow")
+    yield from travel(path.reply, "bold bright_cyan")
+    middle, top = drawing.devices[path.ends_at]
+    mark, style = ("✓", "bold black on green") if path.answered else ("✗", "bold white on red")
+    yield {(middle - 1 + n, top): (character, style) for n, character in enumerate(f" {mark} ")}
 
 
 class LabApp(App[None]):
@@ -238,7 +265,8 @@ class LabApp(App[None]):
         self.state = state
         self.notice = notice
         self.session = CliSession(
-            state, hostname, scenario=scenario, render_report=self._hold_report
+            state, hostname, scenario=scenario, render_report=self._hold_report,
+            on_ping=self._hold_ping,
         )
         self._save = save
         self._save_failed = False
@@ -246,7 +274,12 @@ class LabApp(App[None]):
         self._report: RenderableType | None = None
         self._side_wanted: bool | None = None  # None: whatever the width allows
         self._map_wanted = True  # shown if there is room
+        self._drawn: Drawing | None = None
+        self._outcome = ""
         self._window = Size(0, 0)
+        self._pinged: tuple[str, str] | None = None  # by the command that is running
+        self._frames: Iterator[_Cells] = iter(())
+        self._ping_timer: Timer | None = None
         self._log_room = 0
 
     # --- Layout ------------------------------------------------------------------
@@ -305,24 +338,30 @@ class LabApp(App[None]):
         )
         self._draw_map()
 
-    def _fitting_map(self) -> Text | None:
+    def _fitting_map(self) -> Drawing | None:
         """The map for the room above the console, or ``None`` if that is too small."""
         side = self.screen_stack[0].query_one("#side").display
         width = self._window.width - (_SIDE_WIDTH if side else 0) - 2
         height = self._window.height - 2 - _MIN_CONSOLE_HEIGHT - 2  # bars and frame
         drawing = panels.live_map(self.state, self.session.device.node_id, width, height)
-        lines = drawing.plain.splitlines()
-        fits = len(lines) <= height and max(map(len, lines), default=0) <= width
+        widest = max(map(len, drawing.lines), default=0)
+        fits = len(drawing.lines) <= height and widest <= width
         return drawing if fits else None
 
     def _draw_map(self) -> None:
         main = self.screen_stack[0]
         drawing = self._fitting_map() if self._map_wanted else None
-        main.query_one("#map-pane").display = drawing is not None
+        if self._ping_timer is not None:  # its frames were made for the old map
+            self._ping_timer.stop()
+            self._ping_timer = None
+        self._drawn = drawing
+        pane = main.query_one("#map-pane")
+        pane.display = drawing is not None
+        pane.border_subtitle = ""
         above = 0
         if drawing is not None:
-            main.query_one("#live-map", Static).update(drawing)
-            above = len(drawing.plain.splitlines()) + 2
+            main.query_one("#live-map", Static).update(panels.map_text(drawing))
+            above = len(drawing.lines) + 2
         # What is left for output: without both bars, the frame and the command line.
         log = main.query_one("#log", RichLog)
         room = max(self._window.height - above - 5, 1)
@@ -375,6 +414,40 @@ class LabApp(App[None]):
                     )
                 )
         return Text("\n").join(rows)
+
+    # --- Pings on the map --------------------------------------------------------
+
+    def _hold_ping(self, source: str, address: str) -> None:
+        """Keep it until the map has been drawn again after the command."""
+        self._pinged = source, address
+
+    def _show_ping(self) -> None:
+        if self._pinged is None:
+            return
+        (source, address), self._pinged = self._pinged, None
+        if self._drawn is None:
+            return
+        path = ping_path(self.state, source, address)
+        frames = list(_ping_frames(self._drawn, path))
+        self._outcome = (
+            f"{address}: answered" if path.answered else f"{address}: lost at {path.ends_at}"
+        )
+        self._frames = iter(frames[-1:] if self.animation_level == "none" else frames)
+        self._ping_timer = self.set_interval(_FRAME, self._move_ping)
+        self._move_ping()
+
+    def _move_ping(self) -> None:
+        # A tick may also have been waiting when the timer was stopped.
+        if not self.is_running or self._ping_timer is None or self._drawn is None:
+            return
+        main = self.screen_stack[0]
+        cells = next(self._frames, None)
+        if cells is None:
+            self._ping_timer.stop()
+            self._ping_timer = None
+            main.query_one("#map-pane").border_subtitle = self._outcome
+            return
+        main.query_one("#live-map", Static).update(panels.map_text(self._drawn, cells))
 
     def _objectives(self) -> Table:
         goals = Table.grid(padding=(0, 1))
@@ -438,6 +511,7 @@ class LabApp(App[None]):
             log.write(Text(output))
         self._show_report()
         self.refresh_panels()
+        self._show_ping()
         is_command = bool(command.strip()) and not command.lstrip().startswith("!")
         if is_command and self.session.history[-1].ok:
             self._store()

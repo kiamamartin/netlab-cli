@@ -56,6 +56,8 @@ _TOPICS = {
     "ospf_neighbor": "OSPF",
     "ospf_route": "OSPF",
     "ospf_passive": "OSPF",
+    "stp_root": "Spanning tree",
+    "stp_edge": "Spanning tree",
     "nat_source": "NAT",
     "nat_published": "NAT",
 }

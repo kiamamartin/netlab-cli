@@ -1,0 +1,247 @@
+# NetLab scenario: ccna-stp-001 — A Ring Without a Storm
+#
+#            SRV1 (VLAN 20)
+#              |
+#             SW1
+#            /   \
+#         SW2 --- SW3        SW2 - SW3 is the new cable
+#          |      |  \
+#        PC-A   PC-B  PC-C
+#       VLAN 10      VLAN 20
+#
+# Two trunks work from the start; the student adds the third, which closes the
+# ring. SW1 is the root of every VLAN only because NetLab gives the first switch
+# the lowest address, so neither root asked for comes for free.
+
+id: ccna-stp-001
+title: A Ring Without a Storm
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 25
+  skills:
+    - spanning-tree
+    - trunking
+
+topology:
+  devices:
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+    - name: SW2
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+    - name: SW3
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+        - name: GigabitEthernet0/4
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-B
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-C
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: SW1:Gi0/1
+      destination: SW2:Gi0/1
+    - source: SW1:Gi0/2
+      destination: SW3:Gi0/1
+    - source: SW2:Gi0/2
+      destination: SW3:Gi0/2
+    - source: SW1:Gi0/3
+      destination: SRV1:Ethernet0
+    - source: SW2:Gi0/3
+      destination: PC-A:Ethernet0
+    - source: SW3:Gi0/3
+      destination: PC-B:Ethernet0
+    - source: SW3:Gi0/4
+      destination: PC-C:Ethernet0
+
+initial_state:
+  vlans:
+    - { device: SW1, vlan_id: 10, name: STAFF }
+    - { device: SW1, vlan_id: 20, name: SERVERS }
+    - { device: SW2, vlan_id: 10, name: STAFF }
+    - { device: SW2, vlan_id: 20, name: SERVERS }
+    - { device: SW3, vlan_id: 10, name: STAFF }
+    - { device: SW3, vlan_id: 20, name: SERVERS }
+  interfaces:
+    - device: SW1
+      interface: GigabitEthernet0/1
+      description: To-SW2
+      switchport: { mode: trunk, allowed: "10,20" }
+    - device: SW1
+      interface: GigabitEthernet0/2
+      description: To-SW3
+      switchport: { mode: trunk, allowed: "10,20" }
+    - device: SW1
+      interface: GigabitEthernet0/3
+      description: SRV1
+      switchport: { mode: access, access_vlan: 20 }
+    - device: SW2
+      interface: GigabitEthernet0/1
+      description: To-SW1
+      switchport: { mode: trunk, allowed: "10,20" }
+    - device: SW2
+      interface: GigabitEthernet0/3
+      description: PC-A
+      switchport: { mode: access, access_vlan: 10 }
+    - device: SW3
+      interface: GigabitEthernet0/1
+      description: To-SW1
+      switchport: { mode: trunk, allowed: "10,20" }
+    - device: SW3
+      interface: GigabitEthernet0/3
+      description: PC-B
+      switchport: { mode: access, access_vlan: 10 }
+    - device: SW3
+      interface: GigabitEthernet0/4
+      description: PC-C
+      switchport: { mode: access, access_vlan: 20 }
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 192.168.10.10, prefix: 24 }
+    - device: PC-B
+      interface: Ethernet0
+      ip: { address: 192.168.10.20, prefix: 24 }
+    - device: PC-C
+      interface: Ethernet0
+      ip: { address: 192.168.20.10, prefix: 24 }
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 192.168.20.100, prefix: 24 }
+
+objectives:
+  - "There is a new cable between SW2 and SW3, on Gi0/2 of both. Make it a trunk for VLANs 10 and 20 only, like the other two."
+  - "That closes a ring. Look at `show spanning-tree` on each switch: which switch is the root, and which port is blocked?"
+  - Make SW2 the root of VLAN 10 and SW3 the root of VLAN 20, so that each VLAN has its own best path.
+  - Ports with a PC or server behind them start at once (PortFast) and shut down if somebody plugs in a switch (BPDU guard).
+  - "Test the ring: shut down one trunk, and PC-A still reaches PC-B (192.168.10.20). Turn it back on afterwards."
+
+requirements:
+  - id: sw2-new-trunk
+    category: Trunking
+    description: SW2 Gi0/2 must be a trunk
+    points: 10
+    type: interface_mode
+    device: SW2
+    interface: GigabitEthernet0/2
+    mode: trunk
+
+  - id: sw2-new-trunk-vlans
+    category: Trunking
+    description: SW2 Gi0/2 must allow exactly VLANs 10 and 20
+    points: 5
+    type: trunk_allowed_vlans
+    device: SW2
+    interface: GigabitEthernet0/2
+    vlans: [10, 20]
+
+  - id: sw3-new-trunk
+    category: Trunking
+    description: SW3 Gi0/2 must be a trunk
+    points: 10
+    type: interface_mode
+    device: SW3
+    interface: GigabitEthernet0/2
+    mode: trunk
+
+  - id: sw3-new-trunk-vlans
+    category: Trunking
+    description: SW3 Gi0/2 must allow exactly VLANs 10 and 20
+    points: 5
+    type: trunk_allowed_vlans
+    device: SW3
+    interface: GigabitEthernet0/2
+    vlans: [10, 20]
+
+  - id: sw2-root-vlan10
+    category: Root Bridge
+    description: SW2 must be the root of VLAN 10
+    points: 15
+    type: stp_root
+    device: SW2
+    vlan_id: 10
+
+  - id: sw3-root-vlan20
+    category: Root Bridge
+    description: SW3 must be the root of VLAN 20
+    points: 15
+    type: stp_root
+    device: SW3
+    vlan_id: 20
+
+  - id: srv1-port
+    category: Edge Ports
+    description: SW1 Gi0/3 (SRV1) must have PortFast and BPDU guard
+    points: 5
+    type: stp_edge
+    device: SW1
+    interface: GigabitEthernet0/3
+
+  - id: pc-a-port
+    category: Edge Ports
+    description: SW2 Gi0/3 (PC-A) must have PortFast and BPDU guard
+    points: 5
+    type: stp_edge
+    device: SW2
+    interface: GigabitEthernet0/3
+
+  - id: pc-b-port
+    category: Edge Ports
+    description: SW3 Gi0/3 (PC-B) must have PortFast and BPDU guard
+    points: 5
+    type: stp_edge
+    device: SW3
+    interface: GigabitEthernet0/3
+
+  - id: pc-c-port
+    category: Edge Ports
+    description: SW3 Gi0/4 (PC-C) must have PortFast and BPDU guard
+    points: 5
+    type: stp_edge
+    device: SW3
+    interface: GigabitEthernet0/4
+
+  - id: vlan10-survives
+    category: Redundancy
+    description: PC-A must reach PC-B without the cable between SW1 and SW2
+    points: 10
+    type: connectivity
+    source: PC-A
+    destination: PC-B
+    without: SW1:Gi0/1
+
+  - id: vlan20-survives
+    category: Redundancy
+    description: PC-C must reach SRV1 without the cable between SW1 and SW3
+    points: 10
+    type: connectivity
+    source: PC-C
+    destination: SRV1
+    without: SW1:Gi0/2
+
+grading:
+  total: 100

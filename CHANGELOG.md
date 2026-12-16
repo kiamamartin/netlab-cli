@@ -10,6 +10,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 - Network maps in `netlab tui`, with routers on top and hosts under the device they are plugged
   into. In a lab the map stays above the console and shows which cables are up;
   `F7` hides it. The start screen draws the chosen lab.
+- A `ping` in `netlab tui` travels over the map, there and back, and shows where it was lost.
+- Labs on spanning tree (`ccna-stp-001`), switch management (`ccna-mgmt-001`), subnetting
+  (`ccna-subnet-001`) and backup routes (`ccna-route-002`).
+- `stp_root` and `stp_edge` requirements for lab authors, and `without` on `connectivity` and
+  `static_route` to grade what happens when a cable is pulled out.
 - The command line of `netlab tui` follows the last output instead of staying at the bottom.
 - `netlab tui` without a lab opens a start screen with the NetLab logo and your overall
   progress: every lab with its level and score, and what the chosen one is about. Leaving a lab leads back to it.

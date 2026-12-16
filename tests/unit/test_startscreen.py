@@ -65,7 +65,18 @@ class TestScreen:
         app = StartApp([(own, None), *((lab, None) for lab in LABS)])
         assert app.labs[-1][0].id == "aaa-001"
 
-    @pytest.mark.parametrize("size", [(120, 40), (80, 24)])
+    def test_a_small_window_scrolls_to_the_last_lab(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            assert LEARNING_ORDER[0] in _screen(app)
+            await pilot.press("end")
+            await pilot.pause()
+            assert LEARNING_ORDER[-1] in _screen(app)
+
+        _drive(app, script, (80, 24))
+
+    @pytest.mark.parametrize("size", [(120, 40), (80, 28)])
     def test_every_lab_with_its_score(self, size: tuple[int, int]) -> None:
         app = _app({"ccna-vlan-001": 100, "ccna-acl-001": "unreadable"})
 

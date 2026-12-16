@@ -1,0 +1,154 @@
+# NetLab scenario: ccna-route-002 — The Backup Line
+#
+#                 fibre, Gi0/0/0, 10.0.1.0/30
+#   PC-A --- R1 =============================== R2 --- INET
+#                 backup, Gi0/0/1, 10.0.2.0/30
+#
+# Addresses are in place, routes are not. Both directions need a backup: with
+# one only on R1, pings leave by the backup line and the answers are lost.
+
+id: ccna-route-002
+title: The Backup Line
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 20
+  skills:
+    - static-routing
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+        - name: GigabitEthernet0/0/2
+    - name: R2
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+        - name: GigabitEthernet0/0/2
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: INET
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: R1:Gi0/0/0
+      destination: R2:Gi0/0/0
+    - source: R1:Gi0/0/1
+      destination: R2:Gi0/0/1
+    - source: R1:Gi0/0/2
+      destination: PC-A:Ethernet0
+    - source: R2:Gi0/0/2
+      destination: INET:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: R1
+      interface: GigabitEthernet0/0/0
+      description: Fibre
+      ip: { address: 10.0.1.1, prefix: 30 }
+    - device: R1
+      interface: GigabitEthernet0/0/1
+      description: Backup-line
+      ip: { address: 10.0.2.1, prefix: 30 }
+    - device: R2
+      interface: GigabitEthernet0/0/0
+      description: Fibre
+      ip: { address: 10.0.1.2, prefix: 30 }
+    - device: R2
+      interface: GigabitEthernet0/0/1
+      description: Backup-line
+      ip: { address: 10.0.2.2, prefix: 30 }
+    - device: R1
+      interface: GigabitEthernet0/0/2
+      description: Office
+      ip: { address: 192.168.10.1, prefix: 24 }
+    - device: R2
+      interface: GigabitEthernet0/0/2
+      description: Internet
+      ip: { address: 203.0.113.1, prefix: 24 }
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 192.168.10.10, prefix: 24 }
+    - device: INET
+      interface: Ethernet0
+      ip: { address: 203.0.113.10, prefix: 24 }
+  hosts:
+    - { device: PC-A, gateway: 192.168.10.1 }
+    - { device: INET, gateway: 203.0.113.1 }
+
+objectives:
+  - "Two lines join R1 and R2: the fibre on Gi0/0/0 (10.0.1.0/30) and a slow backup on Gi0/0/1 (10.0.2.0/30). R1 is .1 and R2 is .2 on both."
+  - Give R1 a default route over the fibre, and R2 a route over the fibre to the office network, 192.168.10.0/24.
+  - Give both routers the same route again over the backup line. It must stay out of the routing table for as long as the fibre works.
+  - "Check with `show ip route`, and ping INET (203.0.113.10) from PC-A."
+  - "Test it: shut down Gi0/0/0 on R1, look at both routing tables and ping again. Turn the fibre back on before you submit."
+
+requirements:
+  - id: r1-fibre
+    category: Routes
+    description: R1 must have a default route over the fibre
+    points: 15
+    type: static_route
+    device: R1
+    network: 0.0.0.0/0
+    next_hop: 10.0.1.2
+
+  - id: r2-fibre
+    category: Routes
+    description: R2 must have a route to 192.168.10.0/24 over the fibre
+    points: 15
+    type: static_route
+    device: R2
+    network: 192.168.10.0/24
+    next_hop: 10.0.1.1
+
+  - id: r1-backup
+    category: Backup Routes
+    description: R1 must have a default route over the backup line, only for when the fibre is down
+    points: 20
+    type: static_route
+    device: R1
+    network: 0.0.0.0/0
+    next_hop: 10.0.2.2
+    without: R1:Gi0/0/0
+
+  - id: r2-backup
+    category: Backup Routes
+    description: R2 must have a route to 192.168.10.0/24 over the backup line, only for when the fibre is down
+    points: 20
+    type: static_route
+    device: R2
+    network: 192.168.10.0/24
+    next_hop: 10.0.2.1
+    without: R1:Gi0/0/0
+
+  - id: pc-a-reaches-inet
+    category: Connectivity
+    description: PC-A must reach INET
+    points: 10
+    type: connectivity
+    source: PC-A
+    destination: INET
+
+  - id: survives-a-cut
+    category: Connectivity
+    description: PC-A must reach INET without the fibre
+    points: 20
+    type: connectivity
+    source: PC-A
+    destination: INET
+    without: R1:Gi0/0/0
+
+grading:
+  total: 100

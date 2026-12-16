@@ -1,0 +1,221 @@
+# NetLab scenario: ccna-subnet-001 — One Block, Four Networks
+#
+#   PC-A (Sales, 100 hosts) --- R1 ------- R2 --- SRV1 (Servers, 10 hosts)
+#                               |    link
+#               PC-B (Engineering, 50 hosts)
+#
+# Plan for 172.20.8.0/24, largest network first:
+#   Sales        172.20.8.0/25     R1 .1     PC-A .126
+#   Engineering  172.20.8.128/26   R1 .129   PC-B .190
+#   Servers      172.20.8.192/28   R2 .193   SRV1 .206
+#   Link         172.20.8.208/30   R1 .209   R2 .210
+#
+# OSPF is already configured for the whole block, so routes follow by themselves
+# once the addresses are right and the lab stays about subnetting.
+
+id: ccna-subnet-001
+title: One Block, Four Networks
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 30
+  skills:
+    - subnetting
+    - ipv4-addressing
+    - default-gateway
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+        - name: GigabitEthernet0/0/2
+    - name: R2
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-B
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: R1:Gi0/0/0
+      destination: R2:Gi0/0/0
+    - source: R1:Gi0/0/1
+      destination: PC-A:Ethernet0
+    - source: R1:Gi0/0/2
+      destination: PC-B:Ethernet0
+    - source: R2:Gi0/0/1
+      destination: SRV1:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: R1
+      interface: GigabitEthernet0/0/0
+      description: Link-to-R2
+    - device: R1
+      interface: GigabitEthernet0/0/1
+      description: Sales
+    - device: R1
+      interface: GigabitEthernet0/0/2
+      description: Engineering
+    - device: R2
+      interface: GigabitEthernet0/0/0
+      description: Link-to-R1
+    - device: R2
+      interface: GigabitEthernet0/0/1
+      description: Servers
+  configuration:
+    - device: R1
+      commands: |
+        router ospf 1
+         network 172.20.8.0 0.0.0.255 area 0
+    - device: R2
+      commands: |
+        router ospf 1
+         network 172.20.8.0 0.0.0.255 area 0
+
+objectives:
+  - "Divide 172.20.8.0/24 into four networks: Sales for 100 hosts, Engineering for 50, Servers for 10, and the link between R1 and R2 for 2."
+  - "Give each the smallest network that fits its hosts. Start at the beginning of the block with the largest, and let the next one follow directly."
+  - "Routers take the first usable address of a network: R1 in Sales (Gi0/0/1), Engineering (Gi0/0/2) and the link (Gi0/0/0), R2 in Servers (Gi0/0/1). R2 takes the second one on the link (Gi0/0/0)."
+  - PC-A in Sales, PC-B in Engineering and SRV1 in Servers take the last usable address of their network, with the router as default gateway.
+  - The routers already exchange routes for the whole block. Once the addresses are right, every host reaches every other.
+
+requirements:
+  - id: r1-sales
+    category: Router Addresses
+    description: R1 Gi0/0/1 must have the right address and mask in Sales
+    points: 8
+    type: ip_address
+    device: R1
+    interface: GigabitEthernet0/0/1
+    address: 172.20.8.1
+    prefix: 25
+
+  - id: r1-engineering
+    category: Router Addresses
+    description: R1 Gi0/0/2 must have the right address and mask in Engineering
+    points: 8
+    type: ip_address
+    device: R1
+    interface: GigabitEthernet0/0/2
+    address: 172.20.8.129
+    prefix: 26
+
+  - id: r2-servers
+    category: Router Addresses
+    description: R2 Gi0/0/1 must have the right address and mask in Servers
+    points: 8
+    type: ip_address
+    device: R2
+    interface: GigabitEthernet0/0/1
+    address: 172.20.8.193
+    prefix: 28
+
+  - id: r1-link
+    category: Router Addresses
+    description: R1 Gi0/0/0 must have the right address and mask on the link
+    points: 8
+    type: ip_address
+    device: R1
+    interface: GigabitEthernet0/0/0
+    address: 172.20.8.209
+    prefix: 30
+
+  - id: r2-link
+    category: Router Addresses
+    description: R2 Gi0/0/0 must have the right address and mask on the link
+    points: 8
+    type: ip_address
+    device: R2
+    interface: GigabitEthernet0/0/0
+    address: 172.20.8.210
+    prefix: 30
+
+  - id: pc-a-address
+    category: Host Addresses
+    description: PC-A must have the last usable address of Sales
+    points: 8
+    type: host_ip
+    device: PC-A
+    interface: Ethernet0
+    address: 172.20.8.126
+    prefix: 25
+
+  - id: pc-a-gateway
+    category: Host Addresses
+    description: PC-A must use the router in Sales as its default gateway
+    points: 4
+    type: host_gateway
+    device: PC-A
+    gateway: 172.20.8.1
+
+  - id: pc-b-address
+    category: Host Addresses
+    description: PC-B must have the last usable address of Engineering
+    points: 8
+    type: host_ip
+    device: PC-B
+    interface: Ethernet0
+    address: 172.20.8.190
+    prefix: 26
+
+  - id: pc-b-gateway
+    category: Host Addresses
+    description: PC-B must use the router in Engineering as its default gateway
+    points: 4
+    type: host_gateway
+    device: PC-B
+    gateway: 172.20.8.129
+
+  - id: srv1-address
+    category: Host Addresses
+    description: SRV1 must have the last usable address of Servers
+    points: 8
+    type: host_ip
+    device: SRV1
+    interface: Ethernet0
+    address: 172.20.8.206
+    prefix: 28
+
+  - id: srv1-gateway
+    category: Host Addresses
+    description: SRV1 must use the router in Servers as its default gateway
+    points: 4
+    type: host_gateway
+    device: SRV1
+    gateway: 172.20.8.193
+
+  - id: pc-a-reaches-srv1
+    category: Connectivity
+    description: PC-A must reach SRV1
+    points: 12
+    type: connectivity
+    source: PC-A
+    destination: SRV1
+
+  - id: pc-b-reaches-pc-a
+    category: Connectivity
+    description: PC-B must reach PC-A
+    points: 12
+    type: connectivity
+    source: PC-B
+    destination: PC-A
+
+grading:
+  total: 100

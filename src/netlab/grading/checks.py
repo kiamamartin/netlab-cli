@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv4Network
 from typing import Protocol
 
-from netlab.core.enums import SwitchportMode
+from netlab.core.enums import LinkStatus, SwitchportMode
 from netlab.core.errors import GradingError, UnknownInterfaceError, UnknownVlanError
 from netlab.devices.base import Device
 from netlab.devices.host import Host
@@ -38,6 +38,7 @@ from netlab.network.reachability import (
     why_unreachable,
 )
 from netlab.network.routing import active_static_routes, routing_table
+from netlab.network.spanning_tree import spanning_tree
 from netlab.network.state import NetworkState
 from netlab.scenarios.schema import (
     AccessPolicyRequirement,
@@ -54,6 +55,8 @@ from netlab.scenarios.schema import (
     OspfPassiveRequirement,
     OspfRouteRequirement,
     StaticRouteRequirement,
+    StpEdgeRequirement,
+    StpRootRequirement,
     SubinterfaceEncapsulationRequirement,
     TrunkAllowedVlansRequirement,
     TrunkNativeVlanRequirement,
@@ -106,6 +109,17 @@ def _device(state: NetworkState, hostname: str) -> Device:
         return state.device(hostname)
     except Exception as exc:  # unknown device — loader validation prevents this
         raise GradingError(f"grading: unknown device {hostname!r}") from exc
+
+
+def _without_cable(state: NetworkState, ref: str) -> NetworkState:
+    """The same network with the cable at ``HOST:Interface`` pulled out."""
+    changed = state.model_copy(deep=True)
+    hostname, _, interface = ref.rpartition(":")
+    link = changed.link_for(hostname, interface)
+    if link is None:  # loader validation prevents this
+        raise GradingError(f"grading: no cable at {ref!r}")
+    link.status = LinkStatus.DOWN
+    return changed
 
 
 def _mode(mode: SwitchportMode) -> str:
@@ -513,9 +527,28 @@ def check_static_route(state: NetworkState, requirement: object) -> CheckOutcome
     if not isinstance(device, Router):
         return CheckOutcome.fail(expected, f"{req.device} is not a router")
     configured = [r for r in device.static_routes if r.network == req.network]
+
+    def in_use(network: NetworkState) -> bool:
+        router = network.device(req.device)
+        assert isinstance(router, Router)
+        return any(
+            (r.network, r.next_hop) == (req.network, req.next_hop)
+            for r in active_static_routes(network, router)
+        )
+
     if any(r.next_hop == req.next_hop for r in configured):
-        active = active_static_routes(state, device)
-        if any((r.network, r.next_hop) == (req.network, req.next_hop) for r in active):
+        if req.without is not None:
+            expected += f", only when the cable at {req.without.ref} is gone"
+            if in_use(state):
+                return CheckOutcome.partial(
+                    expected, "in use all the time", fraction=0.5,
+                    detail="Remove this route and add it again with a higher distance than "
+                    f"the normal one: ip route {req.network.network_address} "
+                    f"{req.network.netmask} {req.next_hop} 10",
+                )
+            if in_use(_without_cable(state, req.without.ref)):
+                return CheckOutcome(passed=True, expected=expected, actual=expected)
+        elif in_use(state):
             return CheckOutcome(passed=True, expected=expected, actual=expected)
         # As for a correct interface that is down: half.
         return CheckOutcome.partial(
@@ -543,6 +576,9 @@ def check_connectivity(state: NetworkState, requirement: object) -> CheckOutcome
     for hostname in (req.source, req.destination):
         _device(state, hostname)
     expected = f"{req.source} can reach {req.destination}"
+    if req.without is not None:
+        expected += f" with the cable at {req.without.ref} pulled out"
+        state = _without_cable(state, req.without.ref)
     reason = why_unreachable(state, req.source, req.destination)
     if reason is not None:
         return CheckOutcome.fail(expected, "no reply", detail=reason)
@@ -704,6 +740,53 @@ def check_ospf_passive(state: NetworkState, requirement: object) -> CheckOutcome
     return CheckOutcome(passed=True, expected=expected, actual=expected)
 
 
+def check_stp_root(state: NetworkState, requirement: object) -> CheckOutcome:
+    """Nothing for a switch that is only the root because nobody chose one."""
+    req: StpRootRequirement = requirement  # type: ignore[assignment]
+    device = _device(state, req.device)
+    expected = f"{req.device} is chosen as the root of VLAN {req.vlan_id}"
+    tree = spanning_tree(state, device, req.vlan_id) if isinstance(device, Switch) else None
+    if not isinstance(device, Switch) or tree is None:
+        return CheckOutcome.fail(
+            expected, f"{req.device} has no working port in VLAN {req.vlan_id}",
+            detail=f"Check that VLAN {req.vlan_id} exists and that a port carries it",
+        )
+    command = f"Configure on {req.device}: spanning-tree vlan {req.vlan_id} root primary"
+    if not tree.is_root:
+        return CheckOutcome.fail(expected, f"the root is {tree.root_switch}", detail=command)
+    if req.vlan_id not in device.stp_priorities:
+        return CheckOutcome.fail(
+            expected, "it is the root, but only by its address", detail=command
+        )
+    return CheckOutcome(passed=True, expected=expected, actual=expected)
+
+
+def check_stp_edge(state: NetworkState, requirement: object) -> CheckOutcome:
+    """Half with only one of PortFast and BPDU guard."""
+    req: StpEdgeRequirement = requirement  # type: ignore[assignment]
+    device = _device(state, req.device)
+    expected = f"{req.interface} has PortFast and BPDU guard"
+    if not isinstance(device, Switch):
+        return CheckOutcome.fail(expected, f"{req.device} is not a switch")
+    port = device.get_interface(req.interface)
+    fast, guarded = device.is_portfast(port), device.has_bpdu_guard(port)
+    if fast and guarded:
+        return CheckOutcome(passed=True, expected=expected, actual=expected)
+    missing = [
+        command
+        for present, command in (
+            (fast, "spanning-tree portfast"),
+            (guarded, "spanning-tree bpduguard enable"),
+        )
+        if not present
+    ]
+    detail = f"Configure on the interface: {' and '.join(missing)}"
+    if not fast and not guarded:
+        return CheckOutcome.fail(expected, "neither is on", detail=detail)
+    only = "PortFast" if fast else "BPDU guard"
+    return CheckOutcome.partial(expected, f"only {only} is on", fraction=0.5, detail=detail)
+
+
 def check_nat_source(state: NetworkState, requirement: object) -> CheckOutcome:
     """Half if the address is translated, but to another one than asked for."""
     req: NatSourceRequirement = requirement  # type: ignore[assignment]
@@ -757,6 +840,8 @@ __all__ = [
     "check_interface_mode",
     "check_ip_address",
     "check_static_route",
+    "check_stp_edge",
+    "check_stp_root",
     "check_subinterface_encapsulation",
     "check_trunk_allowed_vlans",
     "check_trunk_native_vlan",

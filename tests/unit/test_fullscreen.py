@@ -515,3 +515,65 @@ class TestMap:
             assert app.query_one(CommandInput).has_focus
 
         _drive(app, script, (80, 24))
+
+
+class TestPingOnTheMap:
+    """``run_command`` is called directly: the pilot waits until nothing moves."""
+
+    ADDRESSES = (
+        "connect PC-B", "ip address 10.0.0.2 255.255.255.0",
+        "connect PC-A", "ip address 10.0.0.1 255.255.255.0",
+    )
+
+    def test_there_and_back(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            await _type(pilot, *self.ADDRESSES)
+            drawing = app.query_one("#live-map", Static)
+            before = str(drawing.render())
+            app.run_command("ping 10.0.0.2")
+            colours: list[str] = []
+            while app._ping_timer is not None:
+                styles = {str(span.style) for span in drawing.render().spans}  # type: ignore[union-attr]
+                joined = " ".join(styles)
+                colours += [c for c in ("yellow", "cyan") if f"bright_{c}" in joined]
+                await asyncio.sleep(0.01)
+            assert list(dict.fromkeys(colours)) == ["yellow", "cyan"]  # the request first
+            assert "✓" in str(drawing.render())
+            assert app.query_one("#map-pane").border_subtitle == "10.0.0.2: answered"
+            await _type(pilot, "ipconfig")  # the next command clears it
+            assert str(drawing.render()) == before
+
+        _drive(app, script)
+
+    @pytest.mark.parametrize("level", ["full", "none"])
+    def test_lost(self, level: str) -> None:
+        app = _app()
+        app.animation_level = level  # type: ignore[assignment]
+
+        async def script(pilot: Pilot) -> None:
+            await _type(pilot, *self.ADDRESSES, "ping 10.0.0.9")
+            drawing = str(app.query_one("#live-map", Static).render())
+            assert "✗" in drawing.splitlines()[-4]  # on the box of PC-A
+            assert app.query_one("#map-pane").border_subtitle == "10.0.0.9: lost at PC-A"
+
+        _drive(app, script)
+
+    def test_the_next_command_or_hiding_the_map_stops_it(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            await _type(pilot, *self.ADDRESSES)
+            for interrupt in (
+                lambda: app.run_command("ipconfig"), app.action_show_map,
+            ):
+                app.run_command("ping 10.0.0.2")
+                assert app._ping_timer is not None
+                interrupt()
+                assert app._ping_timer is None
+            app.run_command("ping 10.0.0.2")  # the map is hidden
+            assert app._ping_timer is None
+            await pilot.pause()
+
+        _drive(app, script)

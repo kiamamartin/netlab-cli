@@ -538,8 +538,10 @@ class CliSession(
         scenario: Scenario | None = None,
         render_report: Callable[[Assessment, bool], str] | None = None,
         on_assess: Callable[[Assessment, bool], None] | None = None,
+        on_ping: Callable[[str, str], None] | None = None,
     ) -> None:
         self._state = state
+        self._on_ping = on_ping  # told the device that pings and the address
         self._scenario = scenario
         self._render_report = render_report
         self._on_assess = on_assess
@@ -971,6 +973,8 @@ class CliSession(
 
     def _cmd_ping(self, argument: object) -> str:
         remember_translations(self._state, self._device.node_id, str(argument))
+        if self._on_ping is not None:
+            self._on_ping(self._device.node_id, str(argument))
         return ping(self._state, self._device, str(argument))
 
     def _cmd_telnet(self, argument: object) -> str:

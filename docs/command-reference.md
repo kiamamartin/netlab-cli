@@ -62,7 +62,8 @@ with `netlab tui <lab>`. `TEXTUAL_ANIMATIONS=none` switches the moving parts off
 
 A lab shows the network (● working link, ○ down), the objectives and the console together.
 Above the console is a map of the network, which follows every command: green cables are up, red
-dashed ones down. A smaller one without port names is used where the full one does not fit.
+dashed ones down. A `ping` travels over it, the request in yellow and the reply in blue, and ends in a
+✓ or in a ✗ at the last device that had the packet. A smaller one without port names is used where the full one does not fit.
 
 | Key | Effect |
 |---|---|

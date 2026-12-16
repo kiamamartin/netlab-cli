@@ -349,6 +349,8 @@ _REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
     "ospf_neighbor": (DeviceType.ROUTER,),
     "ospf_route": (DeviceType.ROUTER,),
     "ospf_passive": (DeviceType.ROUTER,),
+    "stp_root": _SWITCH,
+    "stp_edge": _SWITCH,
 }
 _BETWEEN_DEVICES = (
     ConnectivityRequirement,
@@ -373,7 +375,19 @@ def validate_requirements(scenario: Scenario) -> list[str]:
         name: {iface.name for iface in spec.interfaces} for name, spec in devices.items()
     }
 
+    cabled = {
+        (end.device, end.interface)
+        for link in scenario.topology.links
+        for end in (_endpoint_of(link.source.ref), _endpoint_of(link.destination.ref))
+    }
+
     for requirement in scenario.requirements:
+        without = getattr(requirement, "without", None)
+        if without is not None:
+            end = _endpoint_of(without.ref)
+            if (end.device, end.interface) not in cabled:
+                problems.append(f"{requirement.id}: there is no cable at {without.ref!r}")
+                continue
         if isinstance(requirement, _BETWEEN_DEVICES):
             ends = (requirement.source, requirement.destination)
             unknown = [name for name in ends if name not in devices]

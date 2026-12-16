@@ -94,10 +94,14 @@ A good order is from top to bottom.
 |---|---|---|---|
 | `ccna-vlan-001` Department VLAN Deployment | beginner | 20 min | VLANs, access ports, a trunk, inter-VLAN routing |
 | `ccna-trunk-001` Trunk Configuration and Pruning | beginner | 15 min | Trunks between two switches, allowed VLANs |
+| `ccna-mgmt-001` Keys to the Switches | beginner | 20 min | A management VLAN and switch addresses |
 | `ccna-trunk-002` Inter-VLAN Routing with Router-on-a-Stick | intermediate | 25 min | Subinterfaces, 802.1Q tags, gateways |
+| `ccna-stp-001` A Ring Without a Storm | intermediate | 25 min | Spanning tree: root bridges, PortFast, BPDU guard |
 | `ccna-tshoot-001` Sales Cannot Be Reached | troubleshooting | 10 min | One VLAN fault |
 | `ccna-tshoot-002` Three Tickets, One Server | troubleshooting | 25 min | Three faults in a switched network |
+| `ccna-subnet-001` One Block, Four Networks | intermediate | 30 min | Subnetting with networks of different sizes |
 | `ccna-route-001` Connect Two Offices | intermediate | 20 min | Static routes |
+| `ccna-route-002` The Backup Line | intermediate | 20 min | Default routes, and backup routes with a higher distance |
 | `ccna-tshoot-003` Lost Between Offices | troubleshooting | 25 min | Three routing faults across three routers |
 | `ccna-ospf-001` Let the Routers Talk | intermediate | 25 min | OSPF neighbours, costs and a backup line |
 | `ccna-acl-001` Guests Keep Out | intermediate | 25 min | Access lists |

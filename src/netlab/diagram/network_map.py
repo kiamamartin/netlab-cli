@@ -54,6 +54,16 @@ class MapLink:
 
 
 @dataclass(frozen=True)
+class Drawing:
+    """A map, and where things are on it as (column, line)."""
+
+    lines: list[list[Cell]]
+    # The cells of a cable from one end to the other, by (device, port) it starts at.
+    cables: dict[tuple[str, str], list[tuple[int, int]]]
+    devices: dict[str, tuple[int, int]]  # the middle of the top of each box
+
+
+@dataclass(frozen=True)
 class _Sizes:
     gap: int  # between boxes
     side_gap: int  # between boxes with a cable between them
@@ -76,6 +86,7 @@ class _Map:
                       default=0)
         self.sizes = _Sizes(1, 3, 3) if compact else _Sizes(2, longest + 1, longest + 3)
         self.cells: dict[tuple[int, int], Cell] = {}
+        self.courses: dict[tuple[str, str], list[tuple[int, int]]] = {}
 
         self.row = self._rows()
         self.children: dict[str, list[str]] = {name: [] for name in self.devices}
@@ -264,9 +275,19 @@ class _Map:
             return _PLAIN, "", "cable"
         return (_SOLID, "●", "up") if link.up else (_DASHED, "○", "down")
 
-    def _path(self, link: MapLink, *points: tuple[int, int]) -> None:
-        """A cable through ``points``, each straight above or beside the last one."""
+    def _path(self, link: MapLink, start: str, *points: tuple[int, int]) -> None:
+        """A cable from ``start`` through ``points``, each straight above or beside the last."""
         line, _port, role = self._look(link)
+        course = [points[0]]
+        for (x1, y1), (x2, y2) in pairwise(points):
+            steps = max(abs(x2 - x1), abs(y2 - y1))
+            course += [
+                (x1 + (x2 - x1) * n // steps, y1 + (y2 - y1) * n // steps)
+                for n in range(1, steps + 1)
+            ]
+        end = link.destination if start == link.source else link.source
+        self.courses[start, link.port(start)] = course
+        self.courses[end, link.port(end)] = course[::-1]
         for (x1, y1), (x2, y2) in pairwise(points):
             if y1 == y2:
                 for x in range(min(x1, x2), max(x1, x2) + 1):
@@ -286,7 +307,7 @@ class _Map:
         if not self.compact:
             self._write(x + 2, y, link.port(device), "label")
 
-    def draw(self) -> list[list[Cell]]:
+    def draw(self) -> Drawing:
         rows = len(self.in_row)
         box_height = 3 if self.compact else 4
         ends = 1 if self.compact else 2
@@ -317,7 +338,7 @@ class _Map:
             row = self.row[link.source]
             track, port = track_row[row, number], box_top[row] - 1
             x1, x2 = (self.top_port[name, number] for name in link.ends)
-            self._path(link, (x1, port), (x1, track), (x2, track), (x2, port))
+            self._path(link, link.source, (x1, port), (x1, track), (x2, track), (x2, port))
         for number in self.bent:
             link = self.links[number]
             upper, lower = self._upper_lower(number)
@@ -326,10 +347,10 @@ class _Map:
             first = track_row[self.row[upper] + 1, number]
             last = track_row[self.row[lower], number]
             if first == last:
-                self._path(link, start, (start[0], first), (end[0], first), end)
+                self._path(link, upper, start, (start[0], first), (end[0], first), end)
             else:
                 self._path(
-                    link, start, (start[0], first), (gutter, first), (gutter, last),
+                    link, upper, start, (start[0], first), (gutter, first), (gutter, last),
                     (end[0], last), end,
                 )
                 gutter += 2
@@ -338,6 +359,7 @@ class _Map:
             x = self.top_port[lower, number]
             self._path(
                 self.links[number],
+                upper,
                 (x, box_top[self.row[upper]] + box_height),
                 (x, box_top[self.row[lower]] - 1),
             )
@@ -353,7 +375,16 @@ class _Map:
             self._box(name, box_top[self.row[name]], box_height)
         for pair, number in self.side.items():
             self._side_cable(pair, self.links[number], box_top)
-        return self._lines()
+        lines = self._lines()
+        first = min((x for x, _y in self.cells), default=0)
+        return Drawing(
+            lines,
+            {end: [(x - first, y) for x, y in way] for end, way in self.courses.items()},
+            {
+                name: (self.left[name] + self.width[name] // 2 - first, box_top[self.row[name]])
+                for name in self.devices
+            },
+        )
 
     def _box(self, name: str, top: int, height: int) -> None:
         device = self.devices[name]
@@ -378,7 +409,7 @@ class _Map:
         left, right = sorted(pair, key=self.left.__getitem__)
         top = box_top[self.row[left]]
         start, stop = self.left[left] + self.width[left], self.left[right] - 1
-        self._path(link, (start, top + 1), (stop, top + 1))
+        self._path(link, left, (start, top + 1), (stop, top + 1))
         _line, port, role = self._look(link)
         if port:
             self._write(start, top + 1, port, role)
@@ -400,14 +431,14 @@ class _Map:
         return lines
 
 
-def network_map(
+def draw_map(
     devices: Sequence[MapDevice],
     links: Sequence[MapLink],
     *,
     here: str | None = None,
     compact: bool = False,
-) -> list[list[Cell]]:
-    """Draw the network, one list of cells per line.
+) -> Drawing:
+    """Draw the network.
 
     ``here`` marks the device in use. ``compact`` leaves out device kinds and
     port names, for places with little room.
@@ -415,4 +446,4 @@ def network_map(
     return _Map(devices, links, here, compact).draw()
 
 
-__all__ = ["Cell", "MapDevice", "MapLink", "network_map"]
+__all__ = ["Cell", "Drawing", "MapDevice", "MapLink", "draw_map"]

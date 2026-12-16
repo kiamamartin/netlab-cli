@@ -11,7 +11,8 @@ passed as strings, Rich would read ``[brackets]`` in them as markup.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from itertools import groupby
 
 from rich import box
 from rich.console import Group, RenderableType
@@ -21,7 +22,7 @@ from rich.text import Text
 
 from netlab.cli import ui
 from netlab.diagram import render_diagram
-from netlab.diagram.network_map import MapDevice, MapLink, network_map
+from netlab.diagram.network_map import Cell, Drawing, MapDevice, MapLink, draw_map
 from netlab.grading.models import Assessment
 from netlab.network.state import NetworkState
 from netlab.scenarios.schema import Scenario
@@ -147,7 +148,7 @@ _MAP_STYLES = {
 }
 
 
-def _map_text(
+def _drawing(
     devices: Sequence[MapDevice],
     links: Sequence[MapLink],
     width: int,
@@ -155,18 +156,29 @@ def _map_text(
     *,
     here: str | None = None,
     compact: bool = False,
-) -> Text:
+) -> Drawing:
     """The map, without port names if it is too large with them."""
-    lines = network_map(devices, links, here=here, compact=compact)
-    too_wide = max(map(len, lines), default=0) > width
-    if not compact and (too_wide or (height is not None and len(lines) > height)):
-        lines = network_map(devices, links, here=here, compact=True)
+    drawing = draw_map(devices, links, here=here, compact=compact)
+    too_wide = max(map(len, drawing.lines), default=0) > width
+    if not compact and (too_wide or (height is not None and len(drawing.lines) > height)):
+        drawing = draw_map(devices, links, here=here, compact=True)
+    return drawing
+
+
+def map_text(
+    drawing: Drawing, over: Mapping[tuple[int, int], Cell] | None = None
+) -> Text:
+    """The map in colour. ``over`` has cells to draw on top: a character and its style."""
     text = Text(no_wrap=True)
-    for number, line in enumerate(lines):
-        if number:
+    for y, line in enumerate(drawing.lines):
+        if y:
             text.append("\n")
-        for character, role in line:
-            text.append(character, style=_MAP_STYLES.get(role, ""))
+        cells = [(character, _MAP_STYLES.get(role, "")) for character, role in line]
+        for (x, row), cell in (over or {}).items():
+            if row == y and x < len(cells):
+                cells[x] = cell
+        for style, run in groupby(cells, key=lambda cell: cell[1]):
+            text.append("".join(character for character, _style in run), style=style)
     return text
 
 
@@ -179,13 +191,13 @@ def lab_map(scenario: Scenario, width: int) -> Text | None:
         source, _, source_port = link.source.ref.rpartition(":")
         destination, _, destination_port = link.destination.ref.rpartition(":")
         links.append(MapLink(source, source_port, destination, destination_port))
-    text = _map_text(devices, links, width, compact=True)
+    text = map_text(_drawing(devices, links, width, compact=True))
     return text if max(map(len, text.plain.splitlines()), default=0) <= width else None
 
 
 def live_map(
     state: NetworkState, here: str, width: int, height: int | None = None
-) -> Text:
+) -> Drawing:
     """The network as it is now, with working and dead cables told apart."""
     devices = [
         MapDevice(device.node_id, device.device_type.value)
@@ -203,7 +215,7 @@ def live_map(
                 state.interface_is_up(one.device, one.interface),
             )
         )
-    return _map_text(devices, links, width, height, here=here)
+    return _drawing(devices, links, width, height, here=here)
 
 
 def welcome(scenario: Scenario, hostname: str, *, resumed: bool = False) -> None:

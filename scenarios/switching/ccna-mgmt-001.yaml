@@ -1,0 +1,181 @@
+# NetLab scenario: ccna-mgmt-001 — Keys to the Switches
+#
+#   PC-ADMIN --- SW1 ============= SW2 --- PC-A
+#                 |  trunk, VLAN 10
+#               SRV1
+#
+# The staff VLAN works and has to keep working. The student adds a management
+# VLAN with an address on each switch. Replacing the allowed VLANs of the trunk
+# instead of adding to them cuts the staff off, which costs the trunk checks.
+
+id: ccna-mgmt-001
+title: Keys to the Switches
+version: 1
+
+difficulty: beginner
+
+metadata:
+  estimated_minutes: 20
+  skills:
+    - management
+    - vlan
+    - trunking
+
+topology:
+  devices:
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+    - name: SW2
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+    - name: PC-ADMIN
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: SW1:Gi0/1
+      destination: SW2:Gi0/1
+    - source: SW1:Gi0/2
+      destination: SRV1:Ethernet0
+    - source: SW1:Gi0/3
+      destination: PC-ADMIN:Ethernet0
+    - source: SW2:Gi0/2
+      destination: PC-A:Ethernet0
+
+initial_state:
+  vlans:
+    - { device: SW1, vlan_id: 10, name: STAFF }
+    - { device: SW2, vlan_id: 10, name: STAFF }
+  interfaces:
+    - device: SW1
+      interface: GigabitEthernet0/1
+      description: To-SW2
+      switchport: { mode: trunk, allowed: "10" }
+    - device: SW1
+      interface: GigabitEthernet0/2
+      description: SRV1
+      switchport: { mode: access, access_vlan: 10 }
+    - device: SW2
+      interface: GigabitEthernet0/1
+      description: To-SW1
+      switchport: { mode: trunk, allowed: "10" }
+    - device: SW2
+      interface: GigabitEthernet0/2
+      description: PC-A
+      switchport: { mode: access, access_vlan: 10 }
+    - device: PC-ADMIN
+      interface: Ethernet0
+      ip: { address: 10.0.99.100, prefix: 24 }
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 192.168.10.100, prefix: 24 }
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 192.168.10.10, prefix: 24 }
+
+objectives:
+  - "The switches need addresses of their own, so that PC-ADMIN (10.0.99.100) can reach them. Keep that traffic apart from the staff, in VLAN 99 with the name MGMT, on both switches."
+  - Put the port of PC-ADMIN, SW1 Gi0/3, in VLAN 99 as an access port.
+  - "Give each switch an address on its interface for VLAN 99: 10.0.99.11/24 for SW1 and 10.0.99.12/24 for SW2."
+  - Let the trunk carry VLAN 99 as well. PC-A and SRV1 in VLAN 10 must keep working.
+  - Ping both switches from PC-ADMIN, and SRV1 (192.168.10.100) from PC-A.
+
+requirements:
+  - id: sw1-vlan99
+    category: Management VLAN
+    description: VLAN 99 must be named MGMT on SW1
+    points: 10
+    type: vlan_name
+    device: SW1
+    vlan_id: 99
+    name: MGMT
+
+  - id: sw2-vlan99
+    category: Management VLAN
+    description: VLAN 99 must be named MGMT on SW2
+    points: 10
+    type: vlan_name
+    device: SW2
+    vlan_id: 99
+    name: MGMT
+
+  - id: admin-port
+    category: Management VLAN
+    description: SW1 Gi0/3 must be an access port in VLAN 99
+    points: 10
+    type: access_vlan
+    device: SW1
+    interface: GigabitEthernet0/3
+    vlan_id: 99
+
+  - id: sw1-address
+    category: Switch Addresses
+    description: SW1 must have 10.0.99.11/24 on its interface for VLAN 99
+    points: 15
+    type: ip_address
+    device: SW1
+    interface: Vlan99
+    address: 10.0.99.11
+    prefix: 24
+
+  - id: sw2-address
+    category: Switch Addresses
+    description: SW2 must have 10.0.99.12/24 on its interface for VLAN 99
+    points: 15
+    type: ip_address
+    device: SW2
+    interface: Vlan99
+    address: 10.0.99.12
+    prefix: 24
+
+  - id: sw1-trunk
+    category: Trunking
+    description: SW1 Gi0/1 must allow exactly VLANs 10 and 99
+    points: 10
+    type: trunk_allowed_vlans
+    device: SW1
+    interface: GigabitEthernet0/1
+    vlans: [10, 99]
+
+  - id: sw2-trunk
+    category: Trunking
+    description: SW2 Gi0/1 must allow exactly VLANs 10 and 99
+    points: 10
+    type: trunk_allowed_vlans
+    device: SW2
+    interface: GigabitEthernet0/1
+    vlans: [10, 99]
+
+  - id: sw1-reaches-admin
+    category: Connectivity
+    description: SW1 must reach PC-ADMIN
+    points: 10
+    type: connectivity
+    source: SW1
+    destination: PC-ADMIN
+
+  - id: sw2-reaches-admin
+    category: Connectivity
+    description: SW2 must reach PC-ADMIN
+    points: 10
+    type: connectivity
+    source: SW2
+    destination: PC-ADMIN
+
+grading:
+  total: 100

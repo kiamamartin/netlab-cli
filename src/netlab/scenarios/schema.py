@@ -50,6 +50,7 @@ class SkillTag(StrEnum):
     ACCESS_LISTS = "access-lists"
     DHCP = "dhcp"
     OSPF = "ospf"
+    SPANNING_TREE = "spanning-tree"
     NAT = "nat"
     DEFAULT_GATEWAY = "default-gateway"
     MANAGEMENT = "management"
@@ -444,20 +445,29 @@ class SubinterfaceEncapsulationRequirement(RequirementBase):
 
 
 class StaticRouteRequirement(RequirementBase):
-    """A static route on a router, in use in its routing table."""
+    """A static route on a router, in use in its routing table.
+
+    ``without`` names one end of a cable and makes it a backup route: in use
+    once that cable is gone, and not before.
+    """
 
     type: Literal["static_route"] = "static_route"
     device: str
     network: IPv4Network
     next_hop: IPv4Address
+    without: EndpointSpec | None = None
 
 
 class ConnectivityRequirement(RequirementBase):
-    """One device can reach another, however the student achieved it."""
+    """One device can reach another, however the student achieved it.
+
+    With ``without``, one end of a cable, it has to work with that cable gone.
+    """
 
     type: Literal["connectivity"] = "connectivity"
     source: str
     destination: str
+    without: EndpointSpec | None = None
 
 
 class DhcpClientRequirement(RequirementBase):
@@ -498,6 +508,30 @@ class OspfPassiveRequirement(RequirementBase):
     """An interface that OSPF advertises without looking for neighbours."""
 
     type: Literal["ospf_passive"] = "ospf_passive"
+    device: str
+    interface: str
+
+    @field_validator("interface", mode="after")
+    @classmethod
+    def _canonical(cls, value: str) -> str:
+        try:
+            return canonical_interface_name(value)
+        except Exception as exc:
+            raise ValueError(str(exc)) from exc
+
+
+class StpRootRequirement(RequirementBase):
+    """A switch that was made the spanning-tree root of a VLAN."""
+
+    type: Literal["stp_root"] = "stp_root"
+    device: str
+    vlan_id: int = Field(ge=MIN_VLAN, le=MAX_VLAN)
+
+
+class StpEdgeRequirement(RequirementBase):
+    """A switch port for a host: PortFast, and BPDU guard against switches."""
+
+    type: Literal["stp_edge"] = "stp_edge"
     device: str
     interface: str
 
@@ -580,6 +614,8 @@ Requirement = Annotated[
     | OspfNeighborRequirement
     | OspfRouteRequirement
     | OspfPassiveRequirement
+    | StpRootRequirement
+    | StpEdgeRequirement
     | NatSourceRequirement
     | NatPublishedRequirement,
     Field(discriminator="type"),

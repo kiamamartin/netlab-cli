@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from netlab.cli import panels
-from netlab.diagram.network_map import MapDevice, MapLink, network_map
+from netlab.diagram.network_map import MapDevice, MapLink, draw_map
 from netlab.scenarios import build_initial_state, load_scenario_file
 
 LABS = sorted((Path(__file__).parents[2] / "scenarios").rglob("*.yaml"))
@@ -16,7 +16,7 @@ LABS = sorted((Path(__file__).parents[2] / "scenarios").rglob("*.yaml"))
 def _draw(
     devices: list[tuple[str, str]], links: list[MapLink], **options: object
 ) -> list[str]:
-    lines = network_map([MapDevice(*d) for d in devices], links, **options)  # type: ignore[arg-type]
+    lines = draw_map([MapDevice(*d) for d in devices], links, **options).lines  # type: ignore[arg-type]
     return ["".join(character for character, _role in line).rstrip() for line in lines]
 
 
@@ -91,7 +91,7 @@ def test_every_lab_fits(path: Path) -> None:
     """With port names in a window of 80 columns, and on the start screen."""
     lab = load_scenario_file(path)
     state = build_initial_state(lab)
-    drawing = panels.live_map(state, lab.topology.devices[0].name, 80).plain
+    drawing = panels.map_text(panels.live_map(state, lab.topology.devices[0].name, 80)).plain
     assert max(map(len, drawing.splitlines())) <= 80
     assert "router" in drawing or "switch" in drawing  # not the compact one
     assert drawing.count("●") + drawing.count("○") == 2 * len(lab.topology.links)

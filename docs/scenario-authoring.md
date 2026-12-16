@@ -107,15 +107,17 @@ without output, so a typo is reported instead of becoming a hidden fault.
 | `host_ip` | `device`, `interface`, `address`, `prefix` | End-host interface IPv4 |
 | `host_gateway` | `device`, `gateway` | End-host default gateway |
 | `subinterface_encapsulation` | `device`, `interface`, `vlan_id` | 802.1Q tag on a router subinterface |
-| `static_route` | `device`, `network` (`192.168.20.0/24`), `next_hop` | Route is in the router's routing table; half the points if it is configured but not in use |
+| `static_route` | `device`, `network` (`192.168.20.0/24`), `next_hop`, optional `without` | Route is in the router's routing table; half the points if it is configured but not in use. With `without` (`R1:Gi0/0/0`), a backup route: in use only when the cable there is gone; half if it is always in use |
 | `access_policy` | `source`, `destination` (a PC or server), `deny`, optional `allow`; lists of `icmp`, `tcp/<port>`, `udp/<port>` | An access list stops everything in `deny` and nothing in `allow`; half if only partly. Traffic that fails for another reason does not count as stopped |
 | `nat_source` | `source`, `destination`, `first_address`, optional `last_address` | `destination` sees `source` with an address in this range; half if it is translated to another one |
 | `nat_published` | `source`, `destination`, `address` | `source` gets an answer from `destination` at this translated address |
 | `ospf_neighbor` | `device`, `neighbor` (routers) | The two are OSPF neighbours |
 | `ospf_route` | `device`, `network`, optional `next_hop` | Router learned the network by OSPF, and only by way of `next_hop` if given; half if by another path |
 | `ospf_passive` | `device`, `interface` | Interface takes part in OSPF and is passive |
+| `stp_root` | `device` (a switch), `vlan_id` | Switch is the spanning-tree root of the VLAN because of its priority. Being the root by address alone earns nothing |
+| `stp_edge` | `device` (a switch), `interface` | Port has PortFast and BPDU guard; half with one of them |
 | `dhcp_client` | `device`, `first_address`, `last_address`, `gateway`, optional `dns_server` | Host has an address from DHCP in this range with these settings; half if a setting is wrong |
-| `connectivity` | `source`, `destination` (a PC or server) | `source` gets a ping reply from `destination` |
+| `connectivity` | `source`, `destination` (a PC or server), optional `without` | `source` gets a ping reply from `destination`; with `without` (`R1:Gi0/0/0`), also when the cable there is pulled out |
 
 `connectivity` grades the outcome, whatever addresses or VLANs the student chose, and is all or
 nothing. Pair it with specific requirements so that a nearly finished lab still earns points:
