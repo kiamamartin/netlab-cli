@@ -16,7 +16,10 @@ A router with ``ip nat`` changes addresses between its inside and outside. On
 the way in that happens after the access list and before routing; on the way out
 after routing and before the access list.
 
-Not modelled: spanning tree (a loop is simply walked once), DTP (a port with no
+Frames are flooded over ports that spanning tree blocks as well. That arrives at
+the same devices, because the tree joins every switch.
+
+Not modelled: DTP (a port with no
 mode set is an access port, decision B8) and proxy ARP.
 """
 
@@ -425,6 +428,9 @@ def _why_down(state: NetworkState, device: Device, interface: Interface) -> str:
     other_port = other.get_interface(far_end.interface)
     if not other_port.admin_enabled:
         return f"{_label(other, other_port)} is shut down"
+    for guarded, at in ((device, port), (other, other_port)):
+        if state.topology.err_disabled(guarded.node_id, at.name):
+            return f"BPDU guard took {_label(guarded, at)} down: there is a switch behind it"
     return f"the link between {_label(device, port)} and {_label(other, other_port)} is down"
 
 

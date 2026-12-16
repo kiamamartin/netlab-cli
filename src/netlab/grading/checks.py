@@ -140,6 +140,9 @@ def _down_reason(state: NetworkState, hostname: str, name: str) -> str | None:
             f"the other end of the link, {far_end.device} {far_end.interface}, "
             "is shut down"
         )
+    for end, name in ((hostname, port), (far_end.device, far_end.interface)):
+        if state.topology.err_disabled(end, name):
+            return f"BPDU guard took {end} {name} down: there is a switch behind it"
     return "the link is down"
 
 

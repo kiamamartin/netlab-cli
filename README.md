@@ -132,13 +132,13 @@ Sessions and scores are kept in `~/.local/share/netlab/sessions/` on your comput
 
 | Area | Supported |
 |---|---|
-| Switching | VLANs, access ports, 802.1Q trunks with native and allowed VLANs |
+| Switching | VLANs, access ports, 802.1Q trunks with native and allowed VLANs, spanning tree |
 | Routing | Connected, static, default and backup routes; OSPF in one area; router-on-a-stick |
 | Security | Standard and extended access lists, numbered and named |
 | Services | DHCP server, relay and clients; static NAT, pools and PAT |
 | Testing | `ping`, `telnet` to a port, and `show` commands |
 
-Not simulated yet: spanning tree, EtherChannel, OSPF between areas, other routing protocols,
+Not simulated yet: EtherChannel, OSPF between areas, other routing protocols,
 IPv6, MAC and ARP tables, and traffic counters. NetLab teaches how configuration changes behaviour; it does not
 copy every detail of IOS.
 
@@ -180,7 +180,7 @@ Early design documents are kept in [docs/history](docs/history/README.md).
 ## Roadmap
 
 - More labs, including a second exam.
-- More of the CCNA: spanning tree and EtherChannel.
+- A spanning tree lab, then EtherChannel.
 - An optional AI instructor that explains results. It will never grade or change the network.
 - Running labs on Cisco Modeling Labs or real devices.
 

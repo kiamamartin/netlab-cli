@@ -13,6 +13,7 @@ from netlab.core.errors import InvalidInputError
 from netlab.devices.base import Device
 from netlab.devices.interface import format_vlan_list
 from netlab.devices.switch import Switch
+from netlab.network.spanning_tree import blocked_vlans
 from netlab.network.state import NetworkState
 
 
@@ -114,5 +115,6 @@ def show_interfaces_trunk(state: NetworkState, device: Device) -> str:
         short = interface.short_name
         active = sorted(set(interface.allowed_vlans) & set(device.vlans))
         second.append(f"{short:<11} {format_vlan_list(active) or 'none'}")
-        third.append(f"{short:<11} {format_vlan_list(active) or 'none'}")
+        forwarding = set(active) - blocked_vlans(state, device, interface)
+        third.append(f"{short:<11} {format_vlan_list(forwarding) or 'none'}")
     return "\n".join([header, *first, second_header, *second, third_header, *third])

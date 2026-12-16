@@ -10,6 +10,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 - `netlab tui` without a lab opens a start screen with the NetLab logo and your overall
   progress: every lab with its level and score, and what the chosen one is about. Leaving a lab leads back to it.
 - A troubleshooting lab with four OSPF and NAT faults, `ccna-tshoot-005`.
+- Spanning tree on switches, per VLAN: `spanning-tree vlan` with `priority` or `root primary`,
+  costs, PortFast and BPDU guard, and `show spanning-tree`. `show interfaces trunk` leaves
+  blocked VLANs out of its last list.
 
 ### Fixed
 - Hints no longer ask for OSPF on a line where neither side uses it, such as the one to a

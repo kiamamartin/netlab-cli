@@ -127,6 +127,7 @@ The last 100 accepted commands are remembered until the session ends.
 | `show ip interface brief` | all | Addresses and state, one line each |
 | `show vlan brief` | switches | VLANs and their ports. Trunks are listed under their native VLAN |
 | `show interfaces trunk` | switches | Trunks, with their native and allowed VLANs |
+| `show spanning-tree [vlan <id>]` | switches | Root bridge, and the role, state and cost of each working port, per VLAN. No timers |
 | `show ip route` | routers | Connected, local, static and OSPF routes in use. A route whose next hop cannot be reached is left out |
 | `show ip ospf neighbor` | routers | OSPF neighbours and their role on the link. No timers |
 | `show ip ospf interface brief` | routers | Interfaces that take part in OSPF, with area, cost and number of neighbours |
@@ -151,6 +152,11 @@ The last 100 accepted commands are remembered until the session ends.
 | `hostname <name>` | all | Rename the device |
 | `interface <interface>` | all | Configure an interface; `gi0/1` and `gi 0/1` both work. Creates subinterfaces, loopbacks and VLAN interfaces |
 | `vlan <id>` | switches | Create or configure a VLAN. `no` deletes it; its ports keep the assignment |
+| `spanning-tree vlan <list> priority <n>` | switches | The lowest priority becomes the root; steps of 4096, default 32768 |
+| `spanning-tree vlan <list> root primary\|secondary` | switches | Set a priority low enough to win now, or 28672 for the runner-up |
+| `spanning-tree mode pvst\|rapid-pvst` | switches | Changes what `show` says; both converge at once here |
+| `spanning-tree portfast default` | switches | PortFast on every port that is not a trunk |
+| `spanning-tree portfast bpduguard default` | switches | BPDU guard on every PortFast port |
 | `ip route <network> <mask> <next-hop> [<distance>]` | routers | Add a static route. `0.0.0.0 0.0.0.0` is the default route, and a higher distance makes a backup. `no` removes the routes that match |
 | `ip nat inside source static <inside> <outside>` | routers | Give one host its own outside address, in both directions |
 | `ip nat pool <name> <first> <last> netmask <mask>` | routers | Outside addresses to hand out; `prefix-length <n>` works too |
@@ -179,8 +185,11 @@ The last 100 accepted commands are remembered until the session ends.
 | `switchport trunk allowed vlan <list>` | switches | Allowed VLANs. Also `all`, `add`, `remove` and `except` |
 | `switchport trunk native vlan <id>` | switches | Native VLAN |
 | `switchport trunk encapsulation dot1q\|isl\|negotiate` | switches | Trunk encapsulation, before or after the mode |
+| `spanning-tree cost <cost>` | switches | Cost of reaching the root through this port. `spanning-tree vlan <list> cost <cost>` goes first |
+| `spanning-tree portfast [disable]` | switches | Mark a port with a PC behind it. Ignored on trunks |
+| `spanning-tree bpduguard enable\|disable` | switches | Take the port down when a switch is behind it |
 
-`no` in front of a `switchport` command restores the default.
+`no` in front of a `switchport` or `spanning-tree` command restores the default.
 
 ### VLAN configuration
 
@@ -261,6 +270,9 @@ Hosts are set up directly at the prompt, in user or privileged EXEC:
 
 - **Interfaces:** no counters, MAC addresses or speeds.
 - **Routes:** a next hop is required; exit interfaces are not supported.
+- **Spanning tree:** always on and always converged: no timers, learning state or port priorities, and
+  no root guard, loop guard or MST. Without MAC addresses, the first switch of the lab wins a tie.
+  Ports that BPDU guard took down recover once the switch behind them is gone.
 - **NAT:** no port forwarding (`static tcp`), `ip nat outside source`, timeouts or counters.
 - **OSPF:** no routes between areas, so keep everything in one. The router with the highest ID is
   always the DR. No priorities, timers or authentication, and no `ip ospf <process> area <n>`.

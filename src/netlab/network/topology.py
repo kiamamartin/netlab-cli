@@ -110,9 +110,30 @@ class Topology(BaseModel):
         link = self.link_for(hostname, iface.name)
         if link is None or link.status != LinkStatus.UP:
             return False
+        ends = (link.source, link.destination)
         return all(
-            self.device(end.device).get_interface(end.interface).admin_enabled
-            for end in (link.source, link.destination)
+            self.device(end.device).get_interface(end.interface).admin_enabled for end in ends
+        ) and not any(self.err_disabled(end.device, end.interface) for end in ends)
+
+    def err_disabled(self, hostname: str, interface: str) -> bool:
+        """Whether BPDU guard keeps the port down because a switch is behind it.
+
+        Derived like the rest, so the port recovers once the cause is gone; a
+        real one also needs ``shutdown`` and ``no shutdown``.
+        """
+        device = self.device(hostname)
+        port = device.get_interface(interface)
+        link = self.link_for(hostname, port.name)
+        if not isinstance(device, Switch) or link is None or not device.has_bpdu_guard(port):
+            return False
+        far_end = self.connected_endpoint(hostname, port.name)
+        assert far_end is not None
+        other = self.device(far_end.device)
+        return (
+            isinstance(other, Switch)
+            and link.status == LinkStatus.UP
+            and port.admin_enabled
+            and other.get_interface(far_end.interface).admin_enabled
         )
 
     def _vlan_is_live(self, device: Device, vlan_id: int) -> bool:

@@ -173,6 +173,12 @@ class Interface(BaseModel):
 
     nat: Literal["inside", "outside"] | None = None  # side of address translation
 
+    # Spanning tree (switches); None: the default of the switch, or from the speed
+    stp_cost: int | None = Field(default=None, ge=1, le=200_000_000)
+    stp_vlan_costs: dict[int, int] = Field(default_factory=dict)  # goes before stp_cost
+    portfast: bool | None = None
+    bpduguard: bool | None = None
+
     # Subinterface state (routers)
     parent: str | None = None  # canonical name of the physical parent
     encapsulation_vlan: int | None = Field(default=None, ge=MIN_VLAN, le=MAX_VLAN)

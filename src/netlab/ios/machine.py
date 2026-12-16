@@ -52,6 +52,7 @@ from netlab.ios.errors import render_error
 from netlab.ios.nat import NatConfigMixin
 from netlab.ios.ospf import OspfConfigMixin
 from netlab.ios.parser import CommandRegistry
+from netlab.ios.stp import SpanningTreeMixin
 from netlab.ios.transitions import SessionExit, exit_target, prompt_for
 from netlab.network.reachability import Traffic, remember_translations
 from netlab.network.state import NetworkState
@@ -502,6 +503,7 @@ class _TerminalEditor:
 class CliSession(
     DeviceConfigMixin,
     SwitchConfigMixin,
+    SpanningTreeMixin,
     RouterConfigMixin,
     DhcpConfigMixin,
     OspfConfigMixin,
@@ -1110,6 +1112,23 @@ class CliSession(
                     "no switchport trunk encapsulation":
                         self.cmd_no_switchport_trunk_encapsulation,
                     "no switchport trunk native vlan": self.cmd_no_switchport_trunk_native,
+                    # Spanning tree
+                    "spanning-tree mode": self.cmd_stp_mode,
+                    "no spanning-tree mode": self.cmd_no_stp_mode,
+                    "spanning-tree vlan": self.cmd_stp_vlan,
+                    "no spanning-tree vlan": self.cmd_no_stp_vlan,
+                    "spanning-tree portfast default": self.cmd_stp_portfast_default,
+                    "no spanning-tree portfast default": self.cmd_no_stp_portfast_default,
+                    "spanning-tree portfast bpduguard default": self.cmd_stp_bpduguard_default,
+                    "no spanning-tree portfast bpduguard default":
+                        self.cmd_no_stp_bpduguard_default,
+                    "spanning-tree cost": self.cmd_stp_cost,
+                    "no spanning-tree cost": self.cmd_no_stp_cost,
+                    "spanning-tree portfast": self.cmd_stp_portfast,
+                    "no spanning-tree portfast": self.cmd_no_stp_portfast,
+                    "spanning-tree bpduguard": self.cmd_stp_bpduguard,
+                    "no spanning-tree bpduguard": self.cmd_no_stp_bpduguard,
+                    "show spanning-tree": self.cmd_show_spanning_tree,
                 }
             )
         if isinstance(self._device, Router):

@@ -26,7 +26,11 @@ def _config_lines(device: Device) -> list[str]:
     Shared by ``show running-config`` and ``show startup-config`` so both
     render the same configuration language.
     """
+    from netlab.ios import stp  # here, because netlab.ios imports this module
+
     lines = [f"hostname {device.hostname}"]
+    if isinstance(device, Switch):
+        lines.extend(stp.config_lines(device))
     for name in device.interface_names:
         interface = device.get_interface(name)
         lines.append(f"interface {name}")
@@ -69,6 +73,8 @@ def _config_lines(device: Device) -> list[str]:
             lines.append(f" ip nat {interface.nat}")
         if interface.ospf_cost is not None:
             lines.append(f" ip ospf cost {interface.ospf_cost}")
+        if isinstance(device, Switch):
+            lines.extend(stp.interface_config_lines(interface))
     if isinstance(device, Host) and device.default_gateway and not device.uses_dhcp:
         lines.append(f"ip default-gateway {device.default_gateway}")
     if isinstance(device, Router):
@@ -119,6 +125,8 @@ def show_interfaces(state: NetworkState, device: Device, only: str | None = None
         head = f"{interface.name} is {status}, line protocol is {protocol}"
         if isinstance(device, Switch):
             reason = {"up": "connected", "down": "notconnect"}.get(status, "disabled")
+            if state.topology.err_disabled(device.node_id, name):
+                reason = "err-disabled"
             head += f" ({reason})"
         lines = [head]
         if interface.description:
