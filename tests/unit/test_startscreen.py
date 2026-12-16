@@ -305,3 +305,14 @@ class TestCommand:
 
     def test_without_a_terminal_a_lab_is_still_required(self) -> None:
         assert "missing scenario id" in self._tui(code=2)
+
+
+def test_the_chosen_lab_is_drawn() -> None:
+    app = _app(selected="ccna-route-001")
+
+    async def script(pilot: Pilot) -> None:
+        shown = _screen(app)
+        assert "╭────╮   ╭────╮" in shown
+        assert "│PC-A│   │PC-B│" in shown
+
+    _drive(app, script)

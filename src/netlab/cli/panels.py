@@ -21,7 +21,9 @@ from rich.text import Text
 
 from netlab.cli import ui
 from netlab.diagram import render_diagram
+from netlab.diagram.network_map import MapDevice, MapLink, network_map
 from netlab.grading.models import Assessment
+from netlab.network.state import NetworkState
 from netlab.scenarios.schema import Scenario
 
 MIN_WIDTH = 80
@@ -127,6 +129,77 @@ def _diagram(scenario: Scenario) -> Text:
         # Wrapped, the drawing would be unreadable.
         return Text(f"Too wide to draw here: netlab devices --scenario-id {scenario.id}")
     return Text(text)
+
+
+_MAP_STYLES = {
+    "up": "green",
+    "down": "red",
+    "cable": "grey62",
+    "label": "dim",
+    "router": "cyan",
+    "switch": "blue",
+    "host": "",
+    "here": "bold yellow",
+    "router name": "bold",
+    "switch name": "bold",
+    "host name": "bold",
+    "here name": "bold yellow",
+}
+
+
+def _map_text(
+    devices: Sequence[MapDevice],
+    links: Sequence[MapLink],
+    width: int,
+    *,
+    here: str | None = None,
+    compact: bool = False,
+) -> Text:
+    """The map, without port names if it is wider than ``width`` with them."""
+    lines = network_map(devices, links, here=here, compact=compact)
+    if not compact and max(map(len, lines), default=0) > width:
+        lines = network_map(devices, links, here=here, compact=True)
+    text = Text(no_wrap=True)
+    for number, line in enumerate(lines):
+        if number:
+            text.append("\n")
+        for character, role in line:
+            text.append(character, style=_MAP_STYLES.get(role, ""))
+    return text
+
+
+def lab_map(scenario: Scenario, width: int) -> Text | None:
+    """The network of a lab that is not open, or ``None`` if it is too wide."""
+    topology = scenario.topology
+    devices = [MapDevice(device.name, device.type.value) for device in topology.devices]
+    links = []
+    for link in topology.links:
+        source, _, source_port = link.source.ref.rpartition(":")
+        destination, _, destination_port = link.destination.ref.rpartition(":")
+        links.append(MapLink(source, source_port, destination, destination_port))
+    text = _map_text(devices, links, width, compact=True)
+    return text if max(map(len, text.plain.splitlines()), default=0) <= width else None
+
+
+def live_map(state: NetworkState, here: str, width: int) -> Text:
+    """The network as it is now, with working and dead cables told apart."""
+    devices = [
+        MapDevice(device.node_id, device.device_type.value)
+        for device in state.topology.devices.values()
+    ]
+    links = []
+    for link in state.topology.links:
+        one, other = link.source, link.destination
+        links.append(
+            MapLink(
+                one.device,
+                state.get_interface(one.device, one.interface).short_name,
+                other.device,
+                state.get_interface(other.device, other.interface).short_name,
+                state.interface_is_up(one.device, one.interface),
+            )
+        )
+    return _map_text(devices, links, width, here=here)
 
 
 def welcome(scenario: Scenario, hostname: str, *, resumed: bool = False) -> None:

@@ -57,7 +57,7 @@ clear it. Each check in a troubleshooting lab counts towards the topic Troublesh
 `netlab tui` opens the start screen. Each lab has a light: ○ not started, yellow for started, green
 for complete and red for unreadable progress. `↑` and `↓` choose, `Enter` opens the lab or continues
 it, and `q` quits. From 116 columns, a panel shows the topics,
-devices and objectives of the chosen lab. Leaving a lab leads back to the list, unless it was opened
+devices, network map and objectives of the chosen lab. Leaving a lab leads back to the list, unless it was opened
 with `netlab tui <lab>`. `TEXTUAL_ANIMATIONS=none` switches the moving parts off.
 
 A lab shows the network (● working link, ○ down), the objectives and the console together.
@@ -69,6 +69,7 @@ A lab shows the network (● working link, ○ down), the objectives and the con
 | `F3` | Show or hide the side panels. They start hidden below 116 columns |
 | `F4` | Show the objectives in the console, for when the panel is hidden or too short |
 | `F5` / `F6` | Submit / submit with hints. The last score stays on screen |
+| `F7` | Map of the network: green cables are up, red dashed ones down. Opens on the current state; `Esc` or `F7` closes it and the arrow keys scroll. Windows too narrow for port names get a smaller map without them |
 | `Page Up` / `Page Down` | Scroll the console |
 | `Ctrl-Q` | Quit; progress is saved |
 

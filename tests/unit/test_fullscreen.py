@@ -15,7 +15,7 @@ from textual.widgets import Static
 from typer.testing import CliRunner
 
 from netlab.cli import app as cli
-from netlab.cli.fullscreen import CommandInput, DevicePicker, LabApp
+from netlab.cli.fullscreen import CommandInput, DevicePicker, LabApp, MapScreen
 from netlab.core.errors import NetLabError
 from netlab.persistence import has_session, load_session, save_session, session_lock
 from netlab.scenarios import build_initial_state, load_scenario_file
@@ -427,5 +427,48 @@ class TestLastResult:
             await submit(pilot)
             assert "20 / 100" in _text(app, "#score")
             assert "✓ VLAN Configuration 20/20" in _text(app, "#result")
+
+        _drive(app, script)
+
+
+class TestMap:
+    @pytest.mark.parametrize("key", ["escape", "f7"])
+    def test_open_and_leave(self, key: str) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            await pilot.press("f7")
+            await pilot.pause()
+            assert isinstance(app.screen, MapScreen)
+            # Neither another function key nor a resize may disturb the map.
+            await pilot.press("f2")
+            await pilot.resize_terminal(80, 24)
+            await pilot.pause()
+            assert isinstance(app.screen, MapScreen)
+            await pilot.press(key)
+            await pilot.pause()
+            assert len(app.screen_stack) == 1
+            assert app.query_one(CommandInput).has_focus
+
+        _drive(app, script)
+
+    def test_it_follows_the_commands(self) -> None:
+        app = _app()
+
+        async def drawn(pilot: Pilot) -> str:
+            await pilot.press("f7")
+            await pilot.pause()
+            text = app.screen.query_one("#map", Static).render()
+            await pilot.press("escape")
+            await pilot.pause()
+            return str(text)
+
+        async def script(pilot: Pilot) -> None:
+            await _type(pilot, "enable", "configure terminal", "interface gi0/2")
+            before = await drawn(pilot)
+            await _type(pilot, "shutdown")
+            after = await drawn(pilot)
+            assert "▶ SW1" in before and "Gi0/2" in before
+            assert before.count("○") == 0 and after.count("○") == 2
 
         _drive(app, script)

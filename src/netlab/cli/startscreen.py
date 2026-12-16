@@ -74,6 +74,7 @@ _FRAME = 0.03  # seconds
 # and the width below which even the small one needs the line for itself.
 _ROOMY_WIDTH, _ROOMY_HEIGHT = 100, 30
 _MIN_WIDTH_FOR_STATS = 70
+_MAP_WIDTH = 40  # what #details leaves next to its border, padding and scrollbar
 
 
 def _blend(share: float) -> str:
@@ -321,7 +322,9 @@ def _about(lab: Scenario, score: Score) -> Group:
     for objective in lab.objectives:
         goals.add_row(Text("•", style="dim"), Text(objective))
     heading = [Text("\nObjectives", style="bold")] if lab.objectives else []
-    return Group(facts, *heading, goals)
+    network = panels.lab_map(lab, _MAP_WIDTH)
+    drawing = [Text(), network] if network is not None else []
+    return Group(facts, *drawing, *heading, goals)
 
 
 __all__ = ["LEARNING_ORDER", "Score", "StartApp"]

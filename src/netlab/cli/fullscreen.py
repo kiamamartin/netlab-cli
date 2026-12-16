@@ -17,7 +17,7 @@ from rich.text import Text
 from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Horizontal, ScrollableContainer, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Footer, Input, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
@@ -135,6 +135,50 @@ class DevicePicker(ModalScreen[str | None]):
         self.dismiss(event.option.id)
 
 
+class MapScreen(ModalScreen[None]):
+    """The network as a drawing, as it was when the map was opened."""
+
+    BINDINGS = [Binding("escape,f7", "dismiss(None)", "Back to the lab", priority=True)]
+    # No frame: the largest lab needs all 80 columns of a small window.
+    CSS = """
+    MapScreen { background: $background; }
+    #map-title, #map-key { height: 1; width: 1fr; background: $panel; }
+    #map-area { height: 1fr; align: center middle; }
+    #map { width: auto; height: auto; }
+    """
+
+    def __init__(self, title: str, state: NetworkState, here: str) -> None:
+        super().__init__()
+        self._title = title
+        self._state = state
+        self._here = here
+
+    def compose(self) -> ComposeResult:
+        yield Static(
+            Text(f" {self._title}", style="bold", overflow="ellipsis", no_wrap=True),
+            id="map-title",
+        )
+        with ScrollableContainer(id="map-area"):
+            yield Static(id="map")
+        yield Static(
+            Text.assemble(
+                (" ●━━● ", "green"), "up  ",
+                (" ○╌╌○ ", "red"), "down  ",
+                (" ▶ ", "bold yellow"), "your device",
+            ),
+            id="map-key",
+        )
+        yield Footer()
+
+    def on_mount(self) -> None:
+        self.query_one("#map-area").focus()  # so that the arrow keys scroll
+
+    def on_resize(self, event: events.Resize) -> None:
+        self.query_one("#map", Static).update(
+            panels.live_map(self._state, self._here, event.size.width)
+        )
+
+
 class LabApp(App[None]):
     """One lab on one screen. ``run`` returns when the student leaves."""
 
@@ -143,10 +187,11 @@ class LabApp(App[None]):
         Binding("f1", "help", "Help", priority=True),
         Binding("f2", "pick_device", "Devices", priority=True),
         Binding("f3", "toggle_side", "Panels", priority=True),
-        # Named in the panel title and by F1: the footer is full at 80 columns.
+        # F4 and F7 are named in the panel titles and by F1: the footer is full at 80 columns.
         Binding("f4", "show_objectives", show=False, priority=True),
         Binding("f5", "submit(False)", "Submit", priority=True),
         Binding("f6", "submit(True)", "Hints", priority=True),
+        Binding("f7", "show_map", show=False, priority=True),
         Binding("pageup", "scroll_log(-1)", "Scroll", key_display="pgup/dn", priority=True),
         Binding("pagedown", "scroll_log(1)", show=False, priority=True),
         Binding("ctrl+q", "quit", "Quit", priority=True),
@@ -224,7 +269,7 @@ class LabApp(App[None]):
         yield Footer()
 
     def on_mount(self) -> None:
-        self.query_one("#network").border_title = "Network"
+        self.query_one("#network").border_title = "Network · F7 map"
         self.query_one("#result").border_title = "Last submit"
         for panel in self.query("#objectives"):
             panel.border_title = "Objectives · F4"
@@ -365,12 +410,14 @@ class LabApp(App[None]):
     # --- Keys --------------------------------------------------------------------
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
-        """While the device picker is open, only its own keys and quitting work."""
+        """While the device picker or the map is open, only its own keys and quitting work."""
         return len(self.screen_stack) == 1 or action == "quit"
 
     def action_help(self) -> None:
         self.run_command("help")
-        self.console_log.write(Text("F4 shows the objectives of this lab.", style="dim"))
+        self.console_log.write(
+            Text("F4 shows the objectives of this lab, F7 a map of its network.", style="dim")
+        )
 
     def action_pick_device(self) -> None:
         def connect(node_id: str | None) -> None:
@@ -378,6 +425,10 @@ class LabApp(App[None]):
                 self.run_command(f"connect {node_id}")
 
         self.push_screen(DevicePicker(self.session, self.state), connect)
+
+    def action_show_map(self) -> None:
+        title = f"{self.scenario.id} · {self.scenario.title}"
+        self.push_screen(MapScreen(title, self.state, self.session.device.node_id))
 
     def action_submit(self, hints: bool) -> None:
         """Grade from any mode; the ``submit`` command needs privileged EXEC."""
@@ -402,4 +453,4 @@ class LabApp(App[None]):
             self.console_log.scroll_page_down(animate=False)
 
 
-__all__ = ["CommandInput", "DevicePicker", "LabApp"]
+__all__ = ["CommandInput", "DevicePicker", "LabApp", "MapScreen"]

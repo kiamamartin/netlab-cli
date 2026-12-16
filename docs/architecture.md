@@ -35,7 +35,7 @@ commands → parser → handlers → NetworkState ─┬→ show, ping, telnet
 | `netlab.grading` | Checks, scoring and the plain-text report. See [Grading](grading.md) |
 | `netlab.persistence` | Saved sessions (JSON) and the lock that keeps a lab open only once |
 | `netlab.telemetry` | Submit history (SQLite) and topics, for `netlab progress` |
-| `netlab.diagram` | ASCII topology diagrams |
+| `netlab.diagram` | ASCII topology diagrams, and the network maps of the full-screen app (`network_map`) |
 | `netlab.cli` | The `netlab` commands (`app`), messages (`ui`), framed screens (`panels`) and the full-screen app (`startscreen`, `fullscreen`) |
 
 ## Domain
