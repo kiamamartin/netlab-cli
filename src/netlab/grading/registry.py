@@ -26,6 +26,7 @@ from netlab.grading.checks import (
     check_ospf_neighbor,
     check_ospf_passive,
     check_ospf_route,
+    check_port_security,
     check_static_route,
     check_stp_edge,
     check_stp_root,
@@ -60,6 +61,7 @@ _REGISTRY: dict[str, ValidatorFn] = {
     "stp_root": check_stp_root,
     "stp_edge": check_stp_edge,
     "etherchannel": check_etherchannel,
+    "port_security": check_port_security,
     "nat_source": check_nat_source,
     "nat_published": check_nat_published,
 }

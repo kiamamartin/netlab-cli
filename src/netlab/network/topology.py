@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from pydantic import BaseModel, ConfigDict, Field, SerializeAsAny, model_validator
 
 from netlab.core.enums import LinkStatus
@@ -14,6 +16,14 @@ from netlab.devices.base import Device
 from netlab.devices.interface import canonical_interface_name
 from netlab.devices.switch import Switch, modes_agree
 from netlab.network.link import Endpoint, Link
+
+
+@dataclass(frozen=True)
+class SecurePort:
+    """What port security makes of the addresses heard on a port."""
+
+    allowed: dict[str, str]  # address -> static, sticky or dynamic
+    refused: tuple[str, ...]
 
 
 class Topology(BaseModel):
@@ -111,6 +121,13 @@ class Topology(BaseModel):
                 self.device(hostname), int(iface.name.removeprefix("Vlan"))
             )
         link = self.link_for(hostname, iface.name)
+        return self._cable_works(link) and not any(
+            self.security_shutdown(end.device, end.interface)
+            for end in (link.source, link.destination)  # type: ignore[union-attr]
+        )
+
+    def _cable_works(self, link: Link | None) -> bool:
+        """Whether a link is up as far as anything but port security goes."""
         if link is None or link.status != LinkStatus.UP:
             return False
         ends = (link.source, link.destination)
@@ -175,6 +192,95 @@ class Topology(BaseModel):
             and port.admin_enabled
             and other.get_interface(far_end.interface).admin_enabled
         )
+
+    # --- Port security -----------------------------------------------------------
+
+    def security_shutdown(self, hostname: str, interface: str) -> bool:
+        """Whether port security keeps the port down because of an address behind it.
+
+        Derived like ``err_disabled``, so the port recovers once the cause is gone.
+        """
+        device = self.device(hostname)
+        port = device.get_interface(interface)
+        if not port.port_security or port.secure_violation != "shutdown":
+            return False
+        return bool(self.port_security(hostname, port.name).refused)
+
+    def refuses(self, hostname: str, interface: str, address: str) -> bool:
+        """Whether port security drops what ``address`` sends into a port."""
+        if not self.device(hostname).get_interface(interface).port_security:
+            return False
+        return address in self.port_security(hostname, interface).refused
+
+    def port_security(self, hostname: str, interface: str) -> SecurePort:
+        """Which of the addresses behind a port may use it.
+
+        Configured addresses come first. The port learns the others, in the
+        order of the devices in the lab, until the maximum is reached.
+        """
+        device = self.device(hostname)
+        port = device.get_interface(interface)
+        allowed: dict[str, str] = dict(port.secure_addresses)
+        if not isinstance(device, Switch) or not device.is_secured(port):
+            return SecurePort(allowed, ())
+        refused = []
+        for address in self._addresses_behind(hostname, port.name):
+            if address in allowed:
+                continue
+            if len(allowed) < port.secure_maximum:
+                allowed[address] = "sticky" if port.secure_sticky else "dynamic"
+            else:
+                refused.append(address)
+        return SecurePort(allowed, tuple(refused))
+
+    def _addresses_behind(self, hostname: str, interface: str) -> list[str]:
+        """The addresses whose frames arrive at an access port.
+
+        Port security and spanning tree on other ports are left out of it: both
+        depend on which ports are up, which is what this helps to decide.
+        """
+        # Imported here: switching needs the state, which is built on this module.
+        from netlab.network.switching import _incoming_vlan, _knows, _tag
+
+        found: set[tuple[str, str]] = set()
+        waiting: list[tuple[str, str, int | None]] = [(hostname, interface, None)]
+        seen: set[tuple[str, int]] = set()
+        while waiting:
+            node, name, tag = waiting.pop()
+            far_end = self.connected_endpoint(node, name)
+            if far_end is None or not self._cable_works(self.link_for(node, name)):
+                continue
+            receiver = self.device(far_end.device)
+            entry = receiver.get_interface(far_end.interface)
+            if not isinstance(receiver, Switch):
+                if tag is None or any(
+                    sub.parent == entry.name and sub.encapsulation_vlan == tag
+                    for sub in receiver.interfaces.values()
+                ):
+                    found.add((receiver.node_id, entry.name))
+                continue
+            vlan = _incoming_vlan(entry, tag)
+            if (
+                vlan is None
+                or receiver.node_id == hostname
+                or (receiver.node_id, vlan) in seen
+                or not _knows(receiver, vlan)
+            ):
+                continue
+            seen.add((receiver.node_id, vlan))
+            svi = receiver.interfaces.get(f"Vlan{vlan}")
+            if svi is not None and svi.admin_enabled:
+                found.add((receiver.node_id, svi.name))
+            waiting.extend(
+                (receiver.node_id, port.name, _tag(port, vlan))
+                for port in receiver.interfaces.values()
+                if not port.is_virtual and port.name != entry.name and port.carries_vlan(vlan)
+            )
+        order = list(self.devices)
+        return [
+            self.device(node).mac_address(name)
+            for node, name in sorted(found, key=lambda place: (order.index(place[0]), place[1]))
+        ]
 
     def _vlan_is_live(self, device: Device, vlan_id: int) -> bool:
         return (

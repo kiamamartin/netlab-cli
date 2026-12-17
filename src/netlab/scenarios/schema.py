@@ -52,6 +52,7 @@ class SkillTag(StrEnum):
     OSPF = "ospf"
     SPANNING_TREE = "spanning-tree"
     ETHERCHANNEL = "etherchannel"
+    PORT_SECURITY = "port-security"
     NAT = "nat"
     DEFAULT_GATEWAY = "default-gateway"
     MANAGEMENT = "management"
@@ -562,6 +563,26 @@ class EtherChannelRequirement(RequirementBase):
             raise ValueError(str(exc)) from exc
 
 
+class PortSecurityRequirement(RequirementBase):
+    """A switch port with port security; what is left out is not graded."""
+
+    type: Literal["port_security"] = "port_security"
+    device: str
+    interface: str
+    maximum: int | None = Field(default=None, ge=1)
+    violation: Literal["protect", "restrict", "shutdown"] | None = None
+    sticky: bool | None = None
+    host: str | None = None  # the one whose address is configured by hand
+
+    @field_validator("interface", mode="after")
+    @classmethod
+    def _canonical(cls, value: str) -> str:
+        try:
+            return canonical_interface_name(value)
+        except Exception as exc:
+            raise ValueError(str(exc)) from exc
+
+
 class NatSourceRequirement(RequirementBase):
     """The address ``destination`` sees traffic from ``source`` come from."""
 
@@ -635,6 +656,7 @@ Requirement = Annotated[
     | StpRootRequirement
     | StpEdgeRequirement
     | EtherChannelRequirement
+    | PortSecurityRequirement
     | NatSourceRequirement
     | NatPublishedRequirement,
     Field(discriminator="type"),

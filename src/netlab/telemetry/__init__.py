@@ -59,6 +59,7 @@ _TOPICS = {
     "stp_root": "Spanning tree",
     "stp_edge": "Spanning tree",
     "etherchannel": "EtherChannel",
+    "port_security": "Port security",
     "nat_source": "NAT",
     "nat_published": "NAT",
 }

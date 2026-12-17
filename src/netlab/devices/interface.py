@@ -189,6 +189,14 @@ class Interface(BaseModel):
     channel_group: int | None = Field(default=None, ge=1)
     channel_mode: Literal["active", "passive", "desirable", "auto", "on"] | None = None
 
+    # Port security (switches). Addresses typed in, by hand or as sticky ones;
+    # what the port learns by itself is worked out by the topology.
+    port_security: bool = False
+    secure_maximum: int = Field(default=1, ge=1)
+    secure_violation: Literal["protect", "restrict", "shutdown"] = "shutdown"
+    secure_sticky: bool = False
+    secure_addresses: dict[str, Literal["static", "sticky"]] = Field(default_factory=dict)
+
     # Subinterface state (routers)
     parent: str | None = None  # canonical name of the physical parent
     encapsulation_vlan: int | None = Field(default=None, ge=MIN_VLAN, le=MAX_VLAN)

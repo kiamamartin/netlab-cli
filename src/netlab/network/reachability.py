@@ -468,6 +468,12 @@ def _why_down(state: NetworkState, device: Device, interface: Interface) -> str:
                 f"{_label(guarded, at)} is suspended: its settings differ from "
                 f"Po{at.channel_group}"
             )
+        if state.topology.security_shutdown(guarded.node_id, at.name):
+            refused = state.topology.port_security(guarded.node_id, at.name).refused
+            return (
+                f"port security took {_label(guarded, at)} down: it does not allow "
+                f"the address {refused[0]}"
+            )
     return f"the link between {_label(device, port)} and {_label(other, other_port)} is down"
 
 
@@ -591,6 +597,12 @@ def _why_dropped(
             vlan = _incoming_vlan(entry, tag)
             if vlan is None:
                 return _refusal(receiver, entry, entry.native_vlan if tag is None else tag)
+            sender = device.mac_address(interface.name)
+            if state.topology.refuses(receiver.node_id, entry.name, sender):
+                return (
+                    f"port security on {_label(receiver, entry)} does not allow "
+                    f"{sender}, the address of {device.node_id}"
+                )
     if isinstance(owner, Switch):
         assert vlan is not None
         if not _knows(owner, vlan):

@@ -117,6 +117,7 @@ without output, so a typo is reported instead of becoming a hidden fault.
 | `stp_root` | `device` (a switch), `vlan_id` | Switch is the spanning-tree root of the VLAN because of its priority. Being the root by address alone earns nothing |
 | `stp_edge` | `device` (a switch), `interface` | Port has PortFast and BPDU guard; half with one of them |
 | `etherchannel` | `device` (a switch), `interfaces` (list), optional `protocol: lacp\|pagp\|static` | These ports are bundled into one link, by this protocol; half if a port is left out or the protocol differs |
+| `port_security` | `device` (a switch), `interface`, optional `maximum`, `violation: protect\|restrict\|shutdown`, `sticky: true\|false` and `host` (a PC or server) | Port security is on with these settings, and the port is up; half if one is wrong. With `host`, its address is the only one typed in |
 | `dhcp_client` | `device`, `first_address`, `last_address`, `gateway`, optional `dns_server` | Host has an address from DHCP in this range with these settings; half if a setting is wrong |
 | `connectivity` | `source`, `destination` (a PC or server), optional `without` | `source` gets a ping reply from `destination`; with `without` (`R1:Gi0/0/0`), also when the cable there is pulled out |
 

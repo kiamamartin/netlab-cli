@@ -24,6 +24,7 @@ A check earns **half** when:
 | The address is in the right subnet but is not the right one | `ip_address` |
 | The route is configured but not in use, or a backup route is always in use | `static_route` |
 | A bundle lacks a port or uses another protocol | `etherchannel` |
+| Port security is on, but with another setting, or it took the port down | `port_security` |
 | Only one of PortFast and BPDU guard is on | `stp_edge` |
 | The address is translated, but to another one than asked for | `nat_source` |
 | The network is learned, but not only by the path asked for | `ospf_route` |

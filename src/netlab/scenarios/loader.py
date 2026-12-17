@@ -36,6 +36,7 @@ from netlab.scenarios.schema import (
     NatPublishedRequirement,
     NatSourceRequirement,
     OspfNeighborRequirement,
+    PortSecurityRequirement,
     Scenario,
     TopologySpec,
 )
@@ -353,6 +354,7 @@ _REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
     "stp_root": _SWITCH,
     "stp_edge": _SWITCH,
     "etherchannel": _SWITCH,
+    "port_security": _SWITCH,
 }
 _BETWEEN_DEVICES = (
     ConnectivityRequirement,
@@ -438,6 +440,12 @@ def validate_requirements(scenario: Scenario) -> list[str]:
                 if name not in interface_names[device]
             )
             continue
+        if isinstance(requirement, PortSecurityRequirement) and requirement.host is not None:
+            other = devices.get(requirement.host)
+            if other is None or other.type not in (DeviceType.PC, DeviceType.SERVER):
+                problems.append(
+                    f"{requirement.id}: host must be a PC or server, not {requirement.host!r}"
+                )
         interface = getattr(requirement, "interface", None)
         if interface is None:
             continue

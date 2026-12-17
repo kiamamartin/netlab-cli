@@ -14,6 +14,7 @@ def _segment(
 ) -> set[tuple[str, str]]:
     """Every other interface a frame sent from ``interface`` arrives at."""
     found: set[tuple[str, str]] = set()
+    sender = device.mac_address(interface.name)
     flooded: set[tuple[str, int]] = set()
     # Frames on the wire: the (device, port) they leave from and their 802.1Q tag.
     wire: list[tuple[str, str, int | None]] = []
@@ -49,7 +50,9 @@ def _segment(
         port = receiver.get_interface(far_end.interface)
         if isinstance(receiver, Switch):
             vlan = _incoming_vlan(port, tag)
-            if vlan is not None:
+            if vlan is not None and not state.topology.refuses(
+                receiver.node_id, port.name, sender
+            ):
                 flood(receiver, vlan, port.name)
         elif tag is None:
             found.add((receiver.node_id, port.name))

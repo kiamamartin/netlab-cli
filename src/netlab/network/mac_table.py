@@ -2,7 +2,8 @@
 
 Nothing is timed, so the table is the one a switch has once every device has
 sent a frame: each address in reach of a VLAN, on the port that leads to it
-through spanning tree. Addresses never age out.
+through spanning tree. Addresses never age out. An address that port security
+allows on a port is static there; one that it refuses is not in the table.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ class MacEntry:
     vlan: int
     address: str
     port: str  # short name: the port, or the port-channel it is bundled in
+    secure: bool = False
 
 
 def mac_table(state: NetworkState, switch: Switch) -> list[MacEntry]:
@@ -29,8 +31,9 @@ def mac_table(state: NetworkState, switch: Switch) -> list[MacEntry]:
         for exit_place in _exits(state, switch, vlan, None):
             port = switch.get_interface(exit_place[1])
             learned_on = logical_port(state, switch, port).short_name
+            secure = switch.is_secured(port)
             for address in _behind(state, exit_place, switch.node_id):
-                entries.add(MacEntry(vlan, address, learned_on))
+                entries.add(MacEntry(vlan, address, learned_on, secure))
     return sorted(entries)
 
 
@@ -39,10 +42,16 @@ def _behind(
 ) -> set[str]:
     """The addresses a frame sent out of one port reaches, in breadth first order."""
     found: set[str] = set()
-    waiting = [start]
+    # With each port, the ones port security may stop a frame at on its way back.
+    waiting = [(start, (start[:2],))]
     seen: set[tuple[str, int]] = set()
+
+    def hear(address: str, through: tuple[tuple[str, str], ...]) -> None:
+        if not any(state.topology.refuses(*place, address) for place in through):
+            found.add(address)
+
     while waiting:
-        node, name, tag = waiting.pop()
+        (node, name, tag), through = waiting.pop()
         far_end = state.connected_endpoint(node, name)
         if far_end is None or not state.interface_is_up(node, name):
             continue
@@ -54,7 +63,7 @@ def _behind(
                 if sub.parent == entry.name and sub.encapsulation_vlan == tag
             ]
             if owners:
-                found.add(receiver.mac_address(entry.name))
+                hear(receiver.mac_address(entry.name), through)
             continue
         vlan = _incoming_vlan(entry, tag)
         if vlan is None or receiver.node_id == home or (receiver.node_id, vlan) in seen:
@@ -64,8 +73,10 @@ def _behind(
         seen.add((receiver.node_id, vlan))
         svi = f"Vlan{vlan}"
         if svi in receiver.interfaces and state.interface_is_up(receiver.node_id, svi):
-            found.add(receiver.mac_address(svi))
-        waiting.extend(_exits(state, receiver, vlan, entry.name))
+            hear(receiver.mac_address(svi), through)
+        waiting.extend(
+            (place, (*through, place[:2])) for place in _exits(state, receiver, vlan, entry.name)
+        )
     return found
 
 

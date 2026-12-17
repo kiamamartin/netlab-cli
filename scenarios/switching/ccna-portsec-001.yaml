@@ -1,0 +1,150 @@
+# NetLab scenario: ccna-portsec-001 — Who Is on That Port?
+#
+#   PC-A --- |     |
+#   PC-B --- | SW1 | --- SW2 --- PC-C
+#   SRV1 --- |     |      |
+#                        PC-X, a visitor
+#
+# Everybody reaches everybody at the start, PC-X included. SW2 is a small switch
+# in the meeting room that the student leaves alone. With the default violation
+# mode, the visitor takes the port of the room down and PC-C with it; restrict
+# keeps only the visitor out.
+
+id: ccna-portsec-001
+title: Who Is on That Port?
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 20
+  skills:
+    - port-security
+    - access-ports
+
+topology:
+  devices:
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+          description: PC-A
+        - name: GigabitEthernet0/2
+          description: PC-B
+        - name: GigabitEthernet0/3
+          description: SRV1
+        - name: GigabitEthernet0/4
+          description: Meeting-room
+    - name: SW2
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-B
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-C
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-X
+      type: pc
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: SW1:Gi0/1
+      destination: PC-A:Ethernet0
+    - source: SW1:Gi0/2
+      destination: PC-B:Ethernet0
+    - source: SW1:Gi0/3
+      destination: SRV1:Ethernet0
+    - source: SW1:Gi0/4
+      destination: SW2:Gi0/1
+    - source: SW2:Gi0/2
+      destination: PC-C:Ethernet0
+    - source: SW2:Gi0/3
+      destination: PC-X:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 192.168.1.100, prefix: 24 }
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 192.168.1.10, prefix: 24 }
+    - device: PC-B
+      interface: Ethernet0
+      ip: { address: 192.168.1.20, prefix: 24 }
+    - device: PC-C
+      interface: Ethernet0
+      ip: { address: 192.168.1.30, prefix: 24 }
+    - device: PC-X
+      interface: Ethernet0
+      ip: { address: 192.168.1.66, prefix: 24 }
+
+objectives:
+  - "All work is on SW1. Port security needs an access port, so first make Gi0/1 to Gi0/4 access ports. They stay in VLAN 1."
+  - "Gi0/1 (PC-A) and Gi0/2 (PC-B): allow one address, learn it as a sticky address, and shut the port down on a violation."
+  - "Gi0/3 (SRV1): allow one address, the hardware address of SRV1, and type it in yourself. `ipconfig` on SRV1 shows it. Shut the port down on a violation."
+  - "Gi0/4 leads to SW2 in the meeting room, with PC-C and the visitor's PC-X behind it. Allow one address, that of PC-C, typed in. Use the violation mode restrict, so that PC-C keeps working while PC-X is kept out."
+  - "Check with `show port-security` and `show port-security address`. A `ping` to SRV1 (192.168.1.100) must work from PC-A, PC-B and PC-C, and fail from PC-X."
+
+requirements:
+  - id: pc-a-port
+    category: Desks
+    description: SW1 Gi0/1 must allow one sticky address and shut down on a violation
+    points: 25
+    type: port_security
+    device: SW1
+    interface: GigabitEthernet0/1
+    maximum: 1
+    violation: shutdown
+    sticky: true
+
+  - id: pc-b-port
+    category: Desks
+    description: SW1 Gi0/2 must allow one sticky address and shut down on a violation
+    points: 25
+    type: port_security
+    device: SW1
+    interface: GigabitEthernet0/2
+    maximum: 1
+    violation: shutdown
+    sticky: true
+
+  - id: srv1-port
+    category: Server
+    description: SW1 Gi0/3 must allow only the address of SRV1 and shut down on a violation
+    points: 20
+    type: port_security
+    device: SW1
+    interface: GigabitEthernet0/3
+    maximum: 1
+    violation: shutdown
+    host: SRV1
+
+  - id: meeting-room-port
+    category: Meeting Room
+    description: SW1 Gi0/4 must allow only the address of PC-C and restrict the others
+    points: 30
+    type: port_security
+    device: SW1
+    interface: GigabitEthernet0/4
+    maximum: 1
+    violation: restrict
+    host: PC-C
+
+grading:
+  total: 100

@@ -10,6 +10,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 - Network maps in `netlab tui`, with routers on top and hosts under the device they are plugged
   into. In a lab the map stays above the console and shows which cables are up;
   `F7` hides it. The start screen draws the chosen lab.
+- Port security on switches: `switchport port-security` with a maximum, typed-in and sticky addresses
+  and the violation modes `protect`, `restrict` and `shutdown`, and `show port-security`.
+- A lab on port security, `ccna-portsec-001`, and a `port_security` requirement for lab authors.
 - `interface range`, with ranges and lists of interfaces.
 - Hardware addresses on every interface, in `show interfaces` and `ipconfig`, and
   `show mac address-table` on switches.

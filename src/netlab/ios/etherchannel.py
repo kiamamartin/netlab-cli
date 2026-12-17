@@ -62,6 +62,11 @@ class EtherChannelMixin:
                     f"Command rejected: {other.short_name} in channel group {group} uses mode "
                     f"{other.channel_mode}, which does not go with {mode}"
                 )
+        if port.port_security:
+            raise InvalidOperationError(
+                f"Command rejected: {port.short_name} has port security, which does not "
+                "go with a channel group"
+            )
         switch.join_channel(port, group, mode)
         return ""
 
@@ -132,7 +137,10 @@ def show_mac_address_table(
         "Vlan    Mac Address       Type        Ports",
         "----    -----------       --------    -----",
     ]
-    lines += [f"{e.vlan:>4}    {e.address}    DYNAMIC     {e.port}" for e in entries]
+    lines += [
+        f"{e.vlan:>4}    {e.address}    {'STATIC' if e.secure else 'DYNAMIC':<12}{e.port}"
+        for e in entries
+    ]
     lines.append(f"Total Mac Addresses for this criterion: {len(entries)}")
     return "\n".join(lines)
 

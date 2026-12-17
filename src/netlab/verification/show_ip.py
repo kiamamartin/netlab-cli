@@ -20,14 +20,15 @@ def _prefix_to_mask(prefix: int) -> str:
     return ".".join(str((bits >> shift) & 0xFF) for shift in (24, 16, 8, 0))
 
 
-def _config_lines(device: Device) -> list[str]:
+def _config_lines(device: Device, state: NetworkState | None = None) -> list[str]:
     """The canonical configuration lines describing a device's state.
 
     Shared by ``show running-config`` and ``show startup-config`` so both
-    render the same configuration language.
+    render the same configuration language. ``state`` adds what port security has
+    learned as sticky, which a saved configuration does not know.
     """
     # Here, because netlab.ios imports this module.
-    from netlab.ios import etherchannel, stp
+    from netlab.ios import etherchannel, port_security, stp
 
     lines = [f"hostname {device.hostname}"]
     if isinstance(device, Switch):
@@ -59,6 +60,8 @@ def _config_lines(device: Device) -> list[str]:
                 if set(interface.allowed_vlans) != set(ALL_VLANS):
                     vlans = format_vlan_list(interface.allowed_vlans)
                     lines.append(f" switchport trunk allowed vlan {vlans}")
+        if isinstance(device, Switch):
+            lines.extend(port_security.interface_config_lines(device, interface, state))
         if isinstance(device, Host) and device.uses_dhcp:
             lines.append(" ip address dhcp")
         elif interface.has_ip:
@@ -130,7 +133,9 @@ def show_interfaces(state: NetworkState, device: Device, only: str | None = None
         head = f"{interface.name} is {status}, line protocol is {protocol}"
         if isinstance(device, Switch):
             reason = {"up": "connected", "down": "notconnect"}.get(status, "disabled")
-            if state.topology.err_disabled(device.node_id, name):
+            if state.topology.err_disabled(
+                device.node_id, name
+            ) or state.topology.security_shutdown(device.node_id, name):
                 reason = "err-disabled"
             elif state.topology.suspended(device.node_id, name) and status == "down":
                 reason = "suspended"
@@ -266,7 +271,7 @@ def show_access_lists(router: Router, only: str | None = None) -> str:
 def show_running_config(state: NetworkState, device: Device) -> str:
     """Render ``show running-config`` from the live state."""
     lines = ["Building configuration...", "", "Current configuration:", "!"]
-    lines.extend(_config_lines(device))
+    lines.extend(_config_lines(device, state))
     lines.append("!end")
     return "\n".join(lines)
 

@@ -157,7 +157,7 @@ class TestRegistry:
             "host_ip", "host_gateway", "subinterface_encapsulation",
             "static_route", "connectivity", "access_policy", "dhcp_client",
         "ospf_neighbor", "ospf_route", "ospf_passive", "nat_source", "nat_published",
-            "stp_root", "stp_edge", "etherchannel",
+            "stp_root", "stp_edge", "etherchannel", "port_security",
         }
         assert set(registered_types()) == expected
 

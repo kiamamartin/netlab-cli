@@ -897,6 +897,7 @@ def base_specs(device_type: DeviceType | None) -> list:
         validate_hostname_argument,
         validate_interface_tokens,
     )
+    from netlab.ios.port_security import port_security_specs
     from netlab.ios.stp import stp_specs
 
     specs: list = []
@@ -962,6 +963,7 @@ def base_specs(device_type: DeviceType | None) -> list:
         specs.extend(switch_specs())
         specs.extend(stp_specs())
         specs.extend(etherchannel_specs())
+        specs.extend(port_security_specs())
     if router:
         specs.extend(router_specs())
         specs.extend(dhcp_router_specs())

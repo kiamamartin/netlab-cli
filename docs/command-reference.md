@@ -130,10 +130,13 @@ The last 100 accepted commands are remembered until the session ends.
 | `show interfaces [<interface>]` | all | State, description, address and 802.1Q tag |
 | `show ip interface brief` | all | Addresses and state, one line each |
 | `show vlan brief` | switches | VLANs and their ports. Trunks are listed under their native VLAN |
-| `show mac address-table [vlan <id>\|interface <interface>]` | switches | Which hardware address the switch hears on which port, per VLAN. A port-channel counts as one port |
+| `show mac address-table [vlan <id>\|interface <interface>]` | switches | Which hardware address the switch hears on which port, per VLAN. A port-channel counts as one port, and addresses on a port with port security are `STATIC` |
 | `show interfaces trunk` | switches | Trunks, with their native and allowed VLANs |
 | `show spanning-tree [vlan <id>]` | switches | Root bridge, and the role, state and cost of each working port, per VLAN. No timers |
 | `show etherchannel summary` | switches | Port-channels and their ports: `P` bundled, `I` stand-alone, `s` suspended, `D` down |
+| `show port-security` | switches | Ports with port security: addresses allowed and refused, and what happens to the others |
+| `show port-security interface <interface>` | switches | The settings of one port, and whether it is up |
+| `show port-security address` | switches | Allowed addresses: `SecureConfigured` typed in, `SecureSticky` or `SecureDynamic` learned |
 | `show ip route` | routers | Connected, local, static and OSPF routes in use. A route whose next hop cannot be reached is left out |
 | `show ip ospf neighbor` | routers | OSPF neighbours and their role on the link. No timers |
 | `show ip ospf interface brief` | routers | Interfaces that take part in OSPF, with area, cost and number of neighbours |
@@ -193,6 +196,11 @@ The last 100 accepted commands are remembered until the session ends.
 | `switchport trunk native vlan <id>` | switches | Native VLAN |
 | `switchport trunk encapsulation dot1q\|isl\|negotiate` | switches | Trunk encapsulation, before or after the mode |
 | `channel-group <n> mode active\|passive\|desirable\|auto\|on` | switches | Bundle the port into port-channel `<n>`: LACP, PAgP or no protocol. The first port gives a new port-channel its settings. `no channel-group` takes the port out |
+| `switchport port-security` | switches | Turn port security on; needs `switchport mode access`. The settings below only count once it is on |
+| `switchport port-security maximum <n>` | switches | Number of addresses allowed; default 1 |
+| `switchport port-security mac-address <address>` | switches | Allow this hardware address, such as `0256.7441.fc1f` |
+| `switchport port-security mac-address sticky [<address>]` | switches | Write learned addresses to the running configuration, or type one in |
+| `switchport port-security violation protect\|restrict\|shutdown` | switches | What happens to other addresses; default `shutdown` |
 | `spanning-tree cost <cost>` | switches | Cost of reaching the root through this port. `spanning-tree vlan <list> cost <cost>` goes first |
 | `spanning-tree portfast [disable]` | switches | Mark a port with a PC behind it. Ignored on trunks |
 | `spanning-tree bpduguard enable\|disable` | switches | Take the port down when a switch is behind it |
@@ -208,6 +216,12 @@ on the same switch: `active` with `active` or `passive`, `desirable` with `desir
 Settings made on `interface port-channel <n>` reach its ports, `shutdown` included. A port whose mode
 or VLANs differ from the port-channel is suspended and carries nothing. Spanning tree sees the bundle
 as one port, with a lower cost.
+
+### Port security
+
+A port allows the addresses typed in and learns others until it has its maximum. A further address is a
+violation. `shutdown` takes the port down for everybody behind it; `protect` and `restrict` drop only
+what the refused address sends, and `restrict` counts it. `ipconfig` shows the address of a host.
 
 ### VLAN configuration
 
@@ -289,7 +303,11 @@ Hosts are set up directly at the prompt, in user or privileged EXEC:
 - **Interfaces:** no counters or speeds. Hardware addresses are made up from the device and port names,
   so they are the same in every session.
 - **MAC address table:** filled as if every device had sent a frame, and nothing ages out. There
-  are no static entries, and no `clear mac address-table`.
+  are no `mac address-table static` entries, and no `clear mac address-table`.
+- **Port security:** only on access ports, not on trunks or port-channels. A port learns addresses in the order
+  of the devices in the lab, and the count of violations is the number of refused addresses. A port that
+  was shut down recovers once the cause is gone, without `shutdown` and `no shutdown`. No aging, no
+  `clear port-security`, and an address may be typed in on two ports.
 - **Routes:** a next hop is required; exit interfaces are not supported.
 - **Spanning tree:** always on and always converged: no timers, learning state or port priorities, and
   no root guard, loop guard or MST. Bridge addresses are made up so that the first switch of the lab wins a tie.
@@ -303,5 +321,4 @@ Hosts are set up directly at the prompt, in user or privileged EXEC:
 - **Access lists:** `eq` is the only port test, and there are no match counters.
 - **Services:** servers accept every TCP port, and other devices refuse.
 - **DHCP:** leases do not expire, names are not resolved, and router interfaces cannot be clients.
-- **`show` commands** that are not listed here, such as `show version` and
-  `show mac address-table`, do not exist yet.
+- **`show` commands** that are not listed here, such as `show version`, do not exist yet.

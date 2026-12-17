@@ -53,6 +53,7 @@ from netlab.ios.etherchannel import EtherChannelMixin
 from netlab.ios.nat import NatConfigMixin
 from netlab.ios.ospf import OspfConfigMixin
 from netlab.ios.parser import CommandRegistry
+from netlab.ios.port_security import PortSecurityMixin
 from netlab.ios.stp import SpanningTreeMixin
 from netlab.ios.transitions import SessionExit, exit_target, prompt_for
 from netlab.network.reachability import Traffic, remember_translations
@@ -506,6 +507,7 @@ class CliSession(
     SwitchConfigMixin,
     SpanningTreeMixin,
     EtherChannelMixin,
+    PortSecurityMixin,
     RouterConfigMixin,
     DhcpConfigMixin,
     OspfConfigMixin,
@@ -1192,6 +1194,10 @@ class CliSession(
                     "no channel-group": self.cmd_no_channel_group,
                     "show mac address-table": self.cmd_show_mac_address_table,
                     "show etherchannel": self.cmd_show_etherchannel,
+                    # Port security
+                    "switchport port-security": self.cmd_port_security,
+                    "no switchport port-security": self.cmd_no_port_security,
+                    "show port-security": self.cmd_show_port_security,
                 }
             )
         if isinstance(self._device, Router):

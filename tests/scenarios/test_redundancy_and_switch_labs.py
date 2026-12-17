@@ -96,6 +96,40 @@ def test_etherchannel(parts: list[Part], points: int) -> None:
     assert _grade("switching/ccna-bundle-001", *parts).earned_points == points
 
 
+# --- Port security ----------------------------------------------------------------
+
+SECURE = "switchport port-security"
+ACCESS = "switchport mode access"
+
+
+def _address(host: str) -> str:
+    lab = load_scenario_file(ROOT / "switching" / "ccna-portsec-001.yaml")
+    return build_initial_state(lab).device(host).mac_address("Ethernet0")
+
+
+DESKS = ["int range gi0/1 - 2", ACCESS, f"{SECURE} mac-address sticky", SECURE]
+SERVER = ["int gi0/3", ACCESS, f"{SECURE} mac-address {_address('SRV1')}", SECURE]
+ROOM = ["int gi0/4", ACCESS, f"{SECURE} violation restrict",
+        f"{SECURE} mac-address {_address('PC-C')}", SECURE]
+
+
+@pytest.mark.parametrize(
+    ("commands", "points"),
+    [
+        ([], 0),
+        ([*DESKS, *SERVER, *ROOM], 100),
+        ([c for c in [*DESKS, *SERVER, *ROOM] if c != SECURE], 0),  # never turned on
+        (["int range gi0/1 - 4", ACCESS, SECURE], 49),  # half of each, rounded down
+        ([*ROOM, f"{SECURE} violation shutdown"], 15),
+        ([*ROOM, f"{SECURE} maximum 2"], 15),  # lets the visitor in
+        ([*SERVER, f"no {SECURE} mac-address {_address('SRV1')}",
+          f"{SECURE} mac-address {_address('PC-A')}"], 10),  # cuts the server off
+    ],
+)
+def test_port_security(commands: list[str], points: int) -> None:
+    assert _grade("switching/ccna-portsec-001", ("SW1", commands)).earned_points == points
+
+
 # --- Management -------------------------------------------------------------------
 
 
@@ -188,6 +222,8 @@ def test_trying_a_cut_does_not_change_the_network() -> None:
     ("fields", "problem"),
     [
         ({"type": "stp_root", "device": "R1", "vlan_id": 10}, "needs a switch"),
+        ({"type": "port_security", "device": "SW1", "interface": "Gi0/1", "host": "R1"},
+         "host must be a PC or server"),
         ({"type": "stp_edge", "device": "SW1", "interface": "Gi0/9"}, "has no interface"),
         ({"type": "static_route", "device": "R1", "network": "10.0.0.0/8",
           "next_hop": "10.0.0.1", "without": "R1:Gi0/0"}, "there is no cable at 'R1:Gi0/0'"),

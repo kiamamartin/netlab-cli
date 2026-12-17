@@ -66,6 +66,15 @@ class Switch(Device):
             return self.bpduguard_default and self.is_portfast(port)
         return port.bpduguard
 
+    @staticmethod
+    def is_secured(port: Interface) -> bool:
+        """Whether port security works on ``port``: only on an access port by itself."""
+        return (
+            port.port_security
+            and port.switchport_mode is SwitchportMode.ACCESS
+            and port.channel_group is None
+        )
+
     # --- EtherChannel ------------------------------------------------------------
 
     @property

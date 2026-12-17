@@ -98,6 +98,7 @@ A good order is from top to bottom.
 | `ccna-trunk-002` Inter-VLAN Routing with Router-on-a-Stick | intermediate | 25 min | Subinterfaces, 802.1Q tags, gateways |
 | `ccna-stp-001` A Ring Without a Storm | intermediate | 25 min | Spanning tree: root bridges, PortFast, BPDU guard |
 | `ccna-bundle-001` Two Cables, One Link | intermediate | 25 min | EtherChannel with LACP and PAgP |
+| `ccna-portsec-001` Who Is on That Port? | intermediate | 20 min | Port security: sticky and typed-in addresses, violation modes |
 | `ccna-tshoot-001` Sales Cannot Be Reached | troubleshooting | 10 min | One VLAN fault |
 | `ccna-tshoot-002` Three Tickets, One Server | troubleshooting | 25 min | Three faults in a switched network |
 | `ccna-subnet-001` One Block, Four Networks | intermediate | 30 min | Subnetting with networks of different sizes |
@@ -139,12 +140,12 @@ Sessions and scores are kept in `~/.local/share/netlab/sessions/` on your comput
 |---|---|
 | Switching | VLANs, access ports, 802.1Q trunks with native and allowed VLANs, spanning tree, EtherChannel |
 | Routing | Connected, static, default and backup routes; OSPF in one area; router-on-a-stick |
-| Security | Standard and extended access lists, numbered and named |
+| Security | Standard and extended access lists, numbered and named; port security |
 | Services | DHCP server, relay and clients; static NAT, pools and PAT |
 | Testing | `ping`, `telnet` to a port, `show` commands and the MAC address table |
 
-Not simulated yet: OSPF between areas, other routing protocols, IPv6, ARP tables, port
-security and traffic counters. NetLab teaches how configuration changes behaviour; it does not
+Not simulated yet: OSPF between areas, other routing protocols, IPv6, ARP tables
+and traffic counters. NetLab teaches how configuration changes behaviour; it does not
 copy every detail of IOS.
 
 ## How it works

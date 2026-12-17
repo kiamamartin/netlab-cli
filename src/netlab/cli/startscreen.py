@@ -36,6 +36,7 @@ LEARNING_ORDER = (
     "ccna-trunk-002",
     "ccna-stp-001",
     "ccna-bundle-001",
+    "ccna-portsec-001",
     "ccna-tshoot-001",
     "ccna-tshoot-002",
     "ccna-subnet-001",

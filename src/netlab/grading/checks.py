@@ -55,6 +55,7 @@ from netlab.scenarios.schema import (
     OspfNeighborRequirement,
     OspfPassiveRequirement,
     OspfRouteRequirement,
+    PortSecurityRequirement,
     StaticRouteRequirement,
     StpEdgeRequirement,
     StpRootRequirement,
@@ -162,6 +163,11 @@ def _down_reason(state: NetworkState, hostname: str, name: str) -> str | None:
             return f"BPDU guard took {end} {name} down: there is a switch behind it"
         if state.topology.suspended(end, name):
             return f"{end} {name} is suspended: its settings differ from its port-channel"
+        if state.topology.security_shutdown(end, name):
+            return (
+                f"port security took {end} {name} down: more addresses are behind it, "
+                "or others, than it allows"
+            )
     return "the link is down"
 
 
@@ -843,6 +849,59 @@ def check_etherchannel(state: NetworkState, requirement: object) -> CheckOutcome
     return CheckOutcome(passed=True, expected=expected, actual=expected)
 
 
+def check_port_security(state: NetworkState, requirement: object) -> CheckOutcome:
+    """Half when port security is on, but with another setting or with the port down."""
+    req: PortSecurityRequirement = requirement  # type: ignore[assignment]
+    device = _device(state, req.device)
+    if not isinstance(device, Switch):
+        return CheckOutcome.fail("port security on", f"{req.device} is not a switch")
+    port = device.get_interface(req.interface)
+    command = "switchport port-security"
+    typed_in = [a for a, kind in port.secure_addresses.items() if kind == "static"]
+    # Each setting asked for: how it reads, whether it is right, what is there, the fix.
+    settings: list[tuple[str, bool, str, str]] = []
+    if req.maximum is not None:
+        settings.append((
+            f"at most {req.maximum}", port.secure_maximum == req.maximum,
+            f"at most {port.secure_maximum}", f"{command} maximum {req.maximum}",
+        ))
+    if req.violation is not None:
+        settings.append((
+            f"violation {req.violation}", port.secure_violation == req.violation,
+            f"violation {port.secure_violation}", f"{command} violation {req.violation}",
+        ))
+    if req.sticky is not None:
+        settings.append((
+            "sticky addresses" if req.sticky else "no sticky addresses",
+            port.secure_sticky == req.sticky,
+            "sticky addresses" if port.secure_sticky else "no sticky addresses",
+            f"{'' if req.sticky else 'no '}{command} mac-address sticky",
+        ))
+    if req.host is not None:
+        host = _device(state, req.host)
+        address = host.mac_address(next(iter(host.interfaces)))
+        settings.append((
+            f"the address of {req.host} typed in", typed_in == [address],
+            f"{', '.join(typed_in) or 'no address'} typed in",
+            f"{command} mac-address {address}, and no other address",
+        ))
+    expected = ", ".join([f"{req.interface} has port security", *(s[0] for s in settings)])
+    if not device.is_secured(port):
+        actual = "only prepared; port security is off" if port.port_security else "it is off"
+        if port.switchport_mode is not SwitchportMode.ACCESS:
+            advice = f"switchport mode access, and then {command}"
+        else:
+            advice = f"{command}, without anything behind it"
+        return CheckOutcome.fail(expected, actual, detail=f"Configure on the interface: {advice}")
+    wrong = [setting for setting in settings if not setting[1]]
+    if wrong:
+        return CheckOutcome.partial(
+            expected, ", ".join(setting[2] for setting in wrong), fraction=0.5,
+            detail=f"Configure on the interface: {'; '.join(setting[3] for setting in wrong)}",
+        )
+    return _pass_if_up(state, req.device, req.interface, expected, expected)
+
+
 def check_nat_source(state: NetworkState, requirement: object) -> CheckOutcome:
     """Half if the address is translated, but to another one than asked for."""
     req: NatSourceRequirement = requirement  # type: ignore[assignment]
@@ -892,6 +951,7 @@ __all__ = [
     "check_ospf_passive",
     "check_ospf_route",
     "check_etherchannel",
+    "check_port_security",
     "check_host_gateway",
     "check_host_ip",
     "check_interface_mode",
