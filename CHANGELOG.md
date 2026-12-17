@@ -12,6 +12,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   `F7` hides it. The start screen draws the chosen lab.
 - Port security on switches: `switchport port-security` with a maximum, typed-in and sticky addresses
   and the violation modes `protect`, `restrict` and `shutdown`, and `show port-security`.
+- A troubleshooting lab with four switching faults, `ccna-tshoot-006`.
 - A lab on port security, `ccna-portsec-001`, and a `port_security` requirement for lab authors.
 - `interface range`, with ranges and lists of interfaces.
 - Hardware addresses on every interface, in `show interfaces` and `ipconfig`, and
@@ -41,6 +42,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ### Fixed
 - The objectives of `ccna-vlan-001`, `ccna-trunk-001`, `ccna-trunk-002` and `ccna-exam-001` name
   every address, gateway, VLAN name and port they grade. Before, some were only in the hints.
+- Hints no longer blame the cable that a check pulls out when another way should have worked, or ask for
+  `root primary` where it is refused.
 - Hints no longer ask for OSPF on a line where neither side uses it, such as the one to a
   provider. They name a default route that is not passed on instead.
 

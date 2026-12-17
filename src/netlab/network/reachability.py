@@ -28,7 +28,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from ipaddress import IPv4Address, IPv4Network
 
-from netlab.core.enums import DeviceType, SwitchportMode
+from netlab.core.enums import DeviceType, LinkStatus, SwitchportMode
 from netlab.devices.acl import Packet
 from netlab.devices.base import Device
 from netlab.devices.host import Host
@@ -636,8 +636,19 @@ def _cables(
 ) -> list[tuple[str, str]] | None:
     """The shortest way to ``owner`` through switches, ignoring configuration.
 
-    Returned as the (device, port) each hop leaves from.
+    Returned as the (device, port) each hop leaves from. A cable that is pulled
+    out is only on it when there is no other way.
     """
+    return _shortest(state, device, interface, owner, held_by, pulled=False) or _shortest(
+        state, device, interface, owner, held_by, pulled=True
+    )
+
+
+def _shortest(
+    state: NetworkState, device: Device, interface: Interface, owner: Device, held_by: Interface,
+    *, pulled: bool,
+) -> list[tuple[str, str]] | None:
+    """As :func:`_cables`; ``pulled`` also follows cables that are pulled out."""
 
     def exits(switch: Switch) -> list[str]:
         return [n for n in switch.interface_names if not switch.get_interface(n).is_virtual]
@@ -646,8 +657,8 @@ def _cables(
     paths = [[(device.node_id, name)] for name in first]
     seen = {device.node_id}
     for path in paths:  # grows while it is walked: breadth first
-        far_end = state.connected_endpoint(*path[-1])
-        if far_end is None:
+        link, far_end = state.link_for(*path[-1]), state.connected_endpoint(*path[-1])
+        if link is None or far_end is None or not (pulled or link.status == LinkStatus.UP):
             continue
         receiver = state.device(far_end.device)
         if receiver is owner and (

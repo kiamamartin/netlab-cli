@@ -1,0 +1,241 @@
+# NetLab scenario: ccna-tshoot-006 — After the Weekend
+#
+#   SRV1 --- SW1 ======= SW2 --- PC-A
+#              \         /  \
+#               \       /    PC-B
+#                \     /
+#                  SW3 --- PC-C
+#
+# SPOILER: the faults are described below. All of them are in VLAN 10:
+#   1. SW2 Gi0/4 only allows the address of the PC that PC-A replaced, so port
+#      security keeps the port down.
+#   2. BPDU guard is on at SW3 Gi0/2, which leads to SW2. Nobody notices, until
+#      the other cable of SW3 is pulled out.
+#   3. Both ends of the bundle are passive, so nobody asks for it. The two
+#      cables work by themselves, and spanning tree blocks one.
+#   4. SW3 has the lowest priority and is the root. `root primary` on SW1 refuses
+#      to go below 4096, so the setting on SW3 has to be found.
+#
+# Every fault can be repaired and graded on its own, in any order.
+#
+# Untouched, the lab scores 15: the checks that the design has been kept.
+
+id: ccna-tshoot-006
+title: After the Weekend
+version: 1
+
+difficulty: troubleshooting
+
+metadata:
+  estimated_minutes: 30
+  skills:
+    - troubleshooting
+    - spanning-tree
+    - etherchannel
+    - port-security
+
+topology:
+  devices:
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+        - name: GigabitEthernet0/4
+    - name: SW2
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+        - name: GigabitEthernet0/4
+        - name: GigabitEthernet0/5
+    - name: SW3
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-B
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-C
+      type: pc
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: SW1:Gi0/1
+      destination: SW2:Gi0/1
+    - source: SW1:Gi0/2
+      destination: SW2:Gi0/2
+    - source: SW1:Gi0/3
+      destination: SW3:Gi0/1
+    - source: SW2:Gi0/3
+      destination: SW3:Gi0/2
+    - source: SW1:Gi0/4
+      destination: SRV1:Ethernet0
+    - source: SW2:Gi0/4
+      destination: PC-A:Ethernet0
+    - source: SW2:Gi0/5
+      destination: PC-B:Ethernet0
+    - source: SW3:Gi0/3
+      destination: PC-C:Ethernet0
+
+initial_state:
+  vlans:
+    - { device: SW1, vlan_id: 10, name: STAFF }
+    - { device: SW2, vlan_id: 10, name: STAFF }
+    - { device: SW3, vlan_id: 10, name: STAFF }
+  interfaces:
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 192.168.10.100, prefix: 24 }
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 192.168.10.11, prefix: 24 }
+    - device: PC-B
+      interface: Ethernet0
+      ip: { address: 192.168.10.12, prefix: 24 }
+    - device: PC-C
+      interface: Ethernet0
+      ip: { address: 192.168.10.13, prefix: 24 }
+  configuration:
+    - device: SW1
+      commands: |
+        spanning-tree vlan 10 priority 24576
+        interface range GigabitEthernet0/1 - 2
+         description To-SW2
+         switchport mode trunk
+         channel-group 1 mode passive
+        interface GigabitEthernet0/3
+         description To-SW3
+         switchport mode trunk
+        interface GigabitEthernet0/4
+         description SRV1
+         switchport mode access
+         switchport access vlan 10
+    # FAULT 3: one side of channel group 1 should be active
+    # FAULT 1: the address of the old PC
+    - device: SW2
+      commands: |
+        interface range GigabitEthernet0/1 - 2
+         description To-SW1
+         switchport mode trunk
+         channel-group 1 mode passive
+        interface GigabitEthernet0/3
+         description To-SW3
+         switchport mode trunk
+        interface GigabitEthernet0/4
+         description PC-A
+         switchport mode access
+         switchport access vlan 10
+         switchport port-security mac-address sticky
+         switchport port-security mac-address sticky 0211.2233.4455
+         switchport port-security
+        interface GigabitEthernet0/5
+         description PC-B
+         switchport mode access
+         switchport access vlan 10
+    # FAULT 4: the priority should not be below that of SW1
+    # FAULT 2: BPDU guard on Gi0/2, which leads to a switch
+    - device: SW3
+      commands: |
+        spanning-tree vlan 10 priority 4096
+        interface GigabitEthernet0/1
+         description To-SW1
+         switchport mode trunk
+        interface GigabitEthernet0/2
+         description To-SW2
+         switchport mode trunk
+         spanning-tree bpduguard enable
+        interface GigabitEthernet0/3
+         description PC-C
+         switchport mode access
+         switchport access vlan 10
+         spanning-tree portfast
+         spanning-tree bpduguard enable
+
+objectives:
+  - "Ticket 1: PC-A reaches nothing since its old computer was replaced at the weekend. It should reach SRV1 (192.168.10.100)."
+  - "Ticket 2: PC-C lost SRV1 while the cable between SW1 and SW3 was unplugged for cleaning. The way over SW2 should have taken over."
+  - "Ticket 3: the two cables between SW1 and SW2 should work as one link, bundled by LACP. Monitoring says that they do not."
+  - "Ticket 4: SW1 should be the spanning-tree root of VLAN 10. Since the weekend it is another switch."
+  - "The design stays: everybody is in VLAN 10, 192.168.10.0/24. The port of PC-A allows one address and shuts down on a violation. The port of PC-C has PortFast and BPDU guard."
+  - "Cabling and IP addresses are correct. There are four faults, one for each ticket, and you can repair them in any order."
+
+requirements:
+  # --- The tickets (80 points) ---
+  - id: pc-a-reaches-srv1
+    category: Trouble Tickets
+    description: PC-A must reach SRV1
+    points: 20
+    type: connectivity
+    source: PC-A
+    destination: SRV1
+
+  - id: pc-c-survives
+    category: Trouble Tickets
+    description: PC-C must reach SRV1 without the cable between SW1 and SW3
+    points: 20
+    type: connectivity
+    source: PC-C
+    destination: SRV1
+    without: SW1:Gi0/3
+
+  - id: one-link
+    category: Trouble Tickets
+    description: The two cables between SW1 and SW2 must be one link by LACP
+    points: 20
+    type: etherchannel
+    device: SW1
+    interfaces: [GigabitEthernet0/1, GigabitEthernet0/2]
+    protocol: lacp
+
+  - id: sw1-root
+    category: Trouble Tickets
+    description: SW1 must be the root of VLAN 10
+    points: 20
+    type: stp_root
+    device: SW1
+    vlan_id: 10
+
+  # --- The design must survive the repair (20 points) ---
+  - id: pc-a-port-secured
+    category: Design Kept
+    description: The port of PC-A must allow one address and shut down on a violation
+    points: 10
+    type: port_security
+    device: SW2
+    interface: GigabitEthernet0/4
+    maximum: 1
+    violation: shutdown
+
+  - id: pc-c-port-guarded
+    category: Design Kept
+    description: The port of PC-C must keep PortFast and BPDU guard
+    points: 5
+    type: stp_edge
+    device: SW3
+    interface: GigabitEthernet0/3
+
+  - id: pc-b-reaches-srv1
+    category: Design Kept
+    description: PC-B must still reach SRV1
+    points: 5
+    type: connectivity
+    source: PC-B
+    destination: SRV1
+
+grading:
+  total: 100

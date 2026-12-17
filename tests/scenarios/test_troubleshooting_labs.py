@@ -29,7 +29,7 @@ LABS = {
     if scenario.difficulty.value == "troubleshooting"
 }
 ONE, THREE, ROUTES = "ccna-tshoot-001", "ccna-tshoot-002", "ccna-tshoot-003"
-OFFICE, BRANCH = "ccna-tshoot-004", "ccna-tshoot-005"
+OFFICE, BRANCH, WEEKEND = "ccna-tshoot-004", "ccna-tshoot-005", "ccna-tshoot-006"
 
 Repair = tuple[str, list[str]]
 TRUNK: Repair = ("SW1", ["interface gi0/1", "switchport trunk allowed vlan add 20"])
@@ -55,12 +55,18 @@ NAT_LIST: Repair = ("R1", ["ip access-list standard OFFICES", "permit 192.168.20
                            "permit 192.168.30.0 0.0.0.255"])
 STATIC: Repair = ("R1", ["no ip nat inside source static 192.168.40.11 203.0.113.10",
                          "ip nat inside source static 192.168.40.10 203.0.113.10"])
+OLD_PC: Repair = ("SW2", ["interface gi0/4",
+                         "no switchport port-security mac-address sticky 0211.2233.4455"])
+GUARD: Repair = ("SW3", ["interface gi0/2", "no spanning-tree bpduguard"])
+BUNDLE: Repair = ("SW1", ["interface range gi0/1 - 2", "channel-group 1 mode active"])
+ROOT: Repair = ("SW3", ["no spanning-tree vlan 10 priority"])
 REPAIRS = {
     ONE: [TRUNK],
     THREE: [GATEWAY, TAG, PORT],
     ROUTES: [NEXT_HOP, NETWORK, WAY_BACK],
     OFFICE: [EXCLUDED, WILDCARD, REQUESTS, ROUTER, *RENEW],
     BRANCH: [PASSIVE, DEFAULT, NAT_LIST, STATIC],
+    WEEKEND: [OLD_PC, GUARD, BUNDLE, ROOT],
 }
 
 
@@ -296,9 +302,57 @@ class TestNewBranch:
         assert {r.requirement_id for r in assessment.failed_checks} == lost
 
 
+class TestWeekend:
+    """ccna-tshoot-006: spanning tree, EtherChannel and port security."""
+
+    def test_report_tells_symptoms(self) -> None:
+        _state, assessment = _after(LABS[WEEKEND])
+        report = render_assessment(assessment)
+        assert not re.search(r"BPDU guard took|passive|active|priority|SW2 Gi|Gi0/4 down", report)
+
+    def test_every_fault_has_its_own_hint(self) -> None:
+        state, assessment = _after(LABS[WEEKEND])
+        hints = {r.requirement_id: r.detail or "" for r in assessment.failed_checks}
+        address = state.device("PC-A").mac_address("Ethernet0")
+        assert hints["pc-a-reaches-srv1"] == (
+            f"port security took SW2 Gi0/4 down: it does not allow the address {address}"
+        )
+        # Not the cable that the check itself pulls out.
+        assert hints["pc-c-survives"] == (
+            "BPDU guard took SW3 Gi0/2 down: there is a switch behind it"
+        )
+        assert "modes at both ends" in hints["one-link"]
+        assert hints["sw1-root"] == (
+            "SW3 has a very low priority. Configure there: no spanning-tree vlan 10 priority"
+        )
+
+    @pytest.mark.parametrize(
+        ("repair", "points"), [(OLD_PC, 40), (GUARD, 35), (BUNDLE, 35), (ROOT, 35)]
+    )
+    def test_each_repair_earns_its_points_alone(self, repair: Repair, points: int) -> None:
+        _state, assessment = _after(LABS[WEEKEND], repair)
+        assert assessment.earned_points == points
+
+    @pytest.mark.parametrize(
+        "repairs",
+        [
+            [GUARD, BUNDLE, OLD_PC, ("SW1", ["spanning-tree vlan 10 priority 0"])],
+            [GUARD, ROOT, OLD_PC, ("SW2", ["int range gi0/1 - 2", "channel-group 1 mode active"])],
+            [GUARD, ROOT, BUNDLE, ("SW2", ["interface gi0/4",
+                                           "no switchport port-security mac-address sticky"])],
+        ],
+    )
+    def test_other_right_repairs(self, repairs: list[Repair]) -> None:
+        _state, assessment = _after(LABS[WEEKEND], *repairs)
+        assert assessment.percentage == 100
+
+
 @pytest.mark.parametrize(
     ("lab_id", "repairs"),
     [
+        # Turning port security off.
+        (WEEKEND, [GUARD, BUNDLE, ROOT,
+                   ("SW2", ["interface gi0/4", "no switchport port-security"])]),
         # Moving PC-B into PC-A's VLAN, with or without a matching address.
         (ONE, [("SW1", ["interface gi0/3", "switchport access vlan 10"]),
                ("PC-B", ["ip address 192.168.10.20 255.255.255.0",
@@ -347,6 +401,12 @@ def test_working_around_the_design_is_not_full_marks(
         (BRANCH, "R2", "show ip route", "Gateway of last resort is not set"),
         (BRANCH, "R1", "show access-lists", r"(?s)\A(?!.*192\.168\.20\.0)"),
         (BRANCH, "R1", "show ip nat translations", r"203\.0\.113\.10 +192\.168\.40\.11"),
+        (WEEKEND, "SW2", "show port-security interface gi0/4", "Secure-shutdown"),
+        (WEEKEND, "SW2", "show port-security address", r"0211\.2233\.4455 +SecureSticky"),
+        (WEEKEND, "SW3", "show interfaces gi0/2", "err-disabled"),
+        (WEEKEND, "SW1", "show etherchannel summary", r"Po1\(SD\) .*Gi0/1\(I\)  Gi0/2\(I\)"),
+        (WEEKEND, "SW1", "show running-config", "channel-group 1 mode passive"),
+        (WEEKEND, "SW3", "show spanning-tree vlan 10", "This bridge is the root"),
     ],
 )
 def test_faults_can_be_found_with_show_commands(

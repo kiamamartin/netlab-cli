@@ -76,7 +76,7 @@ class TestScreen:
 
         _drive(app, script, (80, 24))
 
-    @pytest.mark.parametrize("size", [(120, 40), (80, 28)])
+    @pytest.mark.parametrize("size", [(120, 40), (80, len(LABS) + 8)])  # just high enough
     def test_every_lab_with_its_score(self, size: tuple[int, int]) -> None:
         app = _app({"ccna-vlan-001": 100, "ccna-acl-001": "unreadable"})
 
@@ -91,7 +91,7 @@ class TestScreen:
             assert "1 complete  1 started" in shown
             assert f"{len(LABS) - 2} to go" in shown
             assert "Enter continues" in shown
-            assert (LOGO if size[1] >= 30 else SMALL_LOGO)[0].strip() in shown
+            assert (LOGO if size[0] >= 100 else SMALL_LOGO)[0].strip() in shown
             assert TAGLINE in shown
 
         _drive(app, script, size)

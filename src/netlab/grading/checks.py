@@ -38,7 +38,7 @@ from netlab.network.reachability import (
     why_unreachable,
 )
 from netlab.network.routing import active_static_routes, routing_table
-from netlab.network.spanning_tree import spanning_tree
+from netlab.network.spanning_tree import priority_to_win, spanning_tree
 from netlab.network.state import NetworkState
 from netlab.scenarios.schema import (
     AccessPolicyRequirement,
@@ -765,6 +765,12 @@ def check_stp_root(state: NetworkState, requirement: object) -> CheckOutcome:
             detail=f"Check that VLAN {req.vlan_id} exists and that a port carries it",
         )
     command = f"Configure on {req.device}: spanning-tree vlan {req.vlan_id} root primary"
+    if not tree.is_root and priority_to_win(state, device, req.vlan_id) is None:
+        # ``root primary`` would be refused.
+        command = (
+            f"{tree.root_switch} has a very low priority. Configure there: "
+            f"no spanning-tree vlan {req.vlan_id} priority"
+        )
     if not tree.is_root:
         return CheckOutcome.fail(expected, f"the root is {tree.root_switch}", detail=command)
     if req.vlan_id not in device.stp_priorities:

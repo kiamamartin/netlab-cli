@@ -111,6 +111,7 @@ A good order is from top to bottom.
 | `ccna-nat-001` Out on the Internet | intermediate | 25 min | Static NAT, a pool and one shared address |
 | `ccna-tshoot-004` Monday Morning | troubleshooting | 30 min | Four DHCP and access list faults |
 | `ccna-tshoot-005` The New Branch | troubleshooting | 35 min | Four OSPF and NAT faults |
+| `ccna-tshoot-006` After the Weekend | troubleshooting | 30 min | Four faults in spanning tree, EtherChannel and port security |
 | `ccna-exam-001` Build the Company Network | exam | 60 min | VLANs, static routes, DHCP and access lists, from scratch |
 
 You can also [write your own](docs/scenario-authoring.md): a lab is one YAML file.
