@@ -137,14 +137,14 @@ _MAP_STYLES = {
     "down": "red",
     "cable": "grey62",
     "label": "dim",
-    "router": "cyan",
+    "router": "magenta",
     "switch": "blue",
     "host": "",
-    "here": "bold yellow",
+    "here": "bold cyan",
     "router name": "bold",
     "switch name": "bold",
     "host name": "bold",
-    "here name": "bold yellow",
+    "here name": "bold cyan",
 }
 
 

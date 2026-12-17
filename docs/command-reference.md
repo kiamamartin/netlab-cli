@@ -60,7 +60,8 @@ it, and `q` quits. From 116 columns, a panel shows the topics,
 devices, network map and objectives of the chosen lab. Leaving a lab leads back to the list, unless it was opened
 with `netlab tui <lab>`. `TEXTUAL_ANIMATIONS=none` switches the moving parts off.
 
-A lab shows the network (● working link, ○ down), the objectives and the console together.
+A lab shows the objectives, the network and the console together. While the map is hidden or does not fit,
+the side panel lists the network instead (● working link, ○ down).
 Above the console is a map of the network, which follows every command: green cables are up, red
 dashed ones down. A `ping` travels over it, the request in yellow and the reply in blue, and ends in a
 ✓ or in a ✗ at the last device that had the packet. A smaller one without port names is used where the full one does not fit.

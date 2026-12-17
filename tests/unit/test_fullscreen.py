@@ -170,6 +170,24 @@ class TestSidePanels:
 
         _drive(app, script)
 
+    def test_objectives_first_and_the_network_only_without_a_map(self) -> None:
+        app = _app()
+
+        async def script(pilot: Pilot) -> None:
+            side, network = app.query_one("#side"), app.query_one("#network")
+            assert side.children[0].id == "objectives"
+            assert app.query_one("#map-pane").display
+            assert not network.display
+            await pilot.press("f7")  # hides the map
+            assert network.display
+            await pilot.press("f7")
+            assert not network.display
+            await pilot.resize_terminal(130, 16)  # too low for the map
+            assert not app.query_one("#map-pane").display
+            assert network.display
+
+        _drive(app, script, size=(130, 40))
+
     @pytest.mark.parametrize(("width", "shown"), [(116, True), (115, False), (80, False)])
     def test_map_never_squeezes_the_console(self, width: int, shown: bool) -> None:
         """``show`` output is laid out for 80 columns."""

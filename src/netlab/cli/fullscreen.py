@@ -24,7 +24,7 @@ from textual.timer import Timer
 from textual.widgets import Footer, Input, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
 
-from netlab.cli import panels
+from netlab.cli import panels, theme
 from netlab.core.errors import NetLabError
 from netlab.diagram.network_map import Cell, Drawing
 from netlab.grading import Assessment, grade
@@ -174,7 +174,7 @@ class MapScreen(ModalScreen[None]):
             Text.assemble(
                 (" ●━━● ", "green"), "up  ",
                 (" ○╌╌○ ", "red"), "down  ",
-                (" ▶ ", "bold yellow"), "your device",
+                (" ▶ ", "bold cyan"), "your device",
             ),
             id="map-key",
         )
@@ -232,12 +232,16 @@ class LabApp(App[None]):
     #title { width: 1fr; }
     #score { width: auto; }
     #side { width: 32; scrollbar-size-vertical: 1; }
-    #network, #objectives, #result { border: round $primary; padding: 0 1; height: auto; }
-    #objectives { border: round $warning; }
-    #result { border: round $success; display: none; }
-    #map-pane { border: round $primary; height: auto; align-horizontal: center; }
+    #network, #objectives, #result, #map-pane {
+        border: round $line; border-title-color: $muted; border-subtitle-color: $muted;
+        height: auto;
+    }
+    #network, #objectives, #result { padding: 0 1; }
+    #result { display: none; }
+    #map-pane { align-horizontal: center; }
     #live-map { width: auto; height: auto; }
-    #console { border: round $success; padding: 0 1; }
+    /* Where you type, so the one panel that stands out. */
+    #console { border: round $primary; border-title-style: bold; padding: 0 1; }
     .narrow #console { border-left: none; border-right: none; padding: 0; }
     /* As high as its text, so that the command line follows the last output. */
     #log { height: auto; min-height: 1; scrollbar-size-vertical: 1; background: $background; }
@@ -261,6 +265,7 @@ class LabApp(App[None]):
         Both raise on failure, which is shown without ending the lab.
         """
         super().__init__()
+        theme.apply(self)
         self.scenario = scenario
         self.state = state
         self.notice = notice
@@ -288,7 +293,7 @@ class LabApp(App[None]):
         with Horizontal(id="bar"):
             yield Static(
                 Text.assemble(
-                    (" NetLab ", "black on cyan"),
+                    (" NetLab ", "bold black on cyan"),
                     f" {self.scenario.id} · {self.scenario.title}",
                     overflow="ellipsis",
                     no_wrap=True,
@@ -298,10 +303,10 @@ class LabApp(App[None]):
             yield Static(id="score")
         with Horizontal():
             with VerticalScroll(id="side", can_focus=False):
-                yield Static(id="network")
-                yield Static(id="result")
                 if self.scenario.objectives:
                     yield Static(self._objectives(), id="objectives")
+                yield Static(id="result")
+                yield Static(id="network")
             with Vertical():
                 with Vertical(id="map-pane"):
                     yield Static(id="live-map")
@@ -357,6 +362,7 @@ class LabApp(App[None]):
         self._drawn = drawing
         pane = main.query_one("#map-pane")
         pane.display = drawing is not None
+        main.query_one("#network").display = drawing is None  # it says the same as the map
         pane.border_subtitle = ""
         above = 0
         if drawing is not None:

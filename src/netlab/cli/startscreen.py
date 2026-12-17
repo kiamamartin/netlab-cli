@@ -21,7 +21,7 @@ from textual.widgets import Footer, OptionList, Static
 from textual.widgets.option_list import Option
 
 from netlab import __version__
-from netlab.cli import panels, ui
+from netlab.cli import panels, theme
 from netlab.cli.fullscreen import MIN_WIDTH_FOR_SIDE
 from netlab.scenarios.schema import Difficulty, Scenario
 
@@ -73,7 +73,6 @@ SMALL_LOGO = (
     "█ ▀█ ██▄  █  █▄▄ █▀█ █▄█",
 )
 TAGLINE = "Build it. Break it. Fix it."
-_CYAN, _GREEN = (34, 211, 238), (74, 222, 128)
 _HOPS = ("PC", "SW", "R1", "R2", "INET")
 _FRAME = 0.03  # seconds
 # Window in which the large logo fits above the labs and beside the progress,
@@ -86,7 +85,7 @@ _MAP_WIDTH = 40  # what #details leaves next to its border, padding and scrollba
 def _blend(share: float) -> str:
     """A colour between the two of the logo."""
     red, green, blue = (
-        round(a + (b - a) * share) for a, b in zip(_CYAN, _GREEN, strict=True)
+        round(a + (b - a) * share) for a, b in zip(theme.CYAN, theme.GREEN, strict=True)
     )
     return f"#{red:02x}{green:02x}{blue:02x}"
 
@@ -154,11 +153,15 @@ class StartApp(App[str]):
     #notice { height: auto; padding: 0 2; }
     #labs {
         width: 1fr; height: 1fr; padding: 0 1;
-        border: round $success; background: $background;
+        border: round $primary; border-title-style: bold;
+        border-subtitle-color: $muted; background: $background; scrollbar-size-vertical: 1;
     }
     #labs:focus { background-tint: transparent; }
-    #labs > .option-list--option-highlighted { background: $primary 35%; }
-    #details { width: 46; border: round $primary; padding: 0 1; background: $background; }
+    #labs > .option-list--option-highlighted { background: $primary 20%; }
+    #details {
+        width: 46; border: round $line; border-title-color: $muted;
+        padding: 0 1; background: $background; scrollbar-size-vertical: 1;
+    }
     .roomy #stats { margin-top: 1; }
     .roomy #cable { padding: 1 2; }
     """
@@ -173,6 +176,7 @@ class StartApp(App[str]):
     ) -> None:
         """``intro`` lights the logo up from left to right."""
         super().__init__()
+        theme.apply(self)
         self.labs = sorted(labs, key=lambda lab: _order(lab[0]))
         self._selected = selected
         self._notice = notice
@@ -287,9 +291,9 @@ class StartApp(App[str]):
         level = lab.difficulty.value
         row.add_row(
             _state(score),
-            Text(lab.id, style="bold cyan"),
+            Text(lab.id, style="dim"),
             Text(lab.title),
-            Text(level, style=ui.difficulty_style(level)),
+            Text(level, style="dim"),
             panels.score_cell(score),
         )
         return row
@@ -313,8 +317,7 @@ def _about(lab: Scenario, score: Score) -> Group:
     facts = Table.grid(padding=(0, 2, 0, 0))
     facts.add_column(style="dim", no_wrap=True)
     facts.add_column()
-    level = lab.difficulty.value
-    facts.add_row("Level", Text(level, style=ui.difficulty_style(level)))
+    facts.add_row("Level", lab.difficulty.value)
     if minutes:
         facts.add_row("Time", f"{minutes} minutes")
     if lab.metadata.skills:

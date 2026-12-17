@@ -32,6 +32,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   costs, PortFast and BPDU guard, and `show spanning-tree`. `show interfaces trunk` leaves
   blocked VLANs out of its last list.
 
+### Changed
+- `netlab tui` has its own colours, taken from the logo. Only the panel you work in has a bright
+  frame; green, yellow and red are kept for results and cables.
+- In a lab, the objectives come first in the side panel. The list of the network is shown only
+  while the map is hidden or does not fit.
+
 ### Fixed
 - The objectives of `ccna-vlan-001`, `ccna-trunk-001`, `ccna-trunk-002` and `ccna-exam-001` name
   every address, gateway, VLAN name and port they grade. Before, some were only in the hints.
