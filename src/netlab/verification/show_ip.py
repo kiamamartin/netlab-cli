@@ -104,6 +104,11 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
         for access_list in device.access_lists.values():
             lines.extend(config_lines(access_list))
         lines.extend(nat.config_lines(device))
+    if isinstance(device, Switch):
+        from netlab.ios.acl import config_lines
+
+        for access_list in device.access_lists.values():
+            lines.extend(config_lines(access_list))
     if managed:
         lines.extend(management.line_config_lines(device))
     return lines
@@ -255,7 +260,7 @@ def show_ip_route(state: NetworkState, router: Router) -> str:
     return "\n".join(lines)
 
 
-def show_access_lists(router: Router, only: str | None = None) -> str:
+def show_access_lists(router: Router | Switch, only: str | None = None) -> str:
     """Render ``show access-lists [name]``.
 
     Match counters are left out because traffic is not simulated.

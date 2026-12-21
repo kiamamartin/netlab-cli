@@ -139,6 +139,15 @@ def validate_transport(tokens: list[str]) -> tuple[str, ...]:
     return tuple(p for p in PROTOCOLS if p in chosen)
 
 
+def validate_access_class(tokens: list[str]) -> str:
+    """``NAME in``: the list that decides who may connect."""
+    if len(tokens) < 2:
+        raise ArgumentError("expected in", index=len(tokens))
+    if tokens[1].lower() != "in":
+        raise ArgumentError("expected in", index=1)
+    return tokens[0]
+
+
 def validate_exec_timeout(tokens: list[str]) -> tuple[int, int]:
     values = []
     for index, token in enumerate(tokens):
@@ -285,6 +294,14 @@ class ManagementMixin:
             raise InvalidOperationError("Only the vty lines take connections")
         return self._change_line(transport=protocols)
 
+    def cmd_access_class(self, name: object) -> str:
+        if self.session.open_line != "vty":
+            raise InvalidOperationError("Only the vty lines take connections")
+        return self._change_line(access_class=str(name))
+
+    def cmd_no_access_class(self, _name: object) -> str:
+        return self._change_line(access_class=None)
+
     def cmd_exec_timeout(self, value: object) -> str:
         return self._change_line(exec_timeout=value)
 
@@ -349,6 +366,8 @@ def line_config_lines(device: Device) -> list[str]:
         if line == default:
             continue
         lines.append(title)
+        if line.access_class is not None:
+            lines.append(f" access-class {line.access_class} in")
         if line.exec_timeout != default.exec_timeout:
             lines.append(f" exec-timeout {line.exec_timeout[0]} {line.exec_timeout[1]}")
         if line.password is not None:
@@ -425,6 +444,11 @@ def management_specs() -> list[CommandSpec]:
                     argument="ssh|telnet|all|none", argument_max=2,
                     multi_validator=validate_transport,
                     description="Which protocols the vty lines accept"),
+        CommandSpec(name="access-class", mode=line, pattern=("acc",),
+                    argument="NAME in", argument_max=2, multi_validator=validate_access_class,
+                    description="Let only what this access list permits connect"),
+        CommandSpec(name="no access-class", mode=line, pattern=("no", "acc"),
+                    argument="NAME in", argument_max=2, multi_validator=validate_access_class),
         CommandSpec(name="exec-timeout", mode=line, pattern=("exec-",),
                     argument="MINUTES [SECONDS]", argument_max=2,
                     multi_validator=validate_exec_timeout,

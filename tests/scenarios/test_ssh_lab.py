@@ -1,4 +1,4 @@
-"""ccna-ssh-001: SSH instead of telnet, and the passwords that protect a switch."""
+"""ccna-ssh-001: SSH instead of telnet, an access-class, and the passwords of a switch."""
 
 from __future__ import annotations
 
@@ -17,9 +17,11 @@ LAB = load_scenario_file(
 SSH = ["ip domain-name lab.local", "crypto key generate rsa modulus 1024", "ip ssh version 2",
        "username admin privilege 15 secret Adm1n!",
        "line vty 0 4", "login local", "transport input ssh", "exit"]
+ONLY_ADMIN = ["access-list 10 permit host 10.0.99.100", "line vty 0 4", "access-class 10 in",
+              "exit"]
 SECRETS = ["enable secret Cl4ss!", "line con 0", "password C0ns0le", "login", "exit",
            "service password-encryption"]
-COMPLETE = SSH + SECRETS
+COMPLETE = SSH + ONLY_ADMIN + SECRETS
 
 
 def _after(**commands: list[str]) -> Assessment:
@@ -57,8 +59,18 @@ def test_each_switch_is_half() -> None:
 def test_ssh_alone() -> None:
     assert _lost(_after(SW1=SSH, SW2=SSH)) == {
         f"{switch}-{part}" for switch in ("sw1", "sw2")
-        for part in ("enable-secret", "console", "encryption")
+        for part in ("only-admin", "enable-secret", "console", "encryption")
     }
+
+
+def test_the_access_list_must_let_the_admin_in() -> None:
+    sw1 = [*COMPLETE, "no access-list 10", "access-list 10 permit host 10.0.99.50"]
+    assert _lost(_after(SW1=sw1, SW2=COMPLETE)) == {"sw1-ssh", "sw1-only-admin"}
+
+
+def test_pc_a_still_reaches_the_switches() -> None:
+    state = build_initial_state(LAB)
+    assert "!!!!!" in CliSession(state, "PC-A").execute("ping 10.0.99.11")
 
 
 @pytest.mark.parametrize(
@@ -74,9 +86,9 @@ def test_vty_mistakes(change: str, lost: set[str]) -> None:
     assert _lost(_after(SW1=sw1, SW2=COMPLETE)) == lost
 
 
-def test_cutting_the_switch_off_earns_no_telnet_points() -> None:
+def test_cutting_the_switch_off_earns_no_refusal_points() -> None:
     sw1 = [*COMPLETE, "interface vlan 99", "shutdown"]
-    assert _lost(_after(SW1=sw1, SW2=COMPLETE)) == {"sw1-ssh", "sw1-no-telnet"}
+    assert _lost(_after(SW1=sw1, SW2=COMPLETE)) == {"sw1-ssh", "sw1-no-telnet", "sw1-only-admin"}
 
 
 def test_plain_enable_password_is_not_a_secret() -> None:

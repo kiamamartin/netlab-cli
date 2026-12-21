@@ -80,9 +80,10 @@ dashed ones down. A `ping` travels over it, the request in yellow and the reply 
 
 ### The instructor
 
-`F8` puts the last submit into words: why each lost requirement matters and where to look. It
-gets only the objectives and the graded results, never your configuration, and it cannot
-change the score. It runs on a language model on your own computer under
+`F8` explains the last submit: each lost requirement with what the grader found and how to fix
+it, word for word, and one sentence on why it matters. Only that sentence is written by a
+language model, one requirement at a time, and it can be wrong. The model gets only the graded
+result, never your configuration, and it cannot change the score. It runs on a language model on your own computer under
 [Ollama](https://ollama.com), so nothing leaves the machine:
 
 ```bash
@@ -159,7 +160,7 @@ The last 100 accepted commands are remembered until the session ends.
 | `show ip ospf neighbor` | routers | OSPF neighbours and their role on the link. No timers |
 | `show ip ospf interface brief` | routers | Interfaces that take part in OSPF, with area, cost and number of neighbours |
 | `show ip protocols` | routers | OSPF settings: router ID, networks and passive interfaces |
-| `show access-lists [<name>]` | routers | Access lists with sequence numbers. Also `show ip access-lists` |
+| `show access-lists [<name>]` | routers, switches | Access lists with sequence numbers. Also `show ip access-lists` |
 | `show ip nat translations` | routers | Static translations, and those that `ping` and `telnet` used |
 | `show ip nat statistics` | routers | Inside and outside interfaces, rules and pools. No counters |
 | `clear ip nat translation *` | routers | Forget the translations in use; static ones stay |
@@ -192,8 +193,8 @@ The last 100 accepted commands are remembered until the session ends.
 | `ip nat inside source list <acl> pool <name> [overload]` | routers | Translate what the access list permits to the pool. One rule per access list |
 | `ip nat inside source list <acl> interface <interface> [overload]` | routers | Translate to the address of this interface, always shared |
 | `router ospf <process-id>` | routers | Configure OSPF in its own mode; `no` stops it. One process per router |
-| `access-list <number> permit\|deny\|remark ...` | routers | Add to a numbered list: 1-99 and 1300-1999 are standard, 100-199 and 2000-2699 extended. `no access-list <number>` deletes the whole list |
-| `ip access-list standard\|extended <name>` | routers | Edit a list in its own mode; `no` deletes it |
+| `access-list <number> permit\|deny\|remark ...` | routers, switches | Add to a numbered list: 1-99 and 1300-1999 are standard, 100-199 and 2000-2699 extended. `no access-list <number>` deletes the whole list |
+| `ip access-list standard\|extended <name>` | routers, switches | Edit a list in its own mode; `no` deletes it. A switch uses its lists only for `access-class` |
 | `ip dhcp excluded-address <first> [<last>]` | routers | Addresses DHCP must not hand out; `no` undoes it |
 | `ip dhcp pool <name>` | routers | Configure an address pool; `no` deletes it and its leases |
 | `enable secret <password>` | routers, switches | Protect `enable`, stored as a digest. `enable password` stores it as typed |
@@ -241,9 +242,11 @@ The last 100 accepted commands are remembered until the session ends.
 | `login` / `login local` | Ask for the line password / for a user and its password. `no login` asks for nothing |
 | `transport input ssh\|telnet\|all\|none` | Which protocols the vty lines accept; `telnet ssh` together too. Default `all` |
 | `exec-timeout <minutes> [<seconds>]` | Sign out after this long without input |
+| `access-class <list> in` | On the vty lines: refuse connections the access list does not permit. A list that does not exist lets everyone in. `no access-class <list> in` removes it |
 
 As on IOS, the vty lines start with `login` but no password, so they refuse telnet until one is set.
-SSH needs keys and `login local` with at least one user.
+SSH needs keys and `login local` with at least one user. A client the `access-class` refuses can still
+ping the device: only the vty lines refuse it.
 
 ### EtherChannel
 

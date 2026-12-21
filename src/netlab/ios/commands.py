@@ -423,9 +423,10 @@ class RouterConfigMixin:
         return ""
 
     def cmd_no_access_list(self, name: object) -> str:
-        lists = dict(self.session.require_router().access_lists)
+        device = self.session.require_managed()
+        lists = dict(device.access_lists)
         lists.pop(str(name), None)  # IOS says nothing when there is no such list
-        self.session.require_router().access_lists = lists
+        device.access_lists = lists
         return ""
 
     def cmd_no_ip_access_list(self, argument: object) -> str:
@@ -461,7 +462,7 @@ class RouterConfigMixin:
         return ""
 
     def _list(self, name: str, kind: AclKind) -> AccessList:
-        lists = self.session.require_router().access_lists
+        lists = self.session.require_managed().access_lists
         return lists.get(name) or AccessList(name=name, kind=kind)
 
     def _require_kind(self, name: str, kind: AclKind) -> None:
@@ -477,8 +478,8 @@ class RouterConfigMixin:
         self._store(self._list(name, kind).adding(entry))
 
     def _store(self, access_list: AccessList) -> None:
-        router = self.session.require_router()
-        router.access_lists = {**router.access_lists, access_list.name: access_list}
+        device = self.session.require_managed()
+        device.access_lists = {**device.access_lists, access_list.name: access_list}
 
     @staticmethod
     def _route(argument: object) -> tuple[IPv4Network, IPv4Address | None, int | None]:
@@ -635,8 +636,12 @@ def switch_specs() -> list:
     ]
 
 
-def acl_specs() -> list:
-    """CommandSpecs for access lists: global, in a list, and on an interface."""
+def acl_specs(*, interfaces: bool = True) -> list:
+    """CommandSpecs for access lists: global, in a list, and on an interface.
+
+    A switch has lists only for ``access-class``: ``interfaces=False`` leaves
+    out ``ip access-group``.
+    """
     from netlab.core.enums import ConfigMode
     from netlab.ios import acl
     from netlab.ios.parser import CommandSpec
@@ -664,7 +669,7 @@ def acl_specs() -> list:
             multi_validator=acl.parse_list, description="Delete a whole access list",
         ),
     ]
-    for prefix in ("", "no "):
+    for prefix in ("", "no ") if interfaces else ():
         specs.append(
             CommandSpec(
                 name=f"{prefix}ip access-group", mode=ConfigMode.INTERFACE_CONFIG,
@@ -929,11 +934,13 @@ def base_specs(device_type: DeviceType | None) -> list:
     managed = router or device_type is DeviceType.SWITCH
     config_modes = [ConfigMode.GLOBAL_CONFIG, ConfigMode.INTERFACE_CONFIG, ConfigMode.VLAN_CONFIG]
     if managed:
-        config_modes.append(ConfigMode.LINE_CONFIG)
-    if router:
         config_modes += [
+            ConfigMode.LINE_CONFIG,
             ConfigMode.STANDARD_ACL_CONFIG,
             ConfigMode.EXTENDED_ACL_CONFIG,
+        ]
+    if router:
+        config_modes += [
             ConfigMode.DHCP_CONFIG,
             ConfigMode.ROUTER_CONFIG,
         ]
@@ -972,6 +979,8 @@ def base_specs(device_type: DeviceType | None) -> list:
         specs.extend(stp_specs())
         specs.extend(etherchannel_specs())
         specs.extend(port_security_specs())
+    if device_type is DeviceType.SWITCH:
+        specs.extend(acl_specs(interfaces=False))
     if router:
         specs.extend(router_specs())
         specs.extend(dhcp_router_specs())

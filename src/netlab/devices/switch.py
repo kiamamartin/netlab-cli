@@ -10,6 +10,7 @@ from pydantic import Field, model_validator
 
 from netlab.core.enums import DeviceType, SwitchportMode
 from netlab.core.errors import DuplicateVlanError, InvalidOperationError, UnknownVlanError
+from netlab.devices.acl import AccessList
 from netlab.devices.base import Device
 from netlab.devices.interface import Interface, validate_vlan_id
 from netlab.devices.management import Management
@@ -46,6 +47,8 @@ class Switch(Device):
     portfast_default: bool = False
     bpduguard_default: bool = False
     management: Management = Management()
+    # Standard and extended lists, for access-class on the vty lines.
+    access_lists: dict[str, AccessList] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _validate_vlans(self) -> Switch:

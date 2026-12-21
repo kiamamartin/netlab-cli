@@ -130,15 +130,49 @@ def remote_login(
     blocked = _blocker(state, device, target, traffic=traffic)
     if blocked is not None:
         return None, str(blocked)
-    answering = _send(state, device, target, traffic, _Trace())[0].device
+    arrival = _send(state, device, target, traffic, _Trace())[0]
+    answering = arrival.device
     if isinstance(answering, Router | Switch):
-        refusal = answering.management.refusal(protocol, username)
+        refusal = access_class_refusal(answering, arrival.packet) or answering.management.refusal(
+            protocol, username
+        )
         if refusal is not None:
             return False, f"{answering.node_id}: {refusal}"
         return True, answering.node_id
     if answering.device_type is DeviceType.SERVER:
         return True, answering.node_id
     return False, f"{answering.node_id} is a {answering.device_type.value}: it takes no logins"
+
+
+def access_class_refusal(device: Router | Switch, packet: Packet) -> str | None:
+    """Why ``access-class`` on the vty lines refuses this connection, if it does.
+
+    As on IOS, a list that does not exist, or has only remarks, lets everyone in.
+    """
+    name = device.management.vty.access_class
+    access_list = device.access_lists.get(name or "")
+    if access_list is None or not access_list.filters:
+        return None
+    entry = access_list.deciding_entry(packet)
+    if entry is not None and entry.action == "permit":
+        return None
+    why = "no entry permits it" if entry is None else f"entry {entry.sequence} denies it"
+    return f"access-class {name} on the vty lines refuses {packet.source}: {why}"
+
+
+def refused_by_access_class(
+    state: NetworkState, source: str, address: str | IPv4Address, protocol: Protocol
+) -> bool:
+    """Whether the device at ``address`` answers ``source`` but its access-class refuses it."""
+    traffic = Traffic("tcp", _LOGIN_PORTS[protocol])
+    device, target = state.device(source), IPv4Address(address)
+    if _blocker(state, device, target, traffic=traffic) is not None:
+        return False
+    arrival = _send(state, device, target, traffic, _Trace())[0]
+    answering = arrival.device
+    return isinstance(answering, Router | Switch) and (
+        access_class_refusal(answering, arrival.packet) is not None
+    )
 
 
 def why_unreachable(
@@ -715,6 +749,7 @@ __all__ = [
     "connect_to_port",
     "follow_ping",
     "remember_translations",
+    "refused_by_access_class",
     "remote_login",
     "seen_as",
     "stopped_by_access_list",

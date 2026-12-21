@@ -196,3 +196,68 @@ class TestGrading:
         assert "line console 0" in outcome.detail and "ip ssh version 2" in outcome.detail
         _run(lab, "SW1", *SSH_ONLY, "exit", "line con 0", "password C0ns0le", "login")
         assert check_device_hardening(lab, HARDENING).passed
+
+
+class TestAccessClass:
+    """Only addresses the access list permits may sign in to the vty lines."""
+
+    @pytest.fixture()
+    def two_pcs(self) -> NetworkState:
+        state = _lab(
+            {"SW1": ["Gi0/1", "Gi0/2"]}, ["PC-A", "PC-B"],
+            [("SW1:Gi0/1", "PC-A:Ethernet0"), ("SW1:Gi0/2", "PC-B:Ethernet0")],
+        )
+        CliSession(state, "PC-A").execute("ip address 10.0.0.1 255.255.255.0")
+        CliSession(state, "PC-B").execute("ip address 10.0.0.2 255.255.255.0")
+        _configure(state, "SW1", "int vlan 1", f"ip address {ADDRESS} 255.255.255.0", "no shut")
+        return state
+
+    def test_only_the_permitted_address_signs_in(self, two_pcs: NetworkState) -> None:
+        _run(two_pcs, "SW1", *SSH_ONLY, "access-class 10 in", "exit",
+             "access-list 10 permit host 10.0.0.1")
+        assert remote_login(two_pcs, "PC-A", ADDRESS, "ssh", "admin") == (True, "SW1")
+        connected, why = remote_login(two_pcs, "PC-B", ADDRESS, "ssh", "admin")
+        assert connected is False
+        assert why == "SW1: access-class 10 on the vty lines refuses 10.0.0.2: no entry permits it"
+        assert _show(two_pcs, "PC-B", "ssh -l admin 10.0.0.254").endswith("refused by remote host")
+        assert "!!!!!" in _show(two_pcs, "PC-B", "ping 10.0.0.254")  # only the lines refuse
+
+    def test_a_missing_or_empty_list_lets_everyone_in(self, two_pcs: NetworkState) -> None:
+        _run(two_pcs, "SW1", *SSH_ONLY, "access-class 10 in")
+        assert remote_login(two_pcs, "PC-B", ADDRESS, "ssh", "admin")[0] is True
+        _run(two_pcs, "SW1", "access-list 10 remark admins only")
+        assert remote_login(two_pcs, "PC-B", ADDRESS, "ssh", "admin")[0] is True
+
+    def test_named_and_extended_lists(self, two_pcs: NetworkState) -> None:
+        _run(two_pcs, "SW1", *SSH_ONLY, "access-class ADMIN in", "exit",
+             "ip access-list extended ADMIN", "deny tcp host 10.0.0.2 any eq 22",
+             "permit ip any any")
+        assert remote_login(two_pcs, "PC-A", ADDRESS, "ssh", "admin")[0] is True
+        assert remote_login(two_pcs, "PC-B", ADDRESS, "ssh", "admin")[0] is False
+        assert "Extended IP access list ADMIN" in _show(two_pcs, "SW1", "show access-lists")
+
+    def test_commands_and_configuration(self, two_pcs: NetworkState) -> None:
+        assert _run(two_pcs, "SW1", "line con 0", "access-class 10 in")[1].startswith("% ")
+        assert _run(two_pcs, "SW1", "line vty 0 4", "access-class 10")[1].startswith("% ")
+        assert _run(two_pcs, "SW1", "line vty 0 4", "access-class 10 out")[1].startswith("% ")
+        _run(two_pcs, "SW1", "access-list 10 permit 10.0.0.0 0.0.0.255", "line vty 0 4",
+             "access-class 10 in")
+        config = _show(two_pcs, "SW1", "show running-config").splitlines()
+        assert "access-list 10 permit 10.0.0.0 0.0.0.255" in config
+        assert config[-4:] == ["line vty 0 4", " access-class 10 in", " login", "!end"]
+        _run(two_pcs, "SW1", "line vty 0 4", "no access-class 10 in")
+        assert "access-class" not in _show(two_pcs, "SW1", "show running-config")
+
+    def test_switches_filter_no_interfaces(self, two_pcs: NetworkState) -> None:
+        output = _run(two_pcs, "SW1", "int gi0/1", "ip access-group 10 in")[1]
+        assert output.startswith("% Invalid input"), output
+
+    def test_graded_as_refused(self, two_pcs: NetworkState) -> None:
+        requirement = _access("ssh", allowed=False).model_copy(update={"source": "PC-B"})
+        _run(two_pcs, "SW1", *SSH_ONLY)
+        failed = check_remote_access(two_pcs, requirement)
+        assert not failed.passed and "access-class" in failed.detail
+        _run(two_pcs, "SW1", "line vty 0 4", "access-class 10 in", "exit",
+             "access-list 10 permit host 10.0.0.1")
+        assert check_remote_access(two_pcs, requirement).passed
+        assert check_remote_access(two_pcs, _access("ssh", username="admin")).passed

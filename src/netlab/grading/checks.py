@@ -33,6 +33,7 @@ from netlab.network.ospf import (
 from netlab.network.reachability import (
     Traffic,
     can_ping,
+    refused_by_access_class,
     remote_login,
     seen_as,
     stopped_by_access_list,
@@ -972,10 +973,13 @@ def check_remote_access(state: NetworkState, requirement: object) -> CheckOutcom
     management = getattr(destination, "management", None)
     if management is not None and req.protocol not in management.vty.transport:
         return CheckOutcome(passed=True, expected=expected, actual=expected)
+    if refused_by_access_class(state, req.source, req.address, req.protocol):
+        return CheckOutcome(passed=True, expected=expected, actual=expected)
+    other = "ssh" if req.protocol == "telnet" else "telnet"
     return CheckOutcome.fail(
-        expected, f"the vty lines still accept {req.protocol}",
-        detail=f"Configure on the vty lines of {req.destination}: transport input "
-        f"{'ssh' if req.protocol == 'telnet' else 'telnet'}",
+        expected, f"the vty lines still accept {req.protocol} from {req.source}",
+        detail=f"Configure on the vty lines of {req.destination}: transport input {other}, "
+        f"or access-class with an access list that denies {req.source}",
     )
 
 

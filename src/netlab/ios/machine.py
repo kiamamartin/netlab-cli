@@ -1100,7 +1100,7 @@ class CliSession(
 
     def _cmd_show_access_lists(self, argument: object) -> str:
         only = None if argument is None else str(argument)
-        return show_access_lists(self.require_router(), only)
+        return show_access_lists(self.require_managed(), only)
 
     def _cmd_show_interfaces(self, argument: object) -> str:
         only = None if argument is None else str(argument)
@@ -1207,6 +1207,19 @@ class CliSession(
                     "login": self.cmd_login,
                     "no login": self.cmd_no_login,
                     "transport input": self.cmd_transport_input,
+                    "access-class": self.cmd_access_class,
+                    "no access-class": self.cmd_no_access_class,
+                    # Access lists: on a switch only for access-class
+                    "access-list": self.cmd_access_list,
+                    "no access-list": self.cmd_no_access_list,
+                    "ip access-list": self._cmd_ip_access_list,
+                    "no ip access-list": self.cmd_no_ip_access_list,
+                    "permit": self.cmd_acl_entry,
+                    "deny": self.cmd_acl_entry,
+                    "remark": self.cmd_acl_entry,
+                    "no": self.cmd_no_acl_entry,
+                    "show access-lists": self._cmd_show_access_lists,
+                    "show ip access-lists": self._cmd_show_access_lists,
                     "exec-timeout": self.cmd_exec_timeout,
                     "show ip ssh": self.cmd_show_ip_ssh,
                 }
@@ -1263,19 +1276,8 @@ class CliSession(
                     "ip route": self.cmd_ip_route,
                     "no ip route": self.cmd_no_ip_route,
                     "show ip route": self._cmd_show_ip_route,
-                    # Access lists
-                    "access-list": self.cmd_access_list,
-                    "no access-list": self.cmd_no_access_list,
-                    "ip access-list": self._cmd_ip_access_list,
-                    "no ip access-list": self.cmd_no_ip_access_list,
-                    "permit": self.cmd_acl_entry,
-                    "deny": self.cmd_acl_entry,
-                    "remark": self.cmd_acl_entry,
-                    "no": self.cmd_no_acl_entry,
                     "ip access-group": self.cmd_ip_access_group,
                     "no ip access-group": self.cmd_no_ip_access_group,
-                    "show access-lists": self._cmd_show_access_lists,
-                    "show ip access-lists": self._cmd_show_access_lists,
                     # DHCP server and relay
                     "ip dhcp excluded-address": self.cmd_dhcp_excluded,
                     "no ip dhcp excluded-address": self.cmd_no_dhcp_excluded,

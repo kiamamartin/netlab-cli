@@ -57,6 +57,7 @@ class Line(BaseModel):
     login: Literal["none", "line", "local"] = "none"
     transport: tuple[Protocol, ...] = PROTOCOLS
     exec_timeout: tuple[int, int] = (10, 0)  # minutes, seconds
+    access_class: str | None = None  # access list for incoming connections
 
 
 class Management(BaseModel):

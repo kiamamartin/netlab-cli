@@ -9,13 +9,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ### Added
 - Device access on routers and switches: `enable secret`, `username`, `service password-encryption`,
   `ip domain-name`, `crypto key generate rsa`, `ip ssh version 2`, `line console 0` and `line vty`
-  with `password`, `login`, `transport input` and `exec-timeout`, `show ip ssh`, and an `ssh -l`
-  client on every device. Routers and switches now take telnet and SSH as their vty lines allow.
+  with `password`, `login`, `transport input`, `access-class` and `exec-timeout`, `show ip ssh`,
+  and an `ssh -l` client on every device. Switches take access lists, for `access-class`.
+  Routers and switches now take telnet and SSH as their vty lines allow.
 - A lab on SSH and device hardening, `ccna-ssh-001`, and `remote_access` and `device_hardening`
   requirements for lab authors.
-- An instructor in `netlab tui`: after a submit, `F8` explains in plain words what was lost and
-  where to look. It runs on a local model under Ollama, needs no new package and never changes
-  the score.
+- An instructor in `netlab tui`: after a submit, `F8` lists each lost requirement with what the
+  grader found and how to fix it, and a local model under Ollama adds one sentence on why it
+  matters. It needs no new package and never changes the score.
 - Network maps in `netlab tui`, with routers on top and hosts under the device they are plugged
   into. In a lab the map stays above the console and shows which cables are up;
   `F7` hides it. The start screen draws the chosen lab.

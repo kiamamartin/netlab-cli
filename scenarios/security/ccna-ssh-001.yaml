@@ -1,14 +1,15 @@
 # NetLab scenario: ccna-ssh-001 — Lock the Switches
 #
 #   PC-ADMIN --- SW1 ============= SW2 --- PC-A
-#   (VLAN 99)     |  trunk, VLANs 10 and 99
+#   (VLAN 99)     |  trunk, VLANs 10 and 99   (VLAN 99, a staff laptop)
 #               SRV1
 #
 # Where ccna-mgmt-001 ends: both switches have an address in VLAN 99, and
 # anyone who reaches them may try telnet. The student locks both down: SSH
-# version 2 with a local user instead of telnet, an enable secret, a console
-# password and encrypted passwords. Telnet only counts as refused while the
-# switch still answers, so cutting it off earns nothing.
+# version 2 with a local user instead of telnet, an access-class that lets
+# only PC-ADMIN in, an enable secret, a console password and encrypted
+# passwords. A refusal only counts while the switch still answers, so cutting
+# it off earns nothing.
 
 id: ccna-ssh-001
 title: Lock the Switches
@@ -68,7 +69,7 @@ initial_state:
       ip: { address: 192.168.10.100, prefix: 24 }
     - device: PC-A
       interface: Ethernet0
-      ip: { address: 192.168.10.10, prefix: 24 }
+      ip: { address: 10.0.99.50, prefix: 24 }
   configuration:
     - device: SW1
       commands: |
@@ -104,7 +105,7 @@ initial_state:
         interface GigabitEthernet0/2
          description PC-A
          switchport mode access
-         switchport access vlan 10
+         switchport access vlan 99
         interface Vlan99
          ip address 10.0.99.12 255.255.255.0
          no shutdown
@@ -113,6 +114,7 @@ objectives:
   - "Both switches already answer PC-ADMIN (10.0.99.100) on VLAN 99: SW1 at 10.0.99.11 and SW2 at 10.0.99.12. Do the same on both."
   - "Turn on SSH version 2. The keys need a domain name, lab.local, and should be 1024 bits or more: crypto key generate rsa modulus 1024."
   - "Add the user admin with privilege 15 and the secret Adm1n!, and let the vty lines (0 to 4) sign in only with local users, and only by SSH."
+  - "Only PC-ADMIN may sign in: on the vty lines, access-class 10 in, with access list 10 permitting host 10.0.99.100. PC-A (10.0.99.50), a staff laptop in VLAN 99, must be refused, though it can still ping the switches."
   - "Protect enable with the secret Cl4ss!, the console with the password C0ns0le and login, and hide all plain passwords in the configuration."
   - "From PC-ADMIN, ssh -l admin 10.0.99.11 must work, and telnet 10.0.99.11 must be refused. Check with show ip ssh and show running-config."
 
@@ -121,7 +123,7 @@ requirements:
   - id: sw1-ssh
     category: Remote Access
     description: PC-ADMIN must sign in to SW1 by SSH as admin
-    points: 16
+    points: 14
     type: remote_access
     source: PC-ADMIN
     destination: SW1
@@ -132,7 +134,7 @@ requirements:
   - id: sw1-no-telnet
     category: Remote Access
     description: SW1 must refuse telnet and still answer
-    points: 10
+    points: 8
     type: remote_access
     source: PC-ADMIN
     destination: SW1
@@ -140,10 +142,22 @@ requirements:
     protocol: telnet
     allowed: false
 
+  - id: sw1-only-admin
+    category: Remote Access
+    description: SW1 must refuse SSH from PC-A and still answer it
+    points: 8
+    type: remote_access
+    source: PC-A
+    destination: SW1
+    address: 10.0.99.11
+    protocol: ssh
+    username: admin
+    allowed: false
+
   - id: sw1-ssh-version
     category: Hardening
     description: SW1 must allow only SSH version 2
-    points: 8
+    points: 6
     type: device_hardening
     device: SW1
     ssh_version: 2
@@ -159,7 +173,7 @@ requirements:
   - id: sw1-console
     category: Hardening
     description: SW1 must ask for a password on the console
-    points: 6
+    points: 5
     type: device_hardening
     device: SW1
     console_login: true
@@ -167,7 +181,7 @@ requirements:
   - id: sw1-encryption
     category: Hardening
     description: SW1 must hide its plain passwords
-    points: 4
+    points: 3
     type: device_hardening
     device: SW1
     password_encryption: true
@@ -176,7 +190,7 @@ requirements:
   - id: sw2-ssh
     category: Remote Access
     description: PC-ADMIN must sign in to SW2 by SSH as admin
-    points: 16
+    points: 14
     type: remote_access
     source: PC-ADMIN
     destination: SW2
@@ -187,7 +201,7 @@ requirements:
   - id: sw2-no-telnet
     category: Remote Access
     description: SW2 must refuse telnet and still answer
-    points: 10
+    points: 8
     type: remote_access
     source: PC-ADMIN
     destination: SW2
@@ -195,10 +209,22 @@ requirements:
     protocol: telnet
     allowed: false
 
+  - id: sw2-only-admin
+    category: Remote Access
+    description: SW2 must refuse SSH from PC-A and still answer it
+    points: 8
+    type: remote_access
+    source: PC-A
+    destination: SW2
+    address: 10.0.99.12
+    protocol: ssh
+    username: admin
+    allowed: false
+
   - id: sw2-ssh-version
     category: Hardening
     description: SW2 must allow only SSH version 2
-    points: 8
+    points: 6
     type: device_hardening
     device: SW2
     ssh_version: 2
@@ -214,7 +240,7 @@ requirements:
   - id: sw2-console
     category: Hardening
     description: SW2 must ask for a password on the console
-    points: 6
+    points: 5
     type: device_hardening
     device: SW2
     console_login: true
@@ -222,7 +248,7 @@ requirements:
   - id: sw2-encryption
     category: Hardening
     description: SW2 must hide its plain passwords
-    points: 4
+    points: 3
     type: device_hardening
     device: SW2
     password_encryption: true

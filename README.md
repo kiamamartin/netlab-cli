@@ -99,7 +99,7 @@ A good order is from top to bottom.
 | `ccna-stp-001` A Ring Without a Storm | intermediate | 25 min | Spanning tree: root bridges, PortFast, BPDU guard |
 | `ccna-bundle-001` Two Cables, One Link | intermediate | 25 min | EtherChannel with LACP and PAgP |
 | `ccna-portsec-001` Who Is on That Port? | intermediate | 20 min | Port security: sticky and typed-in addresses, violation modes |
-| `ccna-ssh-001` Lock the Switches | intermediate | 25 min | SSH instead of telnet, local users, enable secret and console password |
+| `ccna-ssh-001` Lock the Switches | intermediate | 25 min | SSH instead of telnet, local users, `access-class`, enable secret and console password |
 | `ccna-tshoot-001` Sales Cannot Be Reached | troubleshooting | 10 min | One VLAN fault |
 | `ccna-tshoot-002` Three Tickets, One Server | troubleshooting | 25 min | Three faults in a switched network |
 | `ccna-subnet-001` One Block, Four Networks | intermediate | 30 min | Subnetting with networks of different sizes |
@@ -143,7 +143,7 @@ Sessions and scores are kept in `~/.local/share/netlab/sessions/` on your comput
 |---|---|
 | Switching | VLANs, access ports, 802.1Q trunks with native and allowed VLANs, spanning tree, EtherChannel |
 | Routing | Connected, static, default and backup routes; OSPF in one area; router-on-a-stick |
-| Security | Standard and extended access lists, numbered and named; port security; SSH, local users, enable secret, console and vty passwords |
+| Security | Standard and extended access lists, numbered and named; port security; SSH, local users, enable secret, console and vty passwords, `access-class` |
 | Services | DHCP server, relay and clients; static NAT, pools and PAT |
 | Testing | `ping`, `telnet` to a port, `show` commands and the MAC address table |
 
