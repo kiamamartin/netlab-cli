@@ -51,6 +51,7 @@ LEARNING_ORDER = (
     "ccna-tshoot-005",
     "ccna-tshoot-006",
     "ccna-exam-001",
+    "ccna-exam-002",
 )
 
 

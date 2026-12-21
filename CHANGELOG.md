@@ -12,6 +12,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   `F7` hides it. The start screen draws the chosen lab.
 - Port security on switches: `switchport port-security` with a maximum, typed-in and sticky addresses
   and the violation modes `protect`, `restrict` and `shutdown`, and `show port-security`.
+- A second exam, `ccna-exam-002`: EtherChannel, spanning tree, port security, OSPF and NAT in
+  one network with two sites.
 - A troubleshooting lab with four switching faults, `ccna-tshoot-006`.
 - A lab on port security, `ccna-portsec-001`, and a `port_security` requirement for lab authors.
 - `interface range`, with ranges and lists of interfaces.

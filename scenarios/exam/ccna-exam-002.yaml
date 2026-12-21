@@ -1,0 +1,389 @@
+# NetLab scenario: ccna-exam-002 — Two Sites, One Network
+#
+#                                               10.2.255.0/30
+#   PC-A --- SW2 ===== SW1 --- R1 --------------------------- R2 --- PC-C
+#  (VLAN 10)  Gi0/1-2   |       |                                  10.2.40.0/24
+#                     SRV1      | 203.0.113.0/29
+#                   (VLAN 30)  ISP --- INET 198.51.100.10
+#
+# Addresses, VLANs and access ports are ready. The student adds what makes the
+# network last and lets it grow: an LACP bundle with a chosen root, protected
+# edge ports, OSPF with a default route passed on, and NAT. SW1 is the root of
+# every VLAN only because NetLab gives the first switch the lowest address, so
+# the root asked for does not come for free.
+
+id: ccna-exam-002
+title: Two Sites, One Network
+version: 1
+
+difficulty: exam
+
+metadata:
+  estimated_minutes: 60
+  skills:
+    - etherchannel
+    - spanning-tree
+    - port-security
+    - ospf
+    - nat
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+        - name: GigabitEthernet0/0/2
+    - name: R2
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: ISP
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+        - name: GigabitEthernet0/4
+    - name: SW2
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+    - name: PC-C
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: INET
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: SW1:Gi0/1
+      destination: SW2:Gi0/1
+    - source: SW1:Gi0/2
+      destination: SW2:Gi0/2
+    - source: SW1:Gi0/3
+      destination: R1:Gi0/0/0
+    - source: SW1:Gi0/4
+      destination: SRV1:Ethernet0
+    - source: SW2:Gi0/3
+      destination: PC-A:Ethernet0
+    - source: R1:Gi0/0/1
+      destination: R2:Gi0/0/0
+    - source: R1:Gi0/0/2
+      destination: ISP:Gi0/0/0
+    - source: R2:Gi0/0/1
+      destination: PC-C:Ethernet0
+    - source: ISP:Gi0/0/1
+      destination: INET:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: ISP
+      interface: GigabitEthernet0/0/0
+      description: Customer
+      ip: { address: 203.0.113.1, prefix: 29 }
+    - device: ISP
+      interface: GigabitEthernet0/0/1
+      description: Internet
+      ip: { address: 198.51.100.1, prefix: 24 }
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 10.2.10.11, prefix: 24 }
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 10.2.30.10, prefix: 24 }
+    - device: PC-C
+      interface: Ethernet0
+      ip: { address: 10.2.40.10, prefix: 24 }
+    - device: INET
+      interface: Ethernet0
+      ip: { address: 198.51.100.10, prefix: 24 }
+  hosts:
+    - { device: PC-A, gateway: 10.2.10.1 }
+    - { device: SRV1, gateway: 10.2.30.1 }
+    - { device: PC-C, gateway: 10.2.40.1 }
+    - { device: INET, gateway: 198.51.100.1 }
+  configuration:
+    - device: SW1
+      commands: |
+        vlan 10
+         name STAFF
+        vlan 30
+         name SERVERS
+        interface range GigabitEthernet0/1 - 2
+         description To-SW2
+        interface GigabitEthernet0/3
+         description To-R1
+         switchport mode trunk
+         switchport trunk allowed vlan 10,30
+        interface GigabitEthernet0/4
+         description SRV1
+         switchport mode access
+         switchport access vlan 30
+    - device: SW2
+      commands: |
+        vlan 10
+         name STAFF
+        vlan 30
+         name SERVERS
+        interface range GigabitEthernet0/1 - 2
+         description To-SW1
+        interface GigabitEthernet0/3
+         description PC-A
+         switchport mode access
+         switchport access vlan 10
+    - device: R1
+      commands: |
+        interface GigabitEthernet0/0/0.10
+         description Staff
+         encapsulation dot1q 10
+         ip address 10.2.10.1 255.255.255.0
+        interface GigabitEthernet0/0/0.30
+         description Servers
+         encapsulation dot1q 30
+         ip address 10.2.30.1 255.255.255.0
+        interface GigabitEthernet0/0/1
+         description Link-to-R2
+         ip address 10.2.255.1 255.255.255.252
+        interface GigabitEthernet0/0/2
+         description Provider
+         ip address 203.0.113.2 255.255.255.248
+    - device: R2
+      commands: |
+        interface GigabitEthernet0/0/0
+         description Link-to-R1
+         ip address 10.2.255.2 255.255.255.252
+        interface GigabitEthernet0/0/1
+         description Branch
+         ip address 10.2.40.1 255.255.255.0
+
+objectives:
+  - "Addresses, VLANs and access ports are ready: staff (VLAN 10, 10.2.10.0/24) are PC-A (10.2.10.11) on SW2, servers (VLAN 30, 10.2.30.0/24) are SRV1 (10.2.30.10) on SW1, and R1 routes between them on Gi0/0/0.10 and .30. The branch behind R2 is 10.2.40.0/24 with PC-C."
+  - "Two cables join SW1 and SW2, on Gi0/1 and Gi0/2 of both. Bundle them into port-channel 1 with LACP, and make it a trunk for VLANs 10 and 30 only, at both ends."
+  - "SW1 is the spanning-tree root of VLAN 10 and VLAN 30, because you chose it. The ports of PC-A (SW2 Gi0/3) and SRV1 (SW1 Gi0/4) start at once and shut down if somebody plugs in a switch."
+  - "Port security on the same two ports: one address each, and shut the port down on a violation. PC-A is learned as a sticky address. For SRV1, type in its hardware address yourself; `ipconfig` on SRV1 shows it."
+  - "R1 and R2 learn the networks of the other by OSPF, area 0, on the link 10.2.255.0/30 (R1 .1, R2 .2). R2 does not send OSPF to the branch on Gi0/0/1."
+  - "R1 has a default route to the provider, ISP at 203.0.113.1, and passes it on to R2 by OSPF. R2 has no static routes."
+  - "On the internet, staff and the branch share R1's address 203.0.113.2 (Gi0/0/2). SRV1 can be reached from there at 203.0.113.5."
+  - "ISP and INET (198.51.100.10) belong to the provider: leave them alone. Staff must still reach SRV1 when one cable of the bundle fails, and reach PC-C (10.2.40.10) in the branch."
+
+requirements:
+  # --- Switching (38 points) ---
+  - id: sw1-bundle
+    category: Switching
+    description: SW1 Gi0/1 and Gi0/2 must be bundled by LACP
+    points: 6
+    type: etherchannel
+    device: SW1
+    interfaces: [GigabitEthernet0/1, GigabitEthernet0/2]
+    protocol: lacp
+
+  - id: sw2-bundle
+    category: Switching
+    description: SW2 Gi0/1 and Gi0/2 must be bundled by LACP
+    points: 6
+    type: etherchannel
+    device: SW2
+    interfaces: [GigabitEthernet0/1, GigabitEthernet0/2]
+    protocol: lacp
+
+  - id: sw1-po1-vlans
+    category: Switching
+    description: SW1 Port-channel1 must be a trunk for VLANs 10 and 30 only
+    points: 4
+    type: trunk_allowed_vlans
+    device: SW1
+    interface: Port-channel1
+    vlans: [10, 30]
+
+  - id: sw2-po1-vlans
+    category: Switching
+    description: SW2 Port-channel1 must be a trunk for VLANs 10 and 30 only
+    points: 4
+    type: trunk_allowed_vlans
+    device: SW2
+    interface: Port-channel1
+    vlans: [10, 30]
+
+  - id: sw1-root-vlan10
+    category: Switching
+    description: SW1 must be chosen as the root of VLAN 10
+    points: 5
+    type: stp_root
+    device: SW1
+    vlan_id: 10
+
+  - id: sw1-root-vlan30
+    category: Switching
+    description: SW1 must be chosen as the root of VLAN 30
+    points: 5
+    type: stp_root
+    device: SW1
+    vlan_id: 30
+
+  - id: pc-a-edge
+    category: Switching
+    description: SW2 Gi0/3 must have PortFast and BPDU guard
+    points: 4
+    type: stp_edge
+    device: SW2
+    interface: GigabitEthernet0/3
+
+  - id: srv1-edge
+    category: Switching
+    description: SW1 Gi0/4 must have PortFast and BPDU guard
+    points: 4
+    type: stp_edge
+    device: SW1
+    interface: GigabitEthernet0/4
+
+  # --- Port security (12 points) ---
+  - id: pc-a-secure
+    category: Port Security
+    description: SW2 Gi0/3 must allow one sticky address and shut down on a violation
+    points: 6
+    type: port_security
+    device: SW2
+    interface: GigabitEthernet0/3
+    maximum: 1
+    violation: shutdown
+    sticky: true
+
+  - id: srv1-secure
+    category: Port Security
+    description: SW1 Gi0/4 must allow only SRV1 and shut down on a violation
+    points: 6
+    type: port_security
+    device: SW1
+    interface: GigabitEthernet0/4
+    maximum: 1
+    violation: shutdown
+    host: SRV1
+
+  # --- OSPF (22 points) ---
+  - id: r1-r2
+    category: OSPF
+    description: R1 and R2 must be OSPF neighbours
+    points: 6
+    type: ospf_neighbor
+    device: R1
+    neighbor: R2
+
+  - id: r1-to-branch
+    category: OSPF
+    description: R1 must learn 10.2.40.0/24 by OSPF
+    points: 4
+    type: ospf_route
+    device: R1
+    network: 10.2.40.0/24
+    next_hop: 10.2.255.2
+
+  - id: r2-to-staff
+    category: OSPF
+    description: R2 must learn 10.2.10.0/24 by OSPF
+    points: 3
+    type: ospf_route
+    device: R2
+    network: 10.2.10.0/24
+    next_hop: 10.2.255.1
+
+  - id: r2-to-servers
+    category: OSPF
+    description: R2 must learn 10.2.30.0/24 by OSPF
+    points: 3
+    type: ospf_route
+    device: R2
+    network: 10.2.30.0/24
+    next_hop: 10.2.255.1
+
+  - id: r2-default
+    category: OSPF
+    description: R2 must learn a default route by OSPF
+    points: 4
+    type: ospf_route
+    device: R2
+    network: 0.0.0.0/0
+
+  - id: r2-branch-passive
+    category: OSPF
+    description: R2 Gi0/0/1 must be a passive OSPF interface
+    points: 2
+    type: ospf_passive
+    device: R2
+    interface: GigabitEthernet0/0/1
+
+  # --- NAT (18 points) ---
+  - id: pc-a-address
+    category: NAT
+    description: INET must see PC-A as 203.0.113.2
+    points: 5
+    type: nat_source
+    source: PC-A
+    destination: INET
+    first_address: 203.0.113.2
+
+  - id: pc-c-address
+    category: NAT
+    description: INET must see PC-C as 203.0.113.2
+    points: 5
+    type: nat_source
+    source: PC-C
+    destination: INET
+    first_address: 203.0.113.2
+
+  - id: srv1-published
+    category: NAT
+    description: INET must reach SRV1 at 203.0.113.5
+    points: 8
+    type: nat_published
+    source: INET
+    destination: SRV1
+    address: 203.0.113.5
+
+  # --- Connectivity (10 points) ---
+  - id: staff-survives
+    category: Connectivity
+    description: PC-A must reach SRV1 without SW1 Gi0/1
+    points: 4
+    type: connectivity
+    source: PC-A
+    destination: SRV1
+    without: SW1:Gi0/1
+
+  - id: branch-reaches-srv1
+    category: Connectivity
+    description: PC-C must reach SRV1
+    points: 3
+    type: connectivity
+    source: PC-C
+    destination: SRV1
+
+  - id: staff-reaches-branch
+    category: Connectivity
+    description: PC-A must reach PC-C
+    points: 3
+    type: connectivity
+    source: PC-A
+    destination: PC-C
+
+grading:
+  total: 100

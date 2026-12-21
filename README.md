@@ -113,6 +113,7 @@ A good order is from top to bottom.
 | `ccna-tshoot-005` The New Branch | troubleshooting | 35 min | Four OSPF and NAT faults |
 | `ccna-tshoot-006` After the Weekend | troubleshooting | 30 min | Four faults in spanning tree, EtherChannel and port security |
 | `ccna-exam-001` Build the Company Network | exam | 60 min | VLANs, static routes, DHCP and access lists, from scratch |
+| `ccna-exam-002` Two Sites, One Network | exam | 60 min | EtherChannel, spanning tree, port security, OSPF and NAT |
 
 You can also [write your own](docs/scenario-authoring.md): a lab is one YAML file.
 
@@ -186,8 +187,7 @@ Early design documents are kept in [docs/history](docs/history/README.md).
 
 ## Roadmap
 
-- More labs, including a second exam.
-- A spanning tree lab, then EtherChannel.
+- More labs.
 - An optional AI instructor that explains results. It will never grade or change the network.
 - Running labs on Cisco Modeling Labs or real devices.
 
