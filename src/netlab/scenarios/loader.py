@@ -33,6 +33,7 @@ from netlab.scenarios.schema import (
     DeviceSpec,
     DhcpClientRequirement,
     DhcpSnoopingRequirement,
+    DiscoveryRequirement,
     EtherChannelRequirement,
     InitialConfigurationSpec,
     InitialInterfaceSpec,
@@ -370,6 +371,7 @@ _REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
     "hsrp": (DeviceType.ROUTER,),
     "dhcp_snooping": _SWITCH,
     "arp_inspection": _SWITCH,
+    "discovery": (DeviceType.ROUTER, DeviceType.SWITCH),
 }
 _BETWEEN_DEVICES = (
     ConnectivityRequirement,
@@ -474,6 +476,13 @@ def validate_requirements(scenario: Scenario) -> list[str]:
                 and not name.startswith(_VIRTUAL_INTERFACES)
             )
             continue
+        if isinstance(requirement, DiscoveryRequirement):
+            problems.extend(
+                f"{requirement.id}: {other!r} must be a router or switch of the lab"
+                for other in (*requirement.sees, *requirement.hidden_from)
+                if other not in devices
+                or devices[other].type not in (DeviceType.ROUTER, DeviceType.SWITCH)
+            )
         server = getattr(requirement, "server", None)
         if isinstance(requirement, DhcpClientRequirement) and server is not None and (
             server not in devices or devices[server].type is not DeviceType.ROUTER

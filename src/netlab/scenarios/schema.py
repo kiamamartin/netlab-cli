@@ -61,6 +61,7 @@ class SkillTag(StrEnum):
     HSRP = "hsrp"
     DHCP_SNOOPING = "dhcp-snooping"
     ARP_INSPECTION = "arp-inspection"
+    DISCOVERY = "cdp-lldp"
     TROUBLESHOOTING = "troubleshooting"
 
 
@@ -686,6 +687,22 @@ class Ipv6RouteRequirement(RequirementBase):
             raise ValueError(str(exc)) from exc
 
 
+class DiscoveryRequirement(RequirementBase):
+    """CDP or LLDP: ``device`` lists these neighbors, and these devices do not list it."""
+
+    type: Literal["discovery"] = "discovery"
+    device: str
+    protocol: Literal["cdp", "lldp"]
+    sees: list[str] = Field(default_factory=list)
+    hidden_from: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _something_to_check(self) -> DiscoveryRequirement:
+        if not self.sees and not self.hidden_from:
+            raise ValueError("give sees, hidden_from or both")
+        return self
+
+
 class DhcpSnoopingRequirement(RequirementBase):
     """DHCP snooping on a switch for these VLANs, with exactly these ports trusted.
 
@@ -815,7 +832,8 @@ Requirement = Annotated[
     | Ipv6AutoconfigRequirement
     | HsrpRequirement
     | DhcpSnoopingRequirement
-    | ArpInspectionRequirement,
+    | ArpInspectionRequirement
+    | DiscoveryRequirement,
     Field(discriminator="type"),
 ]
 

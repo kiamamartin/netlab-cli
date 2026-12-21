@@ -167,6 +167,8 @@ The last 100 accepted commands are remembered until the session ends.
 | `show ip nat translations` | routers | Static translations, and those that `ping` and `telnet` used |
 | `show ip nat statistics` | routers | Inside and outside interfaces, rules and pools. No counters |
 | `clear ip nat translation *` | routers | Forget the translations in use; static ones stay |
+| `show cdp [neighbors [detail]]` | routers, switches | CDP timers; or the neighbors it found on each port, with their address, platform and port |
+| `show lldp [neighbors [detail]]` | routers, switches | The same for LLDP |
 | `show ip arp inspection [interfaces]` | switches | The inspected VLANs and extra checks; or the trust and rate of each port |
 | `show ip dhcp snooping [binding]` | switches | Whether snooping is on, its VLANs and trusted ports; or the leases it saw on untrusted ports |
 | `show ip dhcp binding` | routers | Addresses handed out, with the client's name |
@@ -184,6 +186,10 @@ The last 100 accepted commands are remembered until the session ends.
 | Command | Devices | Effect |
 |---|---|---|
 | `hostname <name>` | all | Rename the device |
+| `[no] cdp run` | routers, switches | Turn CDP on or off on the whole device. On by default |
+| `cdp timer <5-254>`, `cdp holdtime <10-255>` | routers, switches | How often CDP advertises, and how long a neighbor keeps it. Shown and saved |
+| `[no] lldp run` | routers, switches | Turn LLDP on or off on the whole device. Off by default |
+| `lldp timer <seconds>`, `lldp holdtime <seconds>` | routers, switches | The same for LLDP |
 | `interface <interface>` | all | Configure an interface; `gi0/1` and `gi 0/1` both work. Creates subinterfaces, loopbacks, VLAN interfaces and, on switches, port-channels |
 | `interface range <list>` | all | Configure several at once: `gi0/1 - 4`, or a list such as `gi0/1 - 2, gi0/7`. Each command then runs on every one; if it fails on one, none of them change |
 | `vlan <id>` | switches | Create or configure a VLAN. `no` deletes it; its ports keep the assignment |
@@ -222,6 +228,8 @@ The last 100 accepted commands are remembered until the session ends.
 | Command | Devices | Effect |
 |---|---|---|
 | `description <text>` | all | Describe the interface |
+| `[no] cdp enable` | routers, switches | CDP on this port, both ways. On by default |
+| `[no] lldp transmit`, `[no] lldp receive` | routers, switches | Send, or take in, LLDP on this port. Both on by default |
 | `shutdown` / `no shutdown` | all | Turn the interface off / on |
 | `ip address <address> <mask>` | all | Set the address; the mask may be `/24`. `no ip address` clears it |
 | `ipv6 address <address>/<n>` | routers | A global IPv6 address; may be repeated. `<prefix>/<n> eui-64` makes the host part from the hardware address |
@@ -367,6 +375,8 @@ Hosts are set up directly at the prompt, in user or privileged EXEC:
 
 ## Limits
 
+- **CDP and LLDP:** neighbors are worked out from the cables and the settings at that moment, so
+  timers and hold times are shown but nothing ages out. PCs and servers take no part.
 - **DHCP:** when several servers answer, the nearest wins, counted in switches on the way, as a
   rogue server next to the client does. DHCP snooping drops an offer that comes in on an untrusted
   port of a switch that snoops its VLAN. No option 82 or rate limits.

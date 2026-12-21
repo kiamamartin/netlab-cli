@@ -7,6 +7,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- CDP and LLDP on routers and switches: `cdp run`, `cdp enable`, `lldp run`, `lldp transmit`,
+  `lldp receive`, their timers, and `show cdp` and `show lldp` with `neighbors [detail]`.
+- A lab on them, `ccna-cdp-001`, and a `discovery` requirement.
 - Dynamic ARP inspection on switches: `ip arp inspection vlan`, `validate`, trusted ports and
   rate limits, and `show ip arp inspection [interfaces]`. ARP that the DHCP snooping bindings do
   not back is dropped on untrusted ports, so a host cannot answer for another's address.

@@ -123,6 +123,7 @@ without output, so a typo is reported instead of becoming a hidden fault.
 | `ipv6_address` | `device` (a router or host), `interface`, `address` (`2001:db8::1/64`) and/or `link_local` | Interface has these addresses and is up; half if only one is right, or it is down |
 | `ipv6_route` | `device` (a router), `network`, optional `interface` and `next_hop` | A static IPv6 route like this is in use; half if configured but not usable |
 | `ipv6_autoconfig` | `device` (a PC or server), `network` | Host made itself an address in this /64 by SLAAC |
+| `discovery` | `device` (a router or switch), `protocol` (`cdp` or `lldp`), `sees` and `hidden_from` (lists of routers and switches; at least one) | The device lists every neighbor in `sees`, and no device in `hidden_from` lists it; all or nothing |
 | `arp_inspection` | `device` (a switch), `vlans` (list), `trusted` and `untrusted` (lists of ports) | ARP inspection is on for these VLANs, and these ports are trusted or not; half if only the VLANs or only the ports are right |
 | `dhcp_snooping` | `device` (a switch), `vlans` (list), `trusted` and `untrusted` (lists of ports) | Snooping is on for these VLANs, and these ports are trusted or not; half if only the switch settings or only the ports are right |
 | `hsrp` | `device` (a router), `interface`, `group`, `virtual_ip`, optional `priority`, `preempt` and `state: active\|standby` | The standby group has these settings and the router has this role; half if only the settings or only the role are right |

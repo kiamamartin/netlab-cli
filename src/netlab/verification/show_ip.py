@@ -31,6 +31,7 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
     from netlab.ios import (
         arp_inspection,
         dhcp_snooping,
+        discovery,
         etherchannel,
         hsrp,
         ipv6,
@@ -45,6 +46,7 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
     lines.append(f"hostname {device.hostname}")
     if managed:
         lines.extend(management.global_config_lines(device))
+        lines.extend(discovery.global_config_lines(device))
     lines.extend(ipv6.global_config_lines(device))
     if isinstance(device, Switch):
         lines.extend(stp.config_lines(device))
@@ -77,6 +79,8 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
                 if set(interface.allowed_vlans) != set(ALL_VLANS):
                     vlans = format_vlan_list(interface.allowed_vlans)
                     lines.append(f" switchport trunk allowed vlan {vlans}")
+        if managed:
+            lines.extend(discovery.interface_config_lines(interface))
         if isinstance(device, Switch):
             lines.extend(port_security.interface_config_lines(device, interface, state))
             lines.extend(dhcp_snooping.interface_config_lines(interface))

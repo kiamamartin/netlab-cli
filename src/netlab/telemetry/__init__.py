@@ -70,6 +70,7 @@ _TOPICS = {
     "hsrp": "Gateway redundancy",
     "dhcp_snooping": "DHCP snooping",
     "arp_inspection": "ARP inspection",
+    "discovery": "CDP and LLDP",
 }
 
 

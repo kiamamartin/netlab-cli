@@ -95,6 +95,7 @@ A good order is from top to bottom.
 | `ccna-vlan-001` Department VLAN Deployment | beginner | 20 min | VLANs, access ports, a trunk, inter-VLAN routing |
 | `ccna-trunk-001` Trunk Configuration and Pruning | beginner | 15 min | Trunks between two switches, allowed VLANs |
 | `ccna-mgmt-001` Keys to the Switches | beginner | 20 min | A management VLAN and switch addresses |
+| `ccna-cdp-001` Who Is Next Door? | beginner | 20 min | CDP and LLDP neighbors, kept from the ISP |
 | `ccna-trunk-002` Inter-VLAN Routing with Router-on-a-Stick | intermediate | 25 min | Subinterfaces, 802.1Q tags, gateways |
 | `ccna-stp-001` A Ring Without a Storm | intermediate | 25 min | Spanning tree: root bridges, PortFast, BPDU guard |
 | `ccna-bundle-001` Two Cables, One Link | intermediate | 25 min | EtherChannel with LACP and PAgP |
@@ -148,7 +149,7 @@ Sessions and scores are kept in `~/.local/share/netlab/sessions/` on your comput
 | Switching | VLANs, access ports, 802.1Q trunks with native and allowed VLANs, spanning tree, EtherChannel |
 | Routing | Connected, static, default and backup routes; OSPF in one area; router-on-a-stick; HSRP; IPv6 addresses, EUI-64, link-local, static routes and SLAAC |
 | Security | Standard and extended access lists, numbered and named; port security; DHCP snooping; dynamic ARP inspection; SSH, local users, enable secret, console and vty passwords, `access-class` |
-| Services | DHCP server, relay and clients; static NAT, pools and PAT |
+| Services | DHCP server, relay and clients; static NAT, pools and PAT; CDP and LLDP |
 | Testing | `ping`, `telnet` to a port, `show` commands and the MAC address table |
 
 Not simulated yet: OSPF between areas, other routing protocols, OSPFv3, DHCPv6, IPv6 access lists, ARP tables, ARP inspection by access list

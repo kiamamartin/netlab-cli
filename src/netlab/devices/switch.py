@@ -12,6 +12,7 @@ from netlab.core.enums import DeviceType, SwitchportMode
 from netlab.core.errors import DuplicateVlanError, InvalidOperationError, UnknownVlanError
 from netlab.devices.acl import AccessList
 from netlab.devices.base import Device
+from netlab.devices.discovery import Discovery
 from netlab.devices.interface import Interface, validate_vlan_id
 from netlab.devices.management import Management
 from netlab.devices.vlan import VLAN
@@ -47,6 +48,7 @@ class Switch(Device):
     portfast_default: bool = False
     bpduguard_default: bool = False
     management: Management = Management()
+    discovery: Discovery = Discovery()  # CDP and LLDP
     # DHCP snooping: on for the switch, and for which VLANs. Both are needed.
     dhcp_snooping: bool = False
     dhcp_snooping_vlans: set[int] = Field(default_factory=set)

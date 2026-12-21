@@ -241,6 +241,7 @@ def test_discover_scenarios_finds_all_pinned_scenarios() -> None:
             "ccna-trunk-001",
             "ccna-trunk-002",
             "ccna-mgmt-001",
+            "ccna-cdp-001",
             "ccna-stp-001",
             "ccna-bundle-001",
             "ccna-portsec-001",

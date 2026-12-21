@@ -201,6 +201,10 @@ class Interface(BaseModel):
     # Port security (switches). Addresses typed in, by hand or as sticky ones;
     # what the port learns by itself is worked out by the topology.
     port_security: bool = False
+    # CDP and LLDP on this port (routers and switches); on by default when they run
+    cdp_enabled: bool = True
+    lldp_transmit: bool = True
+    lldp_receive: bool = True
     # DHCP snooping (switches): ports that may bring DHCP server messages in
     dhcp_snooping_trust: bool = False
     dhcp_snooping_rate: int | None = Field(default=None, ge=1, le=2048)  # packets per second

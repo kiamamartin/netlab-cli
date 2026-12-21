@@ -933,6 +933,7 @@ def base_specs(device_type: DeviceType | None) -> list:
     from netlab.ios import ipv6
     from netlab.ios.arp_inspection import arp_inspection_specs
     from netlab.ios.dhcp_snooping import dhcp_snooping_specs
+    from netlab.ios.discovery import discovery_specs
     from netlab.ios.hsrp import hsrp_specs
     from netlab.ios.management import management_specs, ssh_client_specs
 
@@ -979,6 +980,7 @@ def base_specs(device_type: DeviceType | None) -> list:
 
     if managed:
         specs.extend(management_specs())
+        specs.extend(discovery_specs())
     specs.extend(ssh_client_specs())
     if device_type is None or device_type is DeviceType.SWITCH:
         specs.extend(switch_specs())

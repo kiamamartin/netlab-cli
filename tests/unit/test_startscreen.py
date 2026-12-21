@@ -76,7 +76,8 @@ class TestScreen:
 
         _drive(app, script, (80, 24))
 
-    @pytest.mark.parametrize("size", [(120, 40), (80, len(LABS) + 8)])  # just high enough
+    # Just high enough for every lab: the roomy layout spends 13 rows on the logo and frame.
+    @pytest.mark.parametrize("size", [(120, max(40, len(LABS) + 13)), (80, len(LABS) + 8)])
     def test_every_lab_with_its_score(self, size: tuple[int, int]) -> None:
         app = _app({"ccna-vlan-001": 100, "ccna-acl-001": "unreadable"})
 

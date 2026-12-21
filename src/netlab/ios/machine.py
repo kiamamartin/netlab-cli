@@ -50,6 +50,7 @@ from netlab.ios.commands import (
 )
 from netlab.ios.dhcp import DhcpClientMixin, DhcpConfigMixin
 from netlab.ios.dhcp_snooping import DhcpSnoopingMixin
+from netlab.ios.discovery import DiscoveryMixin
 from netlab.ios.errors import render_error
 from netlab.ios.etherchannel import EtherChannelMixin
 from netlab.ios.hsrp import HsrpMixin
@@ -515,6 +516,7 @@ class CliSession(
     EtherChannelMixin,
     PortSecurityMixin,
     ManagementMixin,
+    DiscoveryMixin,
     Ipv6Mixin,
     HsrpMixin,
     DhcpSnoopingMixin,
@@ -1210,6 +1212,12 @@ class CliSession(
                     "enable password": self.cmd_enable_password,
                     "no enable password": self.cmd_no_enable_password,
                     "service password-encryption": self.cmd_password_encryption,
+                    "cdp": self.cmd_cdp,
+                    "no cdp": self.cmd_no_cdp,
+                    "lldp": self.cmd_lldp,
+                    "no lldp": self.cmd_no_lldp,
+                    "show cdp": self.cmd_show_cdp,
+                    "show lldp": self.cmd_show_lldp,
                     "no service password-encryption": self.cmd_no_password_encryption,
                     "line": self._cmd_line,
                     "password": self.cmd_line_password,

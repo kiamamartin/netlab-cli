@@ -33,6 +33,7 @@ LEARNING_ORDER = (
     "ccna-vlan-001",
     "ccna-trunk-001",
     "ccna-mgmt-001",
+    "ccna-cdp-001",
     "ccna-trunk-002",
     "ccna-stp-001",
     "ccna-bundle-001",
