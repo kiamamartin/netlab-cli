@@ -44,11 +44,13 @@ class TestMessages:
         lost = [r for r in assessment.results if r.points_earned < r.points_possible]
         kept = [r for r in assessment.results if r not in lost]
         assert lost and kept
-        for result in lost:
-            assert result.description in text
+        for number, result in enumerate(lost, start=1):
+            assert f"{number}. {result.description} (" in text
             assert f"expected: {result.expected}" in text
             assert f"hint: {result.detail}" in text
         assert all(result.description not in text for result in kept)
+        last = f"Explain all {len(lost)} requirements above, one item each, in this order."
+        assert text.endswith(last)
 
     def test_full_marks_need_no_model(self) -> None:
         assessment = _graded()

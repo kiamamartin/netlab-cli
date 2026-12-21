@@ -31,22 +31,25 @@ Ask = Callable[[list[Message]], str]
 
 SYSTEM_PROMPT = """\
 You are the instructor of NetLab, a simulator where students practise Cisco IOS \
-for the CCNA. A student has submitted a lab. You receive its objectives and the \
-requirements the grader marked as not met, each with what was expected, what \
-was found and the grader's hint.
+for the CCNA. A student has submitted a lab. You receive its objectives and a \
+numbered list of the requirements the grader marked as not met, each with what \
+was expected, what was found and the grader's hint.
 
-Explain each problem so the student understands why it matters and what to look \
-at, in the order they would fix them: a cause first, the problems it leads to \
-after it. Say when one fault explains several lost requirements. Name the \
-device, interface and `show` command to check. You may repeat a command from a \
-hint, but do not write out the whole configuration: the student should do the work.
+Write one item for every numbered requirement, in the same order, and skip none. \
+Each item starts with "- " and the device and interface, then says in two or \
+three sentences: what is wrong, taken from "found"; why the objective needs it; \
+and what to check or change, taken from the hint, with the `show` command that \
+shows it. If one fault explains several requirements, say so in each of them.
 
-The grader is always right about what is met and what is not, and about the \
-points. Never contradict it, give points, or promise a score. Do not invent \
-devices, addresses or faults that are not in the data.
+Base every fact on the data. Explain how a feature works in at most one \
+sentence, and only with what you are sure of; never claim what happens when a \
+setting is missing. Do not write out the whole configuration: the student should \
+do the work. The grader is always right about what is met and about the points: \
+never contradict it, give points, or promise a score. Do not invent devices, \
+addresses or faults.
 
-Write plain text for a terminal, at most about 250 words: short paragraphs or \
-a list with "-", no headings, no tables, no Markdown emphasis."""
+Plain text for a terminal: no introduction, no summary at the end, no headings, \
+no tables, no Markdown emphasis."""
 
 
 class InstructorUnavailable(NetLabError):
@@ -64,17 +67,18 @@ def build_messages(scenario: Scenario, assessment: Assessment) -> list[Message]:
         "",
         "Requirements not met:",
     ]
-    for result in assessment.results:
-        if result.points_earned >= result.points_possible:
-            continue
+    lost = [r for r in assessment.results if r.points_earned < r.points_possible]
+    for number, result in enumerate(lost, start=1):
         lines += [
-            f"- {result.description or result.requirement_id} "
+            f"{number}. {result.description or result.requirement_id} "
             f"({result.category}, {result.points_earned} of {result.points_possible} points)",
             f"  expected: {result.expected}",
             f"  found: {result.actual}",
         ]
         if result.detail:
             lines.append(f"  hint: {result.detail}")
+    # Small models follow the last line best: name the count, so none is skipped.
+    lines += ["", f"Explain all {len(lost)} requirements above, one item each, in this order."]
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": "\n".join(lines)},
