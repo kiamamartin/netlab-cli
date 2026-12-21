@@ -13,6 +13,7 @@ from netlab.ios.parser import ArgumentError, CommandSpec, validate_interface_tok
 from netlab.network.ospf import (
     designated,
     interface_cost,
+    is_area_border,
     neighbors,
     ospf_interfaces,
     router_id,
@@ -224,6 +225,12 @@ def show_ip_protocols(state: NetworkState, router: Router) -> str:
         f'Routing Protocol is "ospf {process.process_id}"',
         f"  Router ID {router_id(state, router) or 'not set: no interface has an address'}",
     ]
+    areas = sorted({area for _interface, area in ospf_interfaces(state, router)})
+    if is_area_border(state, router):
+        lines.append("  It is an area border router")
+    if areas:
+        lines.append(f"  Number of areas in this router is {len(areas)}: "
+                     + ", ".join(f"area {area}" for area in areas))
     if process.default_originate:
         lines.append("  Passes on the default route" + (" (always)" * process.default_always))
     lines.append("  Routing for Networks:")

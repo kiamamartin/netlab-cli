@@ -55,6 +55,8 @@ def _ospf(state: NetworkState, router: str) -> dict[str, list[str]]:
     network = ""
     for line in _show(state, router, "show ip route").splitlines():
         words = line.split()
+        if words[1:2] == ["IA"]:  # O IA: a route from another area
+            words = [words[0], *words[2:]]
         if words and words[0].startswith("O") and "/" in words[1]:
             network = words[1]
             found[network] = [" ".join(words[2:5]).rstrip(",")]
@@ -218,13 +220,12 @@ class TestReasons:
         _configure(running, "R3", "int gi0/0/0", "shutdown", "int gi0/0/1", "shutdown")
         assert "is shut down" in (why_unreachable(running, "PC-A", "SRV1") or "")
 
-    def test_routes_between_areas_are_not_claimed(self, running: NetworkState) -> None:
+    def test_an_area_border_router_passes_routes_between_areas(
+        self, running: NetworkState
+    ) -> None:
         _configure(running, "R3", "router ospf 1", "network 192.168.30.0 0.0.0.255 area 3")
-        assert "192.168.30.0/24" not in _ospf(running, "R1")
-        assert why_unreachable(running, "PC-A", "SRV1") == (
-            "R1 has no route to 192.168.30.10: R3 Gi0/0/2 is in area 3, which R1 is not in, "
-            "and NetLab has no routes between areas"
-        )
+        assert "192.168.30.0/24" in _ospf(running, "R1")
+        assert why_unreachable(running, "PC-A", "SRV1") is None
 
     def test_a_default_route_that_is_not_passed_on(self, running: NetworkState) -> None:
         """The line to a router outside OSPF is no broken neighbour relation."""

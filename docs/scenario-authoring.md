@@ -112,7 +112,8 @@ without output, so a typo is reported instead of becoming a hidden fault.
 | `nat_source` | `source`, `destination`, `first_address`, optional `last_address` | `destination` sees `source` with an address in this range; half if it is translated to another one |
 | `nat_published` | `source`, `destination`, `address` | `source` gets an answer from `destination` at this translated address |
 | `ospf_neighbor` | `device`, `neighbor` (routers) | The two are OSPF neighbours |
-| `ospf_route` | `device`, `network`, optional `next_hop` | Router learned the network by OSPF, and only by way of `next_hop` if given; half if by another path |
+| `ospf_route` | `device`, `network`, optional `next_hop` and `inter_area` | Router learned the network by OSPF, and only by way of `next_hop` if given; with `inter_area`, from another area (`true`, O IA) or its own (`false`); half if by another path or the other kind |
+| `ospf_area` | `device` (a router), `areas` (interface: area) | These interfaces take part in OSPF in these areas; half if some do |
 | `ospf_passive` | `device`, `interface` | Interface takes part in OSPF and is passive |
 | `stp_root` | `device` (a switch), `vlan_id` | Switch is the spanning-tree root of the VLAN because of its priority. Being the root by address alone earns nothing |
 | `stp_edge` | `device` (a switch), `interface` | Port has PortFast and BPDU guard; half with one of them |

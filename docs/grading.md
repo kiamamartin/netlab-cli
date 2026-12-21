@@ -36,7 +36,8 @@ A check earns **half** when:
 | The syslog host is configured but the level is wrong or the logs do not arrive | `syslog` |
 | The SNMP community is there but its access, access list or an old community is wrong | `snmp` |
 | The address is translated, but to another one than asked for | `nat_source` |
-| The network is learned, but not only by the path asked for | `ospf_route` |
+| The network is learned, but not only by the path asked for, or from the wrong kind of area | `ospf_route` |
+| Some of the interfaces are in the area asked for | `ospf_area` |
 | The lease has a wrong address, gateway or DNS server | `dhcp_client` |
 | Only part of the traffic is treated as the policy says | `access_policy` |
 

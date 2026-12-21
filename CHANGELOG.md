@@ -7,6 +7,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- OSPF between areas: a router in area 0 and another area is an area border router and passes
+  routes between them, shown as `O IA`; a default route reaches every area. `show ip protocols`
+  says whether a router is an area border router, and lists its areas.
+- A lab on it, `ccna-ospf-002`, an `ospf_area` requirement, and `inter_area` for `ospf_route`.
 - NTP, syslog and SNMP on routers and switches: `ntp server`, `ntp master`, `clock timezone`,
   `logging host`, `logging trap`, `logging buffered`, `snmp-server community` with an access
   list, location, contact and notification hosts; `show ntp`, `show clock`, `show logging` and
@@ -26,6 +30,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   for `dhcp_client`.
 
 ### Changed
+- OSPF routes now cross areas through area border routers, where before each area kept its own.
 - When several DHCP servers answer, the nearest one wins instead of the first by name.
 - HSRP on routers: `standby` with a virtual address, priority and preempt, and `show standby`.
   The active router answers for the virtual address, and the standby one takes over when its

@@ -159,10 +159,10 @@ The last 100 accepted commands are remembered until the session ends.
 | `show standby [brief]` | routers | HSRP groups: state, virtual address, priority, preempt, and the active and standby routers |
 | `show ipv6 interface brief` | routers | Link-local and global IPv6 addresses of each interface, with its state |
 | `show ipv6 route` | routers | Connected, local and static IPv6 routes in use |
-| `show ip route` | routers | Connected, local, static and OSPF routes in use. A route whose next hop cannot be reached is left out |
+| `show ip route` | routers | Connected, local, static and OSPF routes in use; `O IA` for those from another area. A route whose next hop cannot be reached is left out |
 | `show ip ospf neighbor` | routers | OSPF neighbours and their role on the link. No timers |
 | `show ip ospf interface brief` | routers | Interfaces that take part in OSPF, with area, cost and number of neighbours |
-| `show ip protocols` | routers | OSPF settings: router ID, networks and passive interfaces |
+| `show ip protocols` | routers | OSPF settings: router ID, whether it is an area border router, its areas, networks and passive interfaces |
 | `show access-lists [<name>]` | routers, switches | Access lists with sequence numbers. Also `show ip access-lists` |
 | `show ip nat translations` | routers | Static translations, and those that `ping` and `telnet` used |
 | `show ip nat statistics` | routers | Inside and outside interfaces, rules and pools. No counters |
@@ -421,7 +421,9 @@ Hosts are set up directly at the prompt, in user or privileged EXEC:
   on the number of ports, and speeds are not compared. `on` against a port that is not `on` gives
   two separate links instead of an error.
 - **NAT:** no port forwarding (`static tcp`), `ip nat outside source`, timeouts or counters.
-- **OSPF:** no routes between areas, so keep everything in one. The router with the highest ID is
+- **OSPF:** a router in area 0 and another area is an area border router, and passes routes
+  between them (`O IA`); an area that does not touch area 0 hears nothing from outside. No stub
+  areas, virtual links or `area range` summaries. The router with the highest ID is
   always the DR. No priorities, timers or authentication, and no `ip ospf <process> area <n>`.
 - **Access lists:** `eq` is the only port test, and there are no match counters.
 - **Services:** servers accept every TCP port, and other devices refuse.

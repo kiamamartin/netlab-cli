@@ -244,7 +244,7 @@ def show_ip_route(state: NetworkState, router: Router) -> str:
     for route in routing_table(state, router):
         if isinstance(route, OspfRoute):
             learned = True
-            code = "O*E2" if route.external else "O"
+            code = "O*E2" if route.external else "O IA" if route.inter_area else "O"
             way = f"[{route.distance}/{route.metric}] via {route.next_hop}, {route.interface}"
         else:
             code = "S" if route.network.prefixlen else "S*"
@@ -258,7 +258,8 @@ def show_ip_route(state: NetworkState, router: Router) -> str:
         groups.setdefault(_major_network(network), []).append(network)
     lines = [
         "Codes: L - local, C - connected, S - static, * - candidate default",
-        *(["       O - OSPF, E2 - OSPF external type 2"] if learned else []),
+        *(["       O - OSPF, IA - OSPF inter area, E2 - OSPF external type 2"]
+          if learned else []),
         "",
         f"Gateway of last resort is {default} to network 0.0.0.0"
         if default

@@ -1,0 +1,171 @@
+# NetLab scenario: ccna-ospf-002 — Areas Apart
+#
+#   PC-A --- R1 ------ R2 ------ R3 ------ R4 --- SRV1
+#            area 1  |  area 0  |  area 2
+#
+# The network is split into three OSPF areas. R1 is in area 1 and R4 in area
+# 2; R2 and R3 sit on the edges of the backbone, area 0, and have no OSPF yet.
+# They become area border routers, which pass routes between the areas. R4
+# also has its link to R3 in the wrong area, copied from an old template.
+
+id: ccna-ospf-002
+title: Areas Apart
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 30
+  skills:
+    - ospf
+    - ipv4-addressing
+
+topology:
+  devices:
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: R2
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: R3
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: R4
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: PC-A:Ethernet0
+      destination: R1:Gi0/0/0
+    - source: R1:Gi0/0/1
+      destination: R2:Gi0/0/0
+    - source: R2:Gi0/0/1
+      destination: R3:Gi0/0/0
+    - source: R3:Gi0/0/1
+      destination: R4:Gi0/0/0
+    - source: R4:Gi0/0/1
+      destination: SRV1:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 192.168.1.10, prefix: 24 }
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 172.16.2.100, prefix: 24 }
+  hosts:
+    - { device: PC-A, gateway: 192.168.1.1 }
+    - { device: SRV1, gateway: 172.16.2.1 }
+  configuration:
+    - device: R1
+      commands: |
+        interface GigabitEthernet0/0/0
+         ip address 192.168.1.1 255.255.255.0
+        interface GigabitEthernet0/0/1
+         ip address 10.1.12.1 255.255.255.252
+        router ospf 1
+         router-id 1.1.1.1
+         network 192.168.1.0 0.0.0.255 area 1
+         network 10.1.12.0 0.0.0.3 area 1
+         passive-interface GigabitEthernet0/0/0
+    - device: R2
+      commands: |
+        interface GigabitEthernet0/0/0
+         ip address 10.1.12.2 255.255.255.252
+        interface GigabitEthernet0/0/1
+         ip address 10.0.23.1 255.255.255.252
+    - device: R3
+      commands: |
+        interface GigabitEthernet0/0/0
+         ip address 10.0.23.2 255.255.255.252
+        interface GigabitEthernet0/0/1
+         ip address 10.2.34.1 255.255.255.252
+    - device: R4
+      commands: |
+        interface GigabitEthernet0/0/0
+         ip address 10.2.34.2 255.255.255.252
+        interface GigabitEthernet0/0/1
+         ip address 172.16.2.1 255.255.255.0
+        router ospf 1
+         router-id 4.4.4.4
+         network 10.2.34.0 0.0.0.3 area 0
+         network 172.16.2.0 0.0.0.255 area 2
+         passive-interface GigabitEthernet0/0/1
+
+objectives:
+  - "R1 is in area 1, with its LAN and its link to R2. Make R2 an area border router: router ospf 1, router-id 2.2.2.2, its link to R1 in area 1 and its link to R3 in area 0."
+  - "Make R3 the other area border router, router-id 3.3.3.3: its link to R2 in area 0, its link to R4 in area 2."
+  - "R4 should be in area 2 only, but its link to R3 is in area 0. show ip ospf neighbor stays empty when the two ends disagree; fix R4."
+  - "R1 and R4 learn each other's LANs as O IA routes: check with show ip route and show ip protocols. PC-A must reach SRV1 (172.16.2.100)."
+
+requirements:
+  - id: r2-areas
+    category: OSPF Areas
+    description: R2 must join area 1 to the backbone, area 0
+    points: 15
+    type: ospf_area
+    device: R2
+    areas: { GigabitEthernet0/0/0: 1, GigabitEthernet0/0/1: 0 }
+
+  - id: r3-areas
+    category: OSPF Areas
+    description: R3 must join the backbone, area 0, to area 2
+    points: 15
+    type: ospf_area
+    device: R3
+    areas: { GigabitEthernet0/0/0: 0, GigabitEthernet0/0/1: 2 }
+
+  - id: r4-area
+    category: OSPF Areas
+    description: R4's link to R3 must be in area 2
+    points: 10
+    type: ospf_area
+    device: R4
+    areas: { GigabitEthernet0/0/0: 2 }
+
+  - id: r1-inter-area
+    category: OSPF Routes
+    description: R1 must learn SRV1's network from another area
+    points: 15
+    type: ospf_route
+    device: R1
+    network: 172.16.2.0/24
+    inter_area: true
+
+  - id: r4-inter-area
+    category: OSPF Routes
+    description: R4 must learn PC-A's network from another area
+    points: 15
+    type: ospf_route
+    device: R4
+    network: 192.168.1.0/24
+    inter_area: true
+
+  - id: pc-a-srv1
+    category: Connectivity
+    description: PC-A must reach SRV1
+    points: 30
+    type: connectivity
+    source: PC-A
+    destination: SRV1
+
+grading:
+  total: 100

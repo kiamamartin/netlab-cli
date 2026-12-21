@@ -3,8 +3,11 @@
 Worked out from configuration every time, like the rest of the network: there
 are no timers, so the network has always converged.
 
-Routes stay within an area. Not modelled: routes between areas, hello timers,
-authentication, priorities and changing the reference bandwidth.
+Areas: a router in the backbone, area 0, and another area is an area border
+router (ABR). It tells each of its areas about the networks of the others, and
+an area that does not touch area 0 hears nothing from outside. Not modelled:
+virtual links, stub areas, summarising ranges, hello timers, authentication,
+priorities and changing the reference bandwidth.
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ class OspfRoute:
     metric: int
     external: bool = False
     distance: int = DISTANCE
+    inter_area: bool = False  # from another area, through an area border router
 
 
 @dataclass(frozen=True)
@@ -107,35 +111,136 @@ def ospf_routes(
     router: Router,
     has_default: Callable[[Router], bool] = lambda router: False,
 ) -> list[OspfRoute]:
-    """Shortest paths from ``router`` to every network its areas advertise.
+    """Shortest paths from ``router`` to every network OSPF tells it about.
 
-    ``has_default`` tells whether a router that should pass on its default
-    route has one.
+    Networks of its own areas come first (O), whatever the cost; networks of
+    other areas (O IA) come through area border routers. ``has_default`` tells
+    whether a router that should pass on its default route has one.
     """
-    best: dict[tuple[IPv4Network, bool], tuple[int, set[tuple[IPv4Address, str]]]] = {}
-
-    def offer(key: tuple[IPv4Network, bool], cost: int, hops: set[tuple[IPv4Address, str]]) -> None:
-        known = best.get(key)
-        if known is None or cost < known[0]:
-            best[key] = (cost, set(hops))
-        elif cost == known[0]:
-            known[1].update(hops)
-
-    for area in sorted({area for _interface, area in ospf_interfaces(state, router)}):
+    intra: dict[IPv4Network, tuple[int, _Hops]] = {}
+    for area in _areas(state, router):
+        for network, (cost, hops) in _intra(state, router, area).items():
+            if hops:
+                _offer(intra, network, cost, hops)
+    inter: dict[IPv4Network, tuple[int, _Hops]] = {}
+    borders: dict[str, tuple[int, _Hops]] = {}  # ABRs this router learns from
+    for area in _summary_areas(state, router):
         for other, (distance, hops) in _shortest_paths(state, router, area):
-            for interface, its_area in ospf_interfaces(state, other):
-                if its_area == area:
-                    network = _advertised(interface)
-                    offer((network, False), distance + interface_cost(interface), hops)
-            process = other.ospf
-            assert process is not None
-            if process.default_originate and (process.default_always or has_default(other)):
-                offer((IPv4Network("0.0.0.0/0"), True), distance, hops)
-    return [
-        OspfRoute(network, next_hop, interface, 1 if external else cost, external)
-        for (network, external), (cost, hops) in sorted(best.items())
+            if not is_area_border(state, other):
+                continue
+            _offer(borders, other.node_id, distance, hops)  # type: ignore[arg-type]
+            for network, cost in _summaries(state, other, area).items():
+                _offer(inter, network, distance + cost, hops)
+    default: dict[IPv4Network, tuple[int, _Hops]] = {}
+    shared = set(_areas(state, router))
+    for other in _ospf_routers(state):
+        process = other.ospf
+        assert process is not None
+        if other is router or not (
+            process.default_originate and (process.default_always or has_default(other))
+        ):
+            continue
+        if shared & set(_areas(state, other)):
+            for area in shared & set(_areas(state, other)):
+                for found, (distance, hops) in _shortest_paths(state, router, area):
+                    if found is other:
+                        _offer(default, _DEFAULT, distance, hops)
+        elif other.node_id in _connected_to(state, router):
+            for distance, hops in borders.values():  # on through an area border router
+                _offer(default, _DEFAULT, distance, hops)
+    routes = [
+        OspfRoute(network, next_hop, interface, cost)
+        for network, (cost, hops) in sorted(intra.items())
         for next_hop, interface in sorted(hops)
     ]
+    routes += [
+        OspfRoute(network, next_hop, interface, cost, inter_area=True)
+        for network, (cost, hops) in sorted(inter.items())
+        if network not in intra and network not in _own_networks(state, router)
+        for next_hop, interface in sorted(hops)
+    ]
+    routes += [
+        OspfRoute(network, next_hop, interface, 1, external=True)
+        for network, (_cost, hops) in default.items()
+        for next_hop, interface in sorted(hops)
+    ]
+    return routes
+
+
+_DEFAULT = IPv4Network("0.0.0.0/0")
+_Hops = set[tuple[IPv4Address, str]]
+
+
+def _offer(best: dict, key: object, cost: int, hops: _Hops) -> None:
+    """Keep the cheapest way to ``key``; equal ones are all kept."""
+    known = best.get(key)
+    if known is None or cost < known[0]:
+        best[key] = (cost, set(hops))
+    elif cost == known[0]:
+        known[1].update(hops)
+
+
+def _areas(state: NetworkState, router: Router) -> list[int]:
+    return sorted({area for _interface, area in ospf_interfaces(state, router)})
+
+
+def is_area_border(state: NetworkState, router: Router) -> bool:
+    """An area border router: in the backbone, area 0, and in another area."""
+    areas = _areas(state, router)
+    return 0 in areas and len(areas) > 1
+
+
+def _summary_areas(state: NetworkState, router: Router) -> list[int]:
+    """Where ``router`` takes summaries from: an ABR only from the backbone."""
+    return [0] if is_area_border(state, router) else _areas(state, router)
+
+
+def _ospf_routers(state: NetworkState) -> list[Router]:
+    return [
+        device for device in state.topology.devices.values()
+        if isinstance(device, Router) and device.ospf is not None
+    ]
+
+
+def _own_networks(state: NetworkState, router: Router) -> set[IPv4Network]:
+    return {_advertised(interface) for interface, _area in ospf_interfaces(state, router)}
+
+
+def _intra(state: NetworkState, router: Router, area: int) -> dict[IPv4Network, tuple[int, _Hops]]:
+    """The networks of ``area`` and what they cost from ``router``; its own have no hops."""
+    found: dict[IPv4Network, tuple[int, _Hops]] = {}
+    for interface, its_area in ospf_interfaces(state, router):
+        if its_area == area:
+            _offer(found, _advertised(interface), interface_cost(interface), set())
+    for other, (distance, hops) in _shortest_paths(state, router, area):
+        for interface, its_area in ospf_interfaces(state, other):
+            if its_area == area:
+                _offer(found, _advertised(interface), distance + interface_cost(interface), hops)
+    return found
+
+
+def _summaries(state: NetworkState, border: Router, area: int) -> dict[IPv4Network, int]:
+    """What area border router ``border`` tells ``area`` about, with its cost to each.
+
+    The networks of its other areas; and, into an area other than the backbone,
+    what it heard over the backbone from other area border routers.
+    """
+    told: dict[IPv4Network, int] = {}
+    mine: set[IPv4Network] = set()
+    for other_area in _areas(state, border):
+        networks = _intra(state, border, other_area)
+        mine |= set(networks)
+        if other_area != area:
+            for network, (cost, _hops) in networks.items():
+                told[network] = min(cost, told.get(network, cost))
+    if area != 0:
+        for other, (distance, _hops) in _shortest_paths(state, border, 0):
+            if not is_area_border(state, other):
+                continue
+            for network, cost in _summaries(state, other, 0).items():
+                if network not in mine:
+                    told[network] = min(distance + cost, told.get(network, distance + cost))
+    return told
 
 
 def why_not_neighbors(state: NetworkState, router: Router, other: Router) -> str | None:
@@ -178,10 +283,18 @@ def why_no_ospf_route(state: NetworkState, router: Router, target: IPv4Address) 
         if home.node_id in reached and home.ospf is not None:
             assert interface.ip_address is not None
             area = home.ospf.area_of(interface.ip_address)
-            if area not in areas:
+            if area is None or area in areas:
+                continue
+            if not _touches_backbone(state, area, reached):
                 return (
-                    f"{_label(home, interface)} is in area {area}, which {router.node_id} "
-                    "is not in, and NetLab has no routes between areas"
+                    f"{_label(home, interface)} is in area {area}, which does not touch "
+                    f"area 0: no router is in both, so its networks stay in area {area}"
+                )
+            alone = [a for a in areas if not _touches_backbone(state, a, reached)]
+            if alone and 0 not in areas:
+                return (
+                    f"{router.node_id} is in area {alone[0]}, which does not touch area 0: "
+                    "no router is in both, so it hears nothing from other areas"
                 )
     beyond = {name for home, _interface in homes for name in _connected_to(state, home)}
     gaps = [
@@ -209,6 +322,13 @@ def why_no_ospf_route(state: NetworkState, router: Router, target: IPv4Address) 
 
 
 # --- Details ----------------------------------------------------------------------
+
+
+def _touches_backbone(state: NetworkState, area: int, reached: set[str]) -> bool:
+    """Whether a router of ``reached`` is in both ``area`` and area 0."""
+    return area == 0 or any(
+        r.node_id in reached and {0, area} <= set(_areas(state, r)) for r in _ospf_routers(state)
+    )
 
 
 def _up_interfaces(state: NetworkState, router: Router) -> Iterator[Interface]:
@@ -367,6 +487,7 @@ __all__ = [
     "OspfRoute",
     "designated",
     "interface_cost",
+    "is_area_border",
     "neighbors",
     "ospf_interfaces",
     "ospf_routes",

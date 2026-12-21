@@ -39,6 +39,7 @@ from netlab.scenarios.schema import (
     InitialInterfaceSpec,
     NatPublishedRequirement,
     NatSourceRequirement,
+    OspfAreaRequirement,
     OspfNeighborRequirement,
     PortSecurityRequirement,
     RemoteAccessRequirement,
@@ -361,6 +362,7 @@ _REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
     "ospf_neighbor": (DeviceType.ROUTER,),
     "ospf_route": (DeviceType.ROUTER,),
     "ospf_passive": (DeviceType.ROUTER,),
+    "ospf_area": (DeviceType.ROUTER,),
     "stp_root": _SWITCH,
     "stp_edge": _SWITCH,
     "etherchannel": _SWITCH,
@@ -486,6 +488,13 @@ def validate_requirements(scenario: Scenario) -> list[str]:
                 for other in (*requirement.sees, *requirement.hidden_from)
                 if other not in devices
                 or devices[other].type not in (DeviceType.ROUTER, DeviceType.SWITCH)
+            )
+        if isinstance(requirement, OspfAreaRequirement):
+            problems.extend(
+                f"{requirement.id}: {requirement.device} has no interface {name!r}"
+                for name in requirement.areas
+                if name not in interface_names[requirement.device]
+                and not name.startswith(_VIRTUAL_INTERFACES)
             )
         if isinstance(requirement, SnmpRequirement):
             problems.extend(

@@ -72,6 +72,7 @@ _TOPICS = {
     "arp_inspection": "ARP inspection",
     "discovery": "CDP and LLDP",
     "ntp": "NTP",
+    "ospf_area": "OSPF areas",
     "syslog": "Syslog",
     "snmp": "SNMP",
 }

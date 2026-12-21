@@ -513,6 +513,23 @@ class OspfRouteRequirement(RequirementBase):
     device: str
     network: IPv4Network
     next_hop: IPv4Address | None = None
+    inter_area: bool | None = None  # True: from another area (O IA); False: its own (O)
+
+
+class OspfAreaRequirement(RequirementBase):
+    """Interfaces of a router that take part in OSPF in these areas."""
+
+    type: Literal["ospf_area"] = "ospf_area"
+    device: str
+    areas: dict[str, int] = Field(min_length=1)  # interface -> area
+
+    @field_validator("areas", mode="after")
+    @classmethod
+    def _canonical(cls, value: dict[str, int]) -> dict[str, int]:
+        try:
+            return {canonical_interface_name(name): area for name, area in value.items()}
+        except Exception as exc:
+            raise ValueError(str(exc)) from exc
 
 
 class OspfPassiveRequirement(RequirementBase):
@@ -870,6 +887,7 @@ Requirement = Annotated[
     | DhcpSnoopingRequirement
     | ArpInspectionRequirement
     | DiscoveryRequirement
+    | OspfAreaRequirement
     | NtpRequirement
     | SyslogRequirement
     | SnmpRequirement,

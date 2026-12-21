@@ -160,6 +160,7 @@ class TestRegistry:
             "stp_root", "stp_edge", "etherchannel", "port_security",
             "remote_access", "device_hardening", "ipv6_address", "ipv6_route", "ipv6_autoconfig",
             "hsrp", "dhcp_snooping", "arp_inspection", "discovery", "ntp", "syslog", "snmp",
+            "ospf_area",
         }
         assert set(registered_types()) == expected
 

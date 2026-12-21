@@ -47,6 +47,7 @@ LEARNING_ORDER = (
     "ccna-tshoot-003",
     "ccna-ipv6-001",
     "ccna-ospf-001",
+    "ccna-ospf-002",
     "ccna-hsrp-001",
     "ccna-acl-001",
     "ccna-dhcp-001",

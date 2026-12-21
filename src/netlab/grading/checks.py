@@ -20,7 +20,7 @@ from netlab.core.enums import LinkStatus, SwitchportMode
 from netlab.core.errors import GradingError, UnknownInterfaceError, UnknownVlanError
 from netlab.devices.base import Device
 from netlab.devices.host import Host
-from netlab.devices.interface import Interface, format_vlan_list
+from netlab.devices.interface import Interface, format_vlan_list, short_interface_name
 from netlab.devices.router import Router
 from netlab.devices.switch import CHANNEL_PROTOCOLS, Switch
 from netlab.network.dhcp import answering_server, leased_from, why_no_address
@@ -56,6 +56,7 @@ from netlab.scenarios.schema import (
     IpAddressRequirement,
     NatPublishedRequirement,
     NatSourceRequirement,
+    OspfAreaRequirement,
     OspfNeighborRequirement,
     OspfPassiveRequirement,
     OspfRouteRequirement,
@@ -756,6 +757,18 @@ def check_ospf_route(state: NetworkState, requirement: object) -> CheckOutcome:
             detail=reason or f"no router that {req.device} hears by OSPF has this network",
         )
     actual = f"{req.network} learned by OSPF via {' and '.join(str(hop) for hop in hops)}"
+    inter = any(isinstance(r, OspfRoute) and r.inter_area for r in routes)
+    if req.inter_area is not None and inter != req.inter_area:
+        kind = "from another area (O IA)" if inter else "from its own area (O)"
+        return CheckOutcome.partial(
+            expected, f"{actual}, {kind}", fraction=0.5,
+            detail=(
+                f"{req.network} should be in another area than {req.device}: put it in its own "
+                "area with network ... area N, behind an area border router"
+                if req.inter_area else
+                f"{req.network} should be in an area {req.device} is in itself"
+            ),
+        )
     if req.next_hop is not None and hops != [req.next_hop]:
         return CheckOutcome.partial(
             expected, actual, fraction=0.5,
@@ -763,6 +776,37 @@ def check_ospf_route(state: NetworkState, requirement: object) -> CheckOutcome:
             "ip ospf cost on the interface that sends the traffic",
         )
     return CheckOutcome(passed=True, expected=expected, actual=actual)
+
+
+def check_ospf_area(state: NetworkState, requirement: object) -> CheckOutcome:
+    """Half when some of the interfaces are in their area, nothing when none are."""
+    req: OspfAreaRequirement = requirement  # type: ignore[assignment]
+    device = _device(state, req.device)
+    expected = ", ".join(
+        f"{short_interface_name(name)} in area {area}" for name, area in req.areas.items()
+    )
+    if not isinstance(device, Router):
+        return CheckOutcome.fail(expected, f"{req.device} is not a router")
+    taking_part = {
+        interface.name: area for interface, area in ospf_interfaces(state, device)
+    }
+    found, wrong = [], []
+    for name, area in req.areas.items():
+        short = short_interface_name(name)
+        if name not in taking_part:
+            found.append(f"{short} not in OSPF")
+            wrong.append(f"{short}: no network statement on {req.device} covers it, or it is down")
+        else:
+            found.append(f"{short} in area {taking_part[name]}")
+            if taking_part[name] != area:
+                wrong.append(f"{short} is in area {taking_part[name]}: network ... area {area}")
+    actual = ", ".join(found)
+    if not wrong:
+        return CheckOutcome(passed=True, expected=expected, actual=actual)
+    detail = f"On {req.device}: " + "; ".join(wrong)
+    if len(wrong) == len(req.areas):
+        return CheckOutcome.fail(expected, actual, detail=detail)
+    return CheckOutcome.partial(expected, actual, fraction=0.5, detail=detail)
 
 
 def check_ospf_passive(state: NetworkState, requirement: object) -> CheckOutcome:
@@ -1065,6 +1109,7 @@ __all__ = [
     "check_nat_published",
     "check_nat_source",
     "check_ospf_neighbor",
+    "check_ospf_area",
     "check_ospf_passive",
     "check_ospf_route",
     "check_etherchannel",
