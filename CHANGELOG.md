@@ -6,91 +6,89 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
-### Added
-- OSPF between areas: a router in area 0 and another area is an area border router and passes
-  routes between them, shown as `O IA`; a default route reaches every area. `show ip protocols`
-  says whether a router is an area border router, and lists its areas.
-- A lab on it, `ccna-ospf-002`, an `ospf_area` requirement, and `inter_area` for `ospf_route`.
-- NTP, syslog and SNMP on routers and switches: `ntp server`, `ntp master`, `clock timezone`,
-  `logging host`, `logging trap`, `logging buffered`, `snmp-server community` with an access
-  list, location, contact and notification hosts; `show ntp`, `show clock`, `show logging` and
-  `show snmp`. Time, logs and SNMP reads work only when the network carries them.
-- `ip default-gateway` on switches, for their own traffic to other networks.
-- A lab on them, `ccna-mon-001`, and `ntp`, `syslog` and `snmp` requirements.
-- CDP and LLDP on routers and switches: `cdp run`, `cdp enable`, `lldp run`, `lldp transmit`,
-  `lldp receive`, their timers, and `show cdp` and `show lldp` with `neighbors [detail]`.
-- A lab on them, `ccna-cdp-001`, and a `discovery` requirement.
-- Dynamic ARP inspection on switches: `ip arp inspection vlan`, `validate`, trusted ports and
-  rate limits, and `show ip arp inspection [interfaces]`. ARP that the DHCP snooping bindings do
-  not back is dropped on untrusted ports, so a host cannot answer for another's address.
-- A lab on it, `ccna-dai-001`, and an `arp_inspection` requirement.
-- DHCP snooping on switches: `ip dhcp snooping`, its VLANs, trusted ports and rate limits, and
-  `show ip dhcp snooping [binding]`. Offers that come in on an untrusted port are dropped.
-- A lab on DHCP snooping, `ccna-snoop-001`, a `dhcp_snooping` requirement, and `server`
-  for `dhcp_client`.
+## [0.5.0] - 2026-12-21
 
-### Changed
-- OSPF routes now cross areas through area border routers, where before each area kept its own.
-- When several DHCP servers answer, the nearest one wins instead of the first by name.
-- HSRP on routers: `standby` with a virtual address, priority and preempt, and `show standby`.
-  The active router answers for the virtual address, and the standby one takes over when its
-  interface goes down.
-- A lab on HSRP, `ccna-hsrp-001`, and an `hsrp` requirement for lab authors.
-- IPv6 on routers and hosts: global, EUI-64 and link-local addresses, `ipv6 enable`,
-  `ipv6 unicast-routing`, static routes, SLAAC with `ipv6 address autoconfig`, `ping` to IPv6
-  addresses, `show ipv6 interface brief` and `show ipv6 route`. Hosts can start with commands in
-  `initial_state`.
-- A lab on IPv6, `ccna-ipv6-001`, and `ipv6_address`, `ipv6_route` and `ipv6_autoconfig`
-  requirements, with `ipv6: true` for `connectivity`.
+Every CCNA topic NetLab set out to cover now has a lab: 30 in all, 17 of them new. Progress saved
+with 0.4.0 still opens.
+
+### Added
+- Spanning tree on switches, per VLAN: `spanning-tree vlan` with `priority` or `root primary`,
+  costs, PortFast and BPDU guard, and `show spanning-tree`. `show interfaces trunk` leaves
+  blocked VLANs out of its last list.
+- EtherChannel on switches: `channel-group` with LACP, PAgP or `on`, `interface port-channel` and
+  `show etherchannel summary`. Spanning tree treats a bundle as one link.
+- Port security on switches: `switchport port-security` with a maximum, typed-in and sticky addresses
+  and the violation modes `protect`, `restrict` and `shutdown`, and `show port-security`.
+- `interface range`, with ranges and lists of interfaces.
+- Hardware addresses on every interface, in `show interfaces` and `ipconfig`, and
+  `show mac address-table` on switches.
 - Device access on routers and switches: `enable secret`, `username`, `service password-encryption`,
   `ip domain-name`, `crypto key generate rsa`, `ip ssh version 2`, `line console 0` and `line vty`
   with `password`, `login`, `transport input`, `access-class` and `exec-timeout`, `show ip ssh`,
   and an `ssh -l` client on every device. Switches take access lists, for `access-class`.
   Routers and switches now take telnet and SSH as their vty lines allow.
-- A lab on SSH and device hardening, `ccna-ssh-001`, and `remote_access` and `device_hardening`
-  requirements for lab authors.
-- An instructor in `netlab tui`: after a submit, `F8` lists each lost requirement with what the
-  grader found and how to fix it, and a local model under Ollama adds one sentence on why it
-  matters. It needs no new package and never changes the score.
+- IPv6 on routers and hosts: global, EUI-64 and link-local addresses, `ipv6 enable`,
+  `ipv6 unicast-routing`, static routes, SLAAC with `ipv6 address autoconfig`, `ping` to IPv6
+  addresses, `show ipv6 interface brief` and `show ipv6 route`. Hosts can start with commands in
+  `initial_state`.
+- HSRP on routers: `standby` with a virtual address, priority and preempt, and `show standby`.
+  The active router answers for the virtual address, and the standby one takes over when its
+  interface goes down.
+- OSPF between areas: a router in area 0 and another area is an area border router and passes
+  routes between them, shown as `O IA`; a default route reaches every area. `show ip protocols`
+  says whether a router is an area border router, and lists its areas.
+- DHCP snooping on switches: `ip dhcp snooping`, its VLANs, trusted ports and rate limits, and
+  `show ip dhcp snooping [binding]`. Offers that come in on an untrusted port are dropped.
+- Dynamic ARP inspection on switches: `ip arp inspection vlan`, `validate`, trusted ports and
+  rate limits, and `show ip arp inspection [interfaces]`. ARP that the DHCP snooping bindings do
+  not back is dropped on untrusted ports, so a host cannot answer for another's address.
+- CDP and LLDP on routers and switches: `cdp run`, `cdp enable`, `lldp run`, `lldp transmit`,
+  `lldp receive`, their timers, and `show cdp` and `show lldp` with `neighbors [detail]`.
+- NTP, syslog and SNMP on routers and switches: `ntp server`, `ntp master`, `clock timezone`,
+  `logging host`, `logging trap`, `logging buffered`, `snmp-server community` with an access
+  list, location, contact and notification hosts; `show ntp`, `show clock`, `show logging` and
+  `show snmp`. Time, logs and SNMP reads work only when the network carries them.
+- `ip default-gateway` on switches, for their own traffic to other networks.
+- Labs: spanning tree (`ccna-stp-001`), EtherChannel (`ccna-bundle-001`), port security
+  (`ccna-portsec-001`), switch management (`ccna-mgmt-001`), SSH and device hardening
+  (`ccna-ssh-001`), subnetting (`ccna-subnet-001`), backup routes (`ccna-route-002`), IPv6
+  (`ccna-ipv6-001`), HSRP (`ccna-hsrp-001`), OSPF areas (`ccna-ospf-002`), DHCP snooping
+  (`ccna-snoop-001`), dynamic ARP inspection (`ccna-dai-001`), CDP and LLDP (`ccna-cdp-001`) and
+  NTP, syslog and SNMP (`ccna-mon-001`).
+- Troubleshooting labs with four OSPF and NAT faults (`ccna-tshoot-005`) and four switching faults
+  (`ccna-tshoot-006`), and a second exam, `ccna-exam-002`: EtherChannel, spanning tree, port
+  security, OSPF and NAT in one network with two sites.
+- Requirements for lab authors: `stp_root`, `stp_edge`, `etherchannel`, `port_security`,
+  `remote_access`, `device_hardening`, `ipv6_address`, `ipv6_route`, `ipv6_autoconfig`, `hsrp`,
+  `ospf_area`, `dhcp_snooping`, `arp_inspection`, `discovery`, `ntp`, `syslog` and `snmp`;
+  `without` on `connectivity` and `static_route` to grade what happens when a cable is pulled out,
+  `ipv6: true` on `connectivity`, `inter_area` on `ospf_route` and `server` on `dhcp_client`.
+- `netlab tui` without a lab opens a start screen with the NetLab logo and your overall
+  progress: every lab with its level and score, and what the chosen one is about. Leaving a lab
+  leads back to it.
 - Network maps in `netlab tui`, with routers on top and hosts under the device they are plugged
   into. In a lab the map stays above the console and shows which cables are up;
   `F7` hides it. The start screen draws the chosen lab.
-- Port security on switches: `switchport port-security` with a maximum, typed-in and sticky addresses
-  and the violation modes `protect`, `restrict` and `shutdown`, and `show port-security`.
-- A second exam, `ccna-exam-002`: EtherChannel, spanning tree, port security, OSPF and NAT in
-  one network with two sites.
-- A troubleshooting lab with four switching faults, `ccna-tshoot-006`.
-- A lab on port security, `ccna-portsec-001`, and a `port_security` requirement for lab authors.
-- `interface range`, with ranges and lists of interfaces.
-- Hardware addresses on every interface, in `show interfaces` and `ipconfig`, and
-  `show mac address-table` on switches.
-- EtherChannel on switches: `channel-group` with LACP, PAgP or `on`, `interface port-channel` and
-  `show etherchannel summary`. Spanning tree treats a bundle as one link.
-- A lab on EtherChannel, `ccna-bundle-001`, and an `etherchannel` requirement for lab authors.
 - A `ping` in `netlab tui` travels over the map, there and back, and shows where it was lost.
-- Labs on spanning tree (`ccna-stp-001`), switch management (`ccna-mgmt-001`), subnetting
-  (`ccna-subnet-001`) and backup routes (`ccna-route-002`).
-- `stp_root` and `stp_edge` requirements for lab authors, and `without` on `connectivity` and
-  `static_route` to grade what happens when a cable is pulled out.
-- The command line of `netlab tui` follows the last output instead of staying at the bottom.
-- `netlab tui` without a lab opens a start screen with the NetLab logo and your overall
-  progress: every lab with its level and score, and what the chosen one is about. Leaving a lab leads back to it.
-- A troubleshooting lab with four OSPF and NAT faults, `ccna-tshoot-005`.
-- Spanning tree on switches, per VLAN: `spanning-tree vlan` with `priority` or `root primary`,
-  costs, PortFast and BPDU guard, and `show spanning-tree`. `show interfaces trunk` leaves
-  blocked VLANs out of its last list.
+- An instructor in `netlab tui`: after a submit, `F8` lists each lost requirement with what the
+  grader found and how to fix it, and a local model under Ollama adds one sentence on why it
+  matters. It needs no new package and never changes the score.
 
 ### Changed
+- OSPF routes now cross areas through area border routers, where before each area kept its own.
+- When several DHCP servers answer, the nearest one wins instead of the first by name.
 - `netlab tui` has its own colours, taken from the logo. Only the panel you work in has a bright
   frame; green, yellow and red are kept for results and cables.
 - In a lab, the objectives come first in the side panel. The list of the network is shown only
   while the map is hidden or does not fit.
+- The command line of `netlab tui` follows the last output instead of staying at the bottom.
+- The source archive holds only the code, labs, tests and documentation.
 
 ### Fixed
 - The objectives of `ccna-vlan-001`, `ccna-trunk-001`, `ccna-trunk-002` and `ccna-exam-001` name
   every address, gateway, VLAN name and port they grade. Before, some were only in the hints.
-- Hints no longer blame the cable that a check pulls out when another way should have worked, or ask for
-  `root primary` where it is refused.
+- Hints no longer blame the cable that a check pulls out when another way should have worked, or
+  ask for `root primary` where it is refused.
 - Hints no longer ask for OSPF on a line where neither side uses it, such as the one to a
   provider. They name a default route that is not passed on instead.
 
@@ -409,7 +407,8 @@ The first tagged release.
 - `show ip interface brief` sizes the interface column from the widest short name,
   so long interface names cannot shift the remaining columns.
 
-[Unreleased]: https://github.com/kiamamartin/netlab-cli/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/kiamamartin/netlab-cli/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/kiamamartin/netlab-cli/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/kiamamartin/netlab-cli/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/kiamamartin/netlab-cli/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/kiamamartin/netlab-cli/releases/tag/v0.2.0

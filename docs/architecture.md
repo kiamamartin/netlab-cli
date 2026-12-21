@@ -19,6 +19,7 @@ commands → parser → handlers → NetworkState ─┬→ show, ping, telnet
 - The domain (`devices`, `network`) knows nothing about the terminal or the grader.
 - The grader reads state, never command text or `show` output.
 - The same state always gives the same output and the same score: no randomness, and no clock.
+  The one exception is `show clock`, which reads the computer's time; nothing depends on it.
 - A command applies completely or not at all.
 - A package is created when it has something to do; there are no placeholders.
 
@@ -27,15 +28,16 @@ commands → parser → handlers → NetworkState ─┬→ show, ping, telnet
 | Module | Responsibility |
 |---|---|
 | `netlab.core` | Configuration modes, device types, `Command` and the error classes |
-| `netlab.devices` | `Switch`, `Router`, `PC`, `Server`, interfaces, VLANs, access lists and DHCP settings |
-| `netlab.network` | `Topology` (also which ports form an EtherChannel) and `NetworkState`; `switching` floods frames by VLAN, `spanning_tree` picks the root and blocks redundant ports, `ospf` finds neighbours and shortest paths, `routing` builds routing tables, `nat` translates addresses, `reachability` follows traffic, `ping_path` lists the cables a ping crosses, `dhcp` finds an address for a host |
-| `netlab.ios` | The command line: parser, modes, handlers, error messages and the line editor |
+| `netlab.devices` | `Switch`, `Router`, `PC`, `Server`, interfaces and VLANs, and the settings of each feature as a frozen model: access lists, DHCP, NAT, OSPF, IPv6, HSRP, device access (`management`), CDP and LLDP (`discovery`), and NTP, syslog and SNMP (`monitoring`) |
+| `netlab.network` | `Topology` (also which ports form an EtherChannel) and `NetworkState`, and what follows from the configuration: `switching` floods frames by VLAN, `spanning_tree` picks the root and blocks redundant ports, `mac_table` lists learned addresses, `ospf` finds neighbours, areas and shortest paths, `routing` builds routing tables, `nat` translates addresses, `hsrp` elects the active router, `ipv6` routes and autoconfigures IPv6, `reachability` follows traffic, `ping_path` lists the cables a ping crosses, `dhcp` finds an address for a host, `dhcp_snooping` and `arp_inspection` drop what switches do not trust, `discovery` finds CDP and LLDP neighbours, and `monitoring` works out NTP, syslog and SNMP |
+| `netlab.ios` | The command line: parser (`parser`), modes and handlers (`machine`), the shared commands (`commands`), and one module per feature with its commands, `show` output and configuration lines (`acl`, `dhcp`, `nat`, `ospf`, `stp`, `etherchannel`, `port_security`, `management`, `ipv6`, `hsrp`, `dhcp_snooping`, `arp_inspection`, `discovery`, `monitoring`) |
 | `netlab.verification` | Text of the `show` commands, `ping` and `telnet` |
 | `netlab.scenarios` | The lab format, the YAML loader and the starting state |
-| `netlab.grading` | Checks, scoring and the plain-text report. See [Grading](grading.md) |
+| `netlab.grading` | Checks (`checks`, and one module for each later feature), the registry of requirement types, scoring and the plain-text report. See [Grading](grading.md) |
 | `netlab.persistence` | Saved sessions (JSON) and the lock that keeps a lab open only once |
 | `netlab.telemetry` | Submit history (SQLite) and topics, for `netlab progress` |
 | `netlab.diagram` | ASCII topology diagrams, and the network maps of the full-screen app (`network_map`) |
+| `netlab.instructor` | Explains an assessment afterwards with a local model; see below |
 | `netlab.cli` | The `netlab` commands (`app`), messages (`ui`), framed screens (`panels`) and the full-screen app (`startscreen`, `fullscreen`) |
 
 ## Domain

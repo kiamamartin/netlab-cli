@@ -21,6 +21,7 @@ No images to download, no virtual machines and no account: everything runs on yo
 - **Troubleshooting labs.** Networks that arrive broken, with trouble tickets to solve.
 - **Nothing gets lost.** Every command is saved. Quit at any time and resume later.
 - **Progress over time.** First, best and last score per lab, and your weakest topics.
+- **30 labs** across the CCNA topics, from VLANs to OSPF areas, DHCP snooping and SNMP.
 
 ## Install
 
@@ -148,15 +149,15 @@ Sessions and scores are kept in `~/.local/share/netlab/sessions/` on your comput
 
 | Area | Supported |
 |---|---|
-| Switching | VLANs, access ports, 802.1Q trunks with native and allowed VLANs, spanning tree, EtherChannel |
+| Switching | VLANs, access ports, 802.1Q trunks with native and allowed VLANs, spanning tree, EtherChannel, switch management addresses and default gateways |
 | Routing | Connected, static, default and backup routes; OSPF with areas and area border routers; router-on-a-stick; HSRP; IPv6 addresses, EUI-64, link-local, static routes and SLAAC |
 | Security | Standard and extended access lists, numbered and named; port security; DHCP snooping; dynamic ARP inspection; SSH, local users, enable secret, console and vty passwords, `access-class` |
 | Services | DHCP server, relay and clients; static NAT, pools and PAT; CDP and LLDP; NTP, syslog and SNMP |
 | Testing | `ping`, `telnet` to a port, `show` commands and the MAC address table |
 
-Not simulated yet: OSPF stub areas and virtual links, other routing protocols, OSPFv3, DHCPv6, IPv6 access lists, ARP tables, ARP inspection by access list
-and traffic counters. NetLab teaches how configuration changes behaviour; it does not
-copy every detail of IOS.
+Not simulated yet: OSPF stub areas and virtual links, other routing protocols, OSPFv3, DHCPv6,
+IPv6 access lists, ARP tables, ARP inspection by access list, SNMPv3, log messages and traffic
+counters. NetLab teaches how configuration changes behaviour; it does not copy every detail of IOS.
 
 ## How it works
 

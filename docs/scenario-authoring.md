@@ -25,7 +25,7 @@ difficulty: beginner           # beginner|intermediate|advanced|exam|troubleshoo
 
 metadata:
   estimated_minutes: 20
-  skills: [vlan, access-ports, trunking]   # recognized skill tags
+  skills: [vlan, access-ports, trunking]   # tags from the list below
 
 topology:
   devices:
@@ -89,7 +89,18 @@ grading:
 ```
 
 `configuration` runs last, as if typed in global configuration. Every line has to be accepted
-without output, so a typo is reported instead of becoming a hidden fault.
+without output, so a typo is reported instead of becoming a hidden fault. On a PC or server the
+lines are its own commands, such as `ip address dhcp`, and only output that starts with `%`
+counts as an error.
+
+Skill tags: `vlan`, `access-ports`, `trunking`, `native-vlan`, `router-on-a-stick`,
+`ipv4-addressing`, `subnetting`, `static-routing`, `access-lists`, `dhcp`, `ospf`,
+`spanning-tree`, `etherchannel`, `port-security`, `nat`, `default-gateway`, `management`, `ssh`,
+`ipv6`, `hsrp`, `dhcp-snooping`, `arp-inspection`, `cdp-lldp`, `ntp-syslog-snmp` and
+`troubleshooting`.
+
+Keep a lab to six devices: its map then fits in an 80-column terminal. Larger labs work, but
+`netlab list --diagram` says they are too wide to draw.
 
 ## Requirement types
 

@@ -1,6 +1,6 @@
 [project]
 name = "netlab-cli"
-version = "0.4.0"
+version = "0.5.0"
 description = "NetLab CLI — Adaptive Cisco Networking Laboratory and Assessment Environment"
 readme = "README.md"
 license = "MIT"
@@ -23,6 +23,22 @@ dev = ["pytest>=8.2", "ruff>=0.6"]
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+# The source archive takes only what builds, tests and documents NetLab: no local
+# notes or tool folders that happen to sit in the checkout.
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/scenarios",
+    "/tests",
+    "/docs",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE",
+    "/pyproject.toml",
+    "/uv.lock",
+    "/.python-version",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/netlab"]

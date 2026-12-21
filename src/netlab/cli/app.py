@@ -657,7 +657,7 @@ def save(
     ] = None,
     scenarios_dir: ScenariosDir = None,  # type: ignore[assignment]
 ) -> None:
-    """Create the session file for a scenario (JSON, decision B12).
+    """Create the session file for a scenario, to resume later.
 
     Interactive sessions persist their final state automatically when they
     end, so this command only *creates* a session — from the scenario's
