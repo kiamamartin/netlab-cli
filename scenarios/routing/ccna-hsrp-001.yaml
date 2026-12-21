@@ -1,0 +1,164 @@
+# NetLab scenario: ccna-hsrp-001 — Two Routers, One Gateway
+#
+#                            /-- R1 --\
+#   PC-A --- SW1 (192.168.10.0/24)      R3 --- SRV1 (10.0.30.100)
+#                            \-- R2 --/
+#
+# Both routers are on the LAN, and OSPF already runs between R1, R2 and R3.
+# PC-A uses 192.168.10.254 as its gateway, an address no router has yet.
+# The student makes it an HSRP virtual address: R1 active with priority 110,
+# R2 standby, both with preempt. When R1's LAN cable is pulled, R2 answers
+# for the gateway and PC-A still reaches SRV1.
+
+id: ccna-hsrp-001
+title: Two Routers, One Gateway
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 25
+  skills:
+    - hsrp
+    - default-gateway
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: R2
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: R3
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+        - name: GigabitEthernet0/0/2
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: SW1:Gi0/1
+      destination: R1:Gi0/0/0
+    - source: SW1:Gi0/2
+      destination: R2:Gi0/0/0
+    - source: SW1:Gi0/3
+      destination: PC-A:Ethernet0
+    - source: R1:Gi0/0/1
+      destination: R3:Gi0/0/0
+    - source: R2:Gi0/0/1
+      destination: R3:Gi0/0/1
+    - source: R3:Gi0/0/2
+      destination: SRV1:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 192.168.10.10, prefix: 24 }
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 10.0.30.100, prefix: 24 }
+  hosts:
+    - { device: PC-A, gateway: 192.168.10.254 }
+    - { device: SRV1, gateway: 10.0.30.1 }
+  configuration:
+    - device: R1
+      commands: |
+        interface GigabitEthernet0/0/0
+         ip address 192.168.10.1 255.255.255.0
+        interface GigabitEthernet0/0/1
+         ip address 10.0.13.1 255.255.255.252
+        router ospf 1
+         network 192.168.10.0 0.0.0.255 area 0
+         network 10.0.13.0 0.0.0.3 area 0
+    - device: R2
+      commands: |
+        interface GigabitEthernet0/0/0
+         ip address 192.168.10.2 255.255.255.0
+        interface GigabitEthernet0/0/1
+         ip address 10.0.23.1 255.255.255.252
+        router ospf 1
+         network 192.168.10.0 0.0.0.255 area 0
+         network 10.0.23.0 0.0.0.3 area 0
+    - device: R3
+      commands: |
+        interface GigabitEthernet0/0/0
+         ip address 10.0.13.2 255.255.255.252
+        interface GigabitEthernet0/0/1
+         ip address 10.0.23.2 255.255.255.252
+        interface GigabitEthernet0/0/2
+         ip address 10.0.30.1 255.255.255.0
+        router ospf 1
+         network 10.0.0.0 0.0.255.255 area 0
+
+objectives:
+  - "PC-A uses 192.168.10.254 as its gateway, but no router has that address. OSPF already connects R1, R2 and R3."
+  - "On R1 Gi0/0/0 and R2 Gi0/0/0, make 192.168.10.254 the virtual address of HSRP group 10: standby 10 ip 192.168.10.254."
+  - "R1 must be the active router: give it priority 110. R2 keeps the default, 100, and is the standby router."
+  - "Turn on preempt on both, so the router with the higher priority takes over again when it comes back."
+  - "PC-A must reach SRV1 (10.0.30.100), and still must when R1's LAN cable is pulled. Check with show standby brief."
+
+requirements:
+  - id: r1-active
+    category: HSRP
+    description: R1 must be the active router of group 10, with priority 110 and preempt
+    points: 25
+    type: hsrp
+    device: R1
+    interface: GigabitEthernet0/0/0
+    group: 10
+    virtual_ip: 192.168.10.254
+    priority: 110
+    preempt: true
+    state: active
+
+  - id: r2-standby
+    category: HSRP
+    description: R2 must be the standby router of group 10, with preempt
+    points: 20
+    type: hsrp
+    device: R2
+    interface: GigabitEthernet0/0/0
+    group: 10
+    virtual_ip: 192.168.10.254
+    preempt: true
+    state: standby
+
+  - id: pc-a-srv1
+    category: Connectivity
+    description: PC-A must reach SRV1
+    points: 25
+    type: connectivity
+    source: PC-A
+    destination: SRV1
+
+  - id: failover
+    category: Redundancy
+    description: PC-A must still reach SRV1 when R1's LAN cable is pulled
+    points: 30
+    type: connectivity
+    source: PC-A
+    destination: SRV1
+    without: R1:GigabitEthernet0/0/0
+
+grading:
+  total: 100

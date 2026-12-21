@@ -108,6 +108,7 @@ A good order is from top to bottom.
 | `ccna-tshoot-003` Lost Between Offices | troubleshooting | 25 min | Three routing faults across three routers |
 | `ccna-ipv6-001` IPv6 Between Two Sites | intermediate | 30 min | IPv6 addresses, link-local gateways, static routes and SLAAC |
 | `ccna-ospf-001` Let the Routers Talk | intermediate | 25 min | OSPF neighbours, costs and a backup line |
+| `ccna-hsrp-001` Two Routers, One Gateway | intermediate | 25 min | HSRP: a virtual gateway, priority, preempt and failover |
 | `ccna-acl-001` Guests Keep Out | intermediate | 25 min | Access lists |
 | `ccna-dhcp-001` Addresses for Everyone | intermediate | 25 min | DHCP pools and a relay |
 | `ccna-nat-001` Out on the Internet | intermediate | 25 min | Static NAT, a pool and one shared address |
@@ -143,7 +144,7 @@ Sessions and scores are kept in `~/.local/share/netlab/sessions/` on your comput
 | Area | Supported |
 |---|---|
 | Switching | VLANs, access ports, 802.1Q trunks with native and allowed VLANs, spanning tree, EtherChannel |
-| Routing | Connected, static, default and backup routes; OSPF in one area; router-on-a-stick; IPv6 addresses, EUI-64, link-local, static routes and SLAAC |
+| Routing | Connected, static, default and backup routes; OSPF in one area; router-on-a-stick; HSRP; IPv6 addresses, EUI-64, link-local, static routes and SLAAC |
 | Security | Standard and extended access lists, numbered and named; port security; SSH, local users, enable secret, console and vty passwords, `access-class` |
 | Services | DHCP server, relay and clients; static NAT, pools and PAT |
 | Testing | `ping`, `telnet` to a port, `show` commands and the MAC address table |

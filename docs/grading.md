@@ -28,6 +28,7 @@ A check earns **half** when:
 | Some of the hardening settings asked for are there | `device_hardening` |
 | One of the global and link-local IPv6 addresses is right, or the interface is down | `ipv6_address` |
 | The IPv6 route is configured but cannot be used | `ipv6_route` |
+| The HSRP settings are right but the router has another role, or the other way round | `hsrp` |
 | Only one of PortFast and BPDU guard is on | `stp_edge` |
 | The address is translated, but to another one than asked for | `nat_source` |
 | The network is learned, but not only by the path asked for | `ospf_route` |

@@ -67,7 +67,7 @@ class TestLabList:
         assert "Links:" not in _run("list")
         assert "Links:" not in _run("list", "--no-diagram")
         output = _run("list", "--diagram")
-        assert output.count("Links:") == 17
+        assert output.count("Links:") == 18
         # Seven or more devices do not fit in 80 columns.
         assert output.count("Too wide to draw here") == 7
 

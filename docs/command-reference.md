@@ -156,6 +156,7 @@ The last 100 accepted commands are remembered until the session ends.
 | `show port-security interface <interface>` | switches | The settings of one port, and whether it is up |
 | `show port-security address` | switches | Allowed addresses: `SecureConfigured` typed in, `SecureSticky` or `SecureDynamic` learned |
 | `show ip ssh` | routers, switches | Whether SSH is on, and its version: 1.99 allows both |
+| `show standby [brief]` | routers | HSRP groups: state, virtual address, priority, preempt, and the active and standby routers |
 | `show ipv6 interface brief` | routers | Link-local and global IPv6 addresses of each interface, with its state |
 | `show ipv6 route` | routers | Connected, local and static IPv6 routes in use |
 | `show ip route` | routers | Connected, local, static and OSPF routes in use. A route whose next hop cannot be reached is left out |
@@ -219,6 +220,9 @@ The last 100 accepted commands are remembered until the session ends.
 | `ipv6 address <address>/<n>` | routers | A global IPv6 address; may be repeated. `<prefix>/<n> eui-64` makes the host part from the hardware address |
 | `ipv6 address <FE80::x> link-local` | routers | Choose the link-local address instead of the one made from the hardware address. `no ipv6 address` removes them all |
 | `ipv6 enable` | routers | IPv6 with only a link-local address |
+| `standby [<group>] ip <address>` | routers | HSRP: share this gateway address with the other routers in the group on the link. Group 0 if left out |
+| `standby [<group>] priority <0-255>` | routers | The highest priority becomes active, then the highest interface address; default 100 |
+| `standby [<group>] preempt` | routers | Take over again when coming back with a higher priority. `no standby <group> [<setting>]` removes the group or one setting |
 | `encapsulation dot1q <vlan>` | routers | 802.1Q tag of a subinterface |
 | `ip nat inside`, `ip nat outside` | routers | Side of this interface for address translation |
 | `ip ospf cost <cost>` | routers | Cost of sending from this interface; `no` restores the default |
@@ -352,6 +356,9 @@ Hosts are set up directly at the prompt, in user or privileged EXEC:
 
 ## Limits
 
+- **HSRP:** version 1, without timers or `track`. NetLab keeps no timeline, so the election is the one
+  routers make when they come up together, and `preempt` is shown and graded but changes nothing.
+  A router whose LAN interface is down drops out, so the other takes over.
 - **Interfaces:** no counters or speeds. Hardware addresses are made up from the device and port names,
   so they are the same in every session.
 - **MAC address table:** filled as if every device had sent a frame, and nothing ages out. There

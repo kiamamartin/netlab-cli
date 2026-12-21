@@ -362,6 +362,7 @@ _REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
     "ipv6_address": (DeviceType.ROUTER, *_HOST),
     "ipv6_route": (DeviceType.ROUTER,),
     "ipv6_autoconfig": _HOST,
+    "hsrp": (DeviceType.ROUTER,),
 }
 _BETWEEN_DEVICES = (
     ConnectivityRequirement,

@@ -50,6 +50,7 @@ from netlab.ios.commands import (
 from netlab.ios.dhcp import DhcpClientMixin, DhcpConfigMixin
 from netlab.ios.errors import render_error
 from netlab.ios.etherchannel import EtherChannelMixin
+from netlab.ios.hsrp import HsrpMixin
 from netlab.ios.ipv6 import Ipv6Mixin, ping6
 from netlab.ios.management import ManagementMixin
 from netlab.ios.nat import NatConfigMixin
@@ -513,6 +514,7 @@ class CliSession(
     PortSecurityMixin,
     ManagementMixin,
     Ipv6Mixin,
+    HsrpMixin,
     RouterConfigMixin,
     DhcpConfigMixin,
     OspfConfigMixin,
@@ -1291,6 +1293,10 @@ class CliSession(
                     "no ipv6 enable": self.cmd_no_ipv6_enable,
                     "show ipv6 interface brief": self.cmd_show_ipv6_interface_brief,
                     "show ipv6 route": self.cmd_show_ipv6_route,
+                    # HSRP
+                    "standby": self.cmd_standby,
+                    "no standby": self.cmd_no_standby,
+                    "show standby": self.cmd_show_standby,
                     "ip access-group": self.cmd_ip_access_group,
                     "no ip access-group": self.cmd_no_ip_access_group,
                     # DHCP server and relay

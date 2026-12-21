@@ -46,6 +46,7 @@ LEARNING_ORDER = (
     "ccna-tshoot-003",
     "ccna-ipv6-001",
     "ccna-ospf-001",
+    "ccna-hsrp-001",
     "ccna-acl-001",
     "ccna-dhcp-001",
     "ccna-nat-001",
@@ -84,6 +85,7 @@ _FRAME = 0.03  # seconds
 _ROOMY_WIDTH, _ROOMY_HEIGHT = 100, 30
 _MIN_WIDTH_FOR_STATS = 70
 _MAP_WIDTH = 40  # what #details leaves next to its border, padding and scrollbar
+_SPACED_LIGHTS = 24  # 47 columns with a space between them: what 80 columns leave
 
 
 def _blend(share: float) -> str:
@@ -273,7 +275,9 @@ class StartApp(App[str]):
 
     def _stats(self) -> Group:
         """The motto, a light for every lab, and what they mean."""
-        lights = Text(" ").join(_state(score) for _lab, score in self.labs)
+        # Spaced while they fit beside the small logo in 80 columns; closer together after.
+        gap = " " if len(self.labs) <= _SPACED_LIGHTS else ""
+        lights = Text(gap).join(_state(score) for _lab, score in self.labs)
         complete = sum(isinstance(score, int) and score >= 100 for _lab, score in self.labs)
         started = sum(score is not None for _lab, score in self.labs) - complete
         counts = Text.assemble(

@@ -7,6 +7,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- HSRP on routers: `standby` with a virtual address, priority and preempt, and `show standby`.
+  The active router answers for the virtual address, and the standby one takes over when its
+  interface goes down.
+- A lab on HSRP, `ccna-hsrp-001`, and an `hsrp` requirement for lab authors.
 - IPv6 on routers and hosts: global, EUI-64 and link-local addresses, `ipv6 enable`,
   `ipv6 unicast-routing`, static routes, SLAAC with `ipv6 address autoconfig`, `ping` to IPv6
   addresses, `show ipv6 interface brief` and `show ipv6 route`. Hosts can start with commands in

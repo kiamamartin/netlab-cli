@@ -15,6 +15,7 @@ from netlab.core.errors import (
     InvalidVlanIdError,
     InvalidVlanListError,
 )
+from netlab.devices.hsrp import StandbyGroup
 from netlab.devices.ipv6 import Ipv6Address
 
 MIN_VLAN = 1
@@ -185,6 +186,7 @@ class Interface(BaseModel):
     ospf_cost: int | None = Field(default=None, ge=1, le=65535)  # None: from the speed
 
     nat: Literal["inside", "outside"] | None = None  # side of address translation
+    standby: dict[int, StandbyGroup] = Field(default_factory=dict)  # HSRP groups (routers)
 
     # Spanning tree (switches); None: the default of the switch, or from the speed
     stp_cost: int | None = Field(default=None, ge=1, le=200_000_000)

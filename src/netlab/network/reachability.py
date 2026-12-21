@@ -36,6 +36,7 @@ from netlab.devices.interface import Interface
 from netlab.devices.management import Protocol
 from netlab.devices.router import Router
 from netlab.devices.switch import Switch
+from netlab.network.hsrp import answers_virtual
 from netlab.network.nat import (
     NoAddressLeft,
     answers_for,
@@ -342,7 +343,9 @@ def _walk(
         owners = [
             (node_id, name)
             for node_id, name in _segment(state, device, interface)
-            if _answers(state.device(node_id), state.get_interface(node_id, name), next_address)
+            if _answers(
+                state, state.device(node_id), state.get_interface(node_id, name), next_address
+            )
         ]
         if len(owners) > 1:
             raise _Blocked(f"more than one device has the address {next_address}")
@@ -409,9 +412,15 @@ def remember_translations(
         )
 
 
-def _answers(device: Device, interface: Interface, address: IPv4Address) -> bool:
+def _answers(
+    state: NetworkState, device: Device, interface: Interface, address: IPv4Address
+) -> bool:
     return interface.ip_address == address or (
-        isinstance(device, Router) and answers_for(device, interface, address)
+        isinstance(device, Router)
+        and (
+            answers_for(device, interface, address)
+            or answers_virtual(state, device, interface, address)
+        )
     )
 
 
@@ -481,8 +490,10 @@ def _filter(device: Device, interface: Interface, direction: str, packet: Packet
 
 
 def _owns(state: NetworkState, device: Device, address: IPv4Address) -> bool:
+    """Its own address, or an HSRP virtual one while it is the active router."""
     return any(
-        interface.ip_address == address for interface, _network in connected_networks(state, device)
+        interface.ip_address == address or answers_virtual(state, device, interface, address)
+        for interface, _network in connected_networks(state, device)
     )
 
 
@@ -612,7 +623,7 @@ def _why_no_owner(
         if candidate.ip_address == address
     ]
     if not holders:
-        return f"no device has the address {address}{role}"
+        return _why_no_virtual(state, address, role) or f"no device has the address {address}{role}"
     owner, held_by = holders[0]
     if not state.interface_is_up(owner.node_id, held_by.name):
         return _why_down(state, owner, held_by)
@@ -625,6 +636,23 @@ def _why_no_owner(
             "do not share a network; check their addresses and masks"
         )
     return _why_dropped(state, device, interface, owner, held_by)
+
+
+def _why_no_virtual(state: NetworkState, address: IPv4Address, role: str) -> str | None:
+    """When ``address`` is an HSRP virtual address that no active router answers for."""
+    for device in state.topology.devices.values():
+        for interface in device.interfaces.values():
+            for group, settings in interface.standby.items():
+                if settings.ip != address:
+                    continue
+                if not state.interface_is_up(device.node_id, interface.name):
+                    return _why_down(state, device, interface)
+                if interface.ip_address is None:
+                    return (
+                        f"{device.node_id} {interface.short_name} has standby {group} "
+                        f"ip {address}{role}, but no address of its own: HSRP needs one"
+                    )
+    return None
 
 
 def _why_dropped(

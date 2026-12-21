@@ -58,6 +58,7 @@ class SkillTag(StrEnum):
     MANAGEMENT = "management"
     SSH = "ssh"
     IPV6 = "ipv6"
+    HSRP = "hsrp"
     TROUBLESHOOTING = "troubleshooting"
 
 
@@ -682,6 +683,30 @@ class Ipv6RouteRequirement(RequirementBase):
             raise ValueError(str(exc)) from exc
 
 
+class HsrpRequirement(RequirementBase):
+    """An HSRP group on a router interface, and the router's role in it.
+
+    ``priority``, ``preempt`` and ``state`` are checked only if given.
+    """
+
+    type: Literal["hsrp"] = "hsrp"
+    device: str
+    interface: str
+    group: int = Field(ge=0, le=255)
+    virtual_ip: IPv4Address
+    priority: int | None = Field(default=None, ge=0, le=255)
+    preempt: bool | None = None
+    state: Literal["active", "standby"] | None = None
+
+    @field_validator("interface", mode="after")
+    @classmethod
+    def _canonical(cls, value: str) -> str:
+        try:
+            return canonical_interface_name(value)
+        except Exception as exc:
+            raise ValueError(str(exc)) from exc
+
+
 class Ipv6AutoconfigRequirement(RequirementBase):
     """A host made itself an address in ``network`` by SLAAC."""
 
@@ -745,7 +770,8 @@ Requirement = Annotated[
     | DeviceHardeningRequirement
     | Ipv6AddressRequirement
     | Ipv6RouteRequirement
-    | Ipv6AutoconfigRequirement,
+    | Ipv6AutoconfigRequirement
+    | HsrpRequirement,
     Field(discriminator="type"),
 ]
 

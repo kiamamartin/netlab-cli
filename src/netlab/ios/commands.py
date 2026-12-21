@@ -931,6 +931,7 @@ def base_specs(device_type: DeviceType | None) -> list:
                              description="List available commands"))
 
     from netlab.ios import ipv6
+    from netlab.ios.hsrp import hsrp_specs
     from netlab.ios.management import management_specs, ssh_client_specs
 
     router = device_type is None or device_type is DeviceType.ROUTER
@@ -990,6 +991,7 @@ def base_specs(device_type: DeviceType | None) -> list:
         specs.extend(ospf_specs())
         specs.extend(nat_specs())
         specs.extend(ipv6.router_specs())
+        specs.extend(hsrp_specs())
     if device_type is None or device_type in (DeviceType.PC, DeviceType.SERVER):
         specs.extend(host_specs())
         specs.extend(dhcp_host_specs())

@@ -248,6 +248,7 @@ def test_discover_scenarios_finds_all_pinned_scenarios() -> None:
             "ccna-subnet-001",
             "ccna-route-002",
             "ccna-ipv6-001",
+            "ccna-hsrp-001",
             "ccna-acl-001",
             "ccna-dhcp-001",
             "ccna-exam-001",

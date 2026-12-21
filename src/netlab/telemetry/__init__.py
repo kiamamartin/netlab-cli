@@ -67,6 +67,7 @@ _TOPICS = {
     "ipv6_address": "IPv6",
     "ipv6_route": "IPv6",
     "ipv6_autoconfig": "IPv6",
+    "hsrp": "Gateway redundancy",
 }
 
 

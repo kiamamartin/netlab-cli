@@ -28,7 +28,7 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
     learned as sticky, which a saved configuration does not know.
     """
     # Here, because netlab.ios imports this module.
-    from netlab.ios import etherchannel, ipv6, management, port_security, stp
+    from netlab.ios import etherchannel, hsrp, ipv6, management, port_security, stp
 
     managed = isinstance(device, Router | Switch)
     encrypted = managed and device.management.password_encryption  # type: ignore[union-attr]
@@ -83,6 +83,7 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
             if applied is not None:
                 lines.append(f" ip access-group {applied} {direction}")
         lines.extend(f" ip helper-address {address}" for address in interface.helper_addresses)
+        lines.extend(hsrp.interface_config_lines(interface))
         if interface.nat is not None:
             lines.append(f" ip nat {interface.nat}")
         if interface.ospf_cost is not None:
