@@ -201,6 +201,9 @@ class Interface(BaseModel):
     # Port security (switches). Addresses typed in, by hand or as sticky ones;
     # what the port learns by itself is worked out by the topology.
     port_security: bool = False
+    # DHCP snooping (switches): ports that may bring DHCP server messages in
+    dhcp_snooping_trust: bool = False
+    dhcp_snooping_rate: int | None = Field(default=None, ge=1, le=2048)  # packets per second
     secure_maximum: int = Field(default=1, ge=1)
     secure_violation: Literal["protect", "restrict", "shutdown"] = "shutdown"
     secure_sticky: bool = False

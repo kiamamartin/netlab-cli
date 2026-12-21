@@ -48,6 +48,7 @@ from netlab.ios.commands import (
     build_registry,
 )
 from netlab.ios.dhcp import DhcpClientMixin, DhcpConfigMixin
+from netlab.ios.dhcp_snooping import DhcpSnoopingMixin
 from netlab.ios.errors import render_error
 from netlab.ios.etherchannel import EtherChannelMixin
 from netlab.ios.hsrp import HsrpMixin
@@ -515,6 +516,7 @@ class CliSession(
     ManagementMixin,
     Ipv6Mixin,
     HsrpMixin,
+    DhcpSnoopingMixin,
     RouterConfigMixin,
     DhcpConfigMixin,
     OspfConfigMixin,
@@ -1274,6 +1276,10 @@ class CliSession(
                     "switchport port-security": self.cmd_port_security,
                     "no switchport port-security": self.cmd_no_port_security,
                     "show port-security": self.cmd_show_port_security,
+                    # DHCP snooping
+                    "ip dhcp snooping": self.cmd_ip_dhcp_snooping,
+                    "no ip dhcp snooping": self.cmd_no_ip_dhcp_snooping,
+                    "show ip dhcp snooping": self.cmd_show_dhcp_snooping,
                 }
             )
         if isinstance(self._device, Router):

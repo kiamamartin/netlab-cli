@@ -20,10 +20,10 @@ from netlab.core.enums import LinkStatus, SwitchportMode
 from netlab.core.errors import GradingError, UnknownInterfaceError, UnknownVlanError
 from netlab.devices.base import Device
 from netlab.devices.host import Host
-from netlab.devices.interface import format_vlan_list
+from netlab.devices.interface import Interface, format_vlan_list
 from netlab.devices.router import Router
 from netlab.devices.switch import CHANNEL_PROTOCOLS, Switch
-from netlab.network.dhcp import why_no_address
+from netlab.network.dhcp import answering_server, leased_from, why_no_address
 from netlab.network.ospf import (
     OspfRoute,
     ospf_interfaces,
@@ -674,6 +674,14 @@ def check_dhcp_client(state: NetworkState, requirement: object) -> CheckOutcome:
             "address configured by hand" if has_static else "no address",
             detail=reason or f"an address is available; {renew}",
         )
+    if req.server is not None:
+        server = leased_from(state, device)
+        if server is None or server.node_id != req.server:
+            return CheckOutcome.fail(
+                f"{expected} from {req.server}",
+                f"a lease from {server.node_id if server else 'no server'}",
+                detail=_why_other_server(state, device, interface, req.server, renew),
+            )
     wrong: list[str] = []
     advice: list[str] = []
     if not req.first_address <= interface.ip_address <= req.last_address:
@@ -692,6 +700,21 @@ def check_dhcp_client(state: NetworkState, requirement: object) -> CheckOutcome:
         )
     return CheckOutcome(
         passed=True, expected=expected, actual=f"address {interface.ip_address} from DHCP"
+    )
+
+
+def _why_other_server(
+    state: NetworkState, host: Host, interface: Interface, wanted: str, renew: str
+) -> str:
+    """What a renewal would bring: the right lease, another server's, or none."""
+    now = answering_server(state, host, interface)
+    if isinstance(now, str):
+        return f"A renewal gets no answer now: {now}"
+    if now.node_id == wanted:
+        return f"{wanted} answers now; {renew}"
+    return (
+        f"{now.node_id} answers first, being nearer to {host.node_id}; DHCP snooping on the "
+        f"switches drops offers that come in on untrusted ports. Then {renew}"
     )
 
 

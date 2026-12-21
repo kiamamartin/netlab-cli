@@ -7,6 +7,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- DHCP snooping on switches: `ip dhcp snooping`, its VLANs, trusted ports and rate limits, and
+  `show ip dhcp snooping [binding]`. Offers that come in on an untrusted port are dropped.
+- A lab on DHCP snooping, `ccna-snoop-001`, a `dhcp_snooping` requirement, and `server`
+  for `dhcp_client`.
+
+### Changed
+- When several DHCP servers answer, the nearest one wins instead of the first by name.
 - HSRP on routers: `standby` with a virtual address, priority and preempt, and `show standby`.
   The active router answers for the virtual address, and the standby one takes over when its
   interface goes down.

@@ -38,6 +38,7 @@ from netlab.grading.checks import (
     check_vlan_exists,
     check_vlan_name,
 )
+from netlab.grading.dhcp_snooping_checks import check_dhcp_snooping
 from netlab.grading.hsrp_checks import check_hsrp
 from netlab.grading.ipv6_checks import (
     check_ipv6_address,
@@ -78,6 +79,7 @@ _REGISTRY: dict[str, ValidatorFn] = {
     "ipv6_route": check_ipv6_route,
     "ipv6_autoconfig": check_ipv6_autoconfig,
     "hsrp": check_hsrp,
+    "dhcp_snooping": check_dhcp_snooping,
 }
 
 

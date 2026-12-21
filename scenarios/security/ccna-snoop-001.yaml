@@ -1,0 +1,173 @@
+# NetLab scenario: ccna-snoop-001 — Who Hands Out Addresses?
+#
+#   SRV1 --- R1 --- SW1 ========== SW2 --- PC-A
+#                  Gi0/1   trunk   Gi0/1   \--- ROGUE (Gi0/3)
+#
+# Everyone is in VLAN 10, 192.168.10.0/24. R1 is the DHCP server. Someone
+# plugged a router with its own DHCP pool into SW2, next to PC-A, so its offer
+# arrives first: PC-A starts with an address from ROGUE and ROGUE as its
+# gateway, and cannot reach SRV1. The student turns on DHCP snooping on both
+# switches, trusts only the ports on the way to R1, and renews PC-A's lease.
+
+id: ccna-snoop-001
+title: Who Hands Out Addresses?
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 20
+  skills:
+    - dhcp-snooping
+    - dhcp
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+    - name: SW2
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: ROGUE
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: R1:Gi0/0/1
+      destination: SRV1:Ethernet0
+    - source: R1:Gi0/0/0
+      destination: SW1:Gi0/1
+    - source: SW1:Gi0/2
+      destination: SW2:Gi0/1
+    - source: SW2:Gi0/2
+      destination: PC-A:Ethernet0
+    - source: SW2:Gi0/3
+      destination: ROGUE:Gi0/0/0
+
+initial_state:
+  interfaces:
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 10.0.20.100, prefix: 24 }
+  hosts:
+    - { device: SRV1, gateway: 10.0.20.1 }
+  configuration:
+    - device: R1
+      commands: |
+        interface GigabitEthernet0/0/0
+         ip address 192.168.10.1 255.255.255.0
+        interface GigabitEthernet0/0/1
+         ip address 10.0.20.1 255.255.255.0
+        ip dhcp excluded-address 192.168.10.1 192.168.10.10
+        ip dhcp pool STAFF
+         network 192.168.10.0 255.255.255.0
+         default-router 192.168.10.1
+         dns-server 10.0.20.100
+    - device: ROGUE
+      commands: |
+        interface GigabitEthernet0/0/0
+         ip address 192.168.10.66 255.255.255.0
+        ip dhcp excluded-address 192.168.10.1 192.168.10.199
+        ip dhcp pool FREE-WIFI
+         network 192.168.10.0 255.255.255.0
+         default-router 192.168.10.66
+         dns-server 192.168.10.66
+    - device: SW1
+      commands: |
+        vlan 10
+         name STAFF
+        interface GigabitEthernet0/1
+         description R1
+         switchport mode access
+         switchport access vlan 10
+        interface GigabitEthernet0/2
+         description To-SW2
+         switchport mode trunk
+    - device: SW2
+      commands: |
+        vlan 10
+         name STAFF
+        interface GigabitEthernet0/1
+         description To-SW1
+         switchport mode trunk
+        interface GigabitEthernet0/2
+         description PC-A
+         switchport mode access
+         switchport access vlan 10
+        interface GigabitEthernet0/3
+         description Meeting-room
+         switchport mode access
+         switchport access vlan 10
+    - device: PC-A
+      commands: |
+        ip address dhcp
+
+objectives:
+  - "Run ipconfig on PC-A: its address and gateway come from ROGUE (192.168.10.66), a router someone plugged into SW2 Gi0/3. R1 is the only real DHCP server."
+  - "Turn on DHCP snooping for VLAN 10 on SW1 and SW2: ip dhcp snooping, and ip dhcp snooping vlan 10."
+  - "Trust only the ports that lead to R1: SW1 Gi0/1 and SW2 Gi0/1. PC-A's and ROGUE's ports stay untrusted."
+  - "Renew PC-A's lease with ip address dhcp. It must get an address from R1, with gateway 192.168.10.1, and reach SRV1 (10.0.20.100)."
+  - "Check with show ip dhcp snooping and show ip dhcp snooping binding."
+
+requirements:
+  - id: sw1-snooping
+    category: DHCP Snooping
+    description: SW1 must snoop VLAN 10 and trust only its port to R1
+    points: 20
+    type: dhcp_snooping
+    device: SW1
+    vlans: [10]
+    trusted: [GigabitEthernet0/1]
+
+  - id: sw2-snooping
+    category: DHCP Snooping
+    description: SW2 must snoop VLAN 10, trust its uplink and not its access ports
+    points: 25
+    type: dhcp_snooping
+    device: SW2
+    vlans: [10]
+    trusted: [GigabitEthernet0/1]
+    untrusted: [GigabitEthernet0/2, GigabitEthernet0/3]
+
+  - id: pc-a-lease
+    category: DHCP
+    description: PC-A must have a lease from R1 with gateway 192.168.10.1
+    points: 25
+    type: dhcp_client
+    device: PC-A
+    first_address: 192.168.10.11
+    last_address: 192.168.10.254
+    gateway: 192.168.10.1
+    dns_server: 10.0.20.100
+    server: R1
+
+  - id: pc-a-srv1
+    category: Connectivity
+    description: PC-A must reach SRV1
+    points: 30
+    type: connectivity
+    source: PC-A
+    destination: SRV1
+
+grading:
+  total: 100

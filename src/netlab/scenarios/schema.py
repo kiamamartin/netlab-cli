@@ -59,6 +59,7 @@ class SkillTag(StrEnum):
     SSH = "ssh"
     IPV6 = "ipv6"
     HSRP = "hsrp"
+    DHCP_SNOOPING = "dhcp-snooping"
     TROUBLESHOOTING = "troubleshooting"
 
 
@@ -485,6 +486,7 @@ class DhcpClientRequirement(RequirementBase):
     last_address: IPv4Address
     gateway: IPv4Address
     dns_server: IPv4Address | None = None
+    server: str | None = None  # the router the lease must come from
 
     @model_validator(mode="after")
     def _ordered(self) -> Self:
@@ -683,6 +685,27 @@ class Ipv6RouteRequirement(RequirementBase):
             raise ValueError(str(exc)) from exc
 
 
+class DhcpSnoopingRequirement(RequirementBase):
+    """DHCP snooping on a switch for these VLANs, with exactly these ports trusted.
+
+    ``untrusted`` names ports that must stay untrusted, such as access ports.
+    """
+
+    type: Literal["dhcp_snooping"] = "dhcp_snooping"
+    device: str
+    vlans: list[int] = Field(min_length=1)
+    trusted: list[str] = Field(default_factory=list)
+    untrusted: list[str] = Field(default_factory=list)
+
+    @field_validator("trusted", "untrusted", mode="after")
+    @classmethod
+    def _canonical(cls, value: list[str]) -> list[str]:
+        try:
+            return [canonical_interface_name(name) for name in value]
+        except Exception as exc:
+            raise ValueError(str(exc)) from exc
+
+
 class HsrpRequirement(RequirementBase):
     """An HSRP group on a router interface, and the router's role in it.
 
@@ -771,7 +794,8 @@ Requirement = Annotated[
     | Ipv6AddressRequirement
     | Ipv6RouteRequirement
     | Ipv6AutoconfigRequirement
-    | HsrpRequirement,
+    | HsrpRequirement
+    | DhcpSnoopingRequirement,
     Field(discriminator="type"),
 ]
 

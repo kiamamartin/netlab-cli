@@ -167,6 +167,7 @@ The last 100 accepted commands are remembered until the session ends.
 | `show ip nat translations` | routers | Static translations, and those that `ping` and `telnet` used |
 | `show ip nat statistics` | routers | Inside and outside interfaces, rules and pools. No counters |
 | `clear ip nat translation *` | routers | Forget the translations in use; static ones stay |
+| `show ip dhcp snooping [binding]` | switches | Whether snooping is on, its VLANs and trusted ports; or the leases it saw on untrusted ports |
 | `show ip dhcp binding` | routers | Addresses handed out, with the client's name |
 | `clear ip dhcp binding *\|<address>` | routers | Forget leases. Clients keep their address until they ask again |
 | `ping <address>` | all | Five echos: `!` answered, `.` lost. An IPv6 address works too, also as `ping ipv6 <address>`; a link-local one does not |
@@ -188,6 +189,9 @@ The last 100 accepted commands are remembered until the session ends.
 | `spanning-tree vlan <list> priority <n>` | switches | The lowest priority becomes the root; steps of 4096, default 32768 |
 | `spanning-tree vlan <list> root primary\|secondary` | switches | Set a priority low enough to win now, or 28672 for the runner-up |
 | `spanning-tree mode pvst\|rapid-pvst` | switches | Changes what `show` says; both converge at once here |
+| `ip dhcp snooping` | switches | Turn DHCP snooping on. It works only in the VLANs named below |
+| `ip dhcp snooping vlan <list>` | switches | The VLANs to snoop; `no` takes VLANs away |
+| `no ip dhcp snooping information option` | switches | Stop inserting option 82. Shown and saved, but it changes nothing here |
 | `spanning-tree portfast default` | switches | PortFast on every port that is not a trunk |
 | `spanning-tree portfast bpduguard default` | switches | BPDU guard on every PortFast port |
 | `ip route <network> <mask> <next-hop> [<distance>]` | routers | Add a static route. `0.0.0.0 0.0.0.0` is the default route, and a higher distance makes a backup. `no` removes the routes that match |
@@ -239,6 +243,8 @@ The last 100 accepted commands are remembered until the session ends.
 | `switchport port-security mac-address <address>` | switches | Allow this hardware address, such as `0256.7441.fc1f` |
 | `switchport port-security mac-address sticky [<address>]` | switches | Write learned addresses to the running configuration, or type one in |
 | `switchport port-security violation protect\|restrict\|shutdown` | switches | What happens to other addresses; default `shutdown` |
+| `ip dhcp snooping trust` | switches | Let DHCP server messages in on this port: the way to the real server. On a port-channel, its ports are trusted too |
+| `ip dhcp snooping limit rate <pps>` | switches | Limit DHCP messages on the port. Shown and saved; nothing is counted here |
 | `spanning-tree cost <cost>` | switches | Cost of reaching the root through this port. `spanning-tree vlan <list> cost <cost>` goes first |
 | `spanning-tree portfast [disable]` | switches | Mark a port with a PC behind it. Ignored on trunks |
 | `spanning-tree bpduguard enable\|disable` | switches | Take the port down when a switch is behind it |
@@ -356,6 +362,9 @@ Hosts are set up directly at the prompt, in user or privileged EXEC:
 
 ## Limits
 
+- **DHCP:** when several servers answer, the nearest wins, counted in switches on the way, as a
+  rogue server next to the client does. DHCP snooping drops an offer that comes in on an untrusted
+  port of a switch that snoops its VLAN. No option 82, rate limits or dynamic ARP inspection.
 - **HSRP:** version 1, without timers or `track`. NetLab keeps no timeline, so the election is the one
   routers make when they come up together, and `preempt` is shown and graded but changes nothing.
   A router whose LAN interface is down drops out, so the other takes over.

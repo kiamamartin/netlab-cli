@@ -123,8 +123,9 @@ without output, so a typo is reported instead of becoming a hidden fault.
 | `ipv6_address` | `device` (a router or host), `interface`, `address` (`2001:db8::1/64`) and/or `link_local` | Interface has these addresses and is up; half if only one is right, or it is down |
 | `ipv6_route` | `device` (a router), `network`, optional `interface` and `next_hop` | A static IPv6 route like this is in use; half if configured but not usable |
 | `ipv6_autoconfig` | `device` (a PC or server), `network` | Host made itself an address in this /64 by SLAAC |
+| `dhcp_snooping` | `device` (a switch), `vlans` (list), `trusted` and `untrusted` (lists of ports) | Snooping is on for these VLANs, and these ports are trusted or not; half if only the switch settings or only the ports are right |
 | `hsrp` | `device` (a router), `interface`, `group`, `virtual_ip`, optional `priority`, `preempt` and `state: active\|standby` | The standby group has these settings and the router has this role; half if only the settings or only the role are right |
-| `dhcp_client` | `device`, `first_address`, `last_address`, `gateway`, optional `dns_server` | Host has an address from DHCP in this range with these settings; half if a setting is wrong |
+| `dhcp_client` | `device`, `first_address`, `last_address`, `gateway`, optional `dns_server` and `server` (the router the lease must come from) | Host has an address from DHCP in this range with these settings; half if a setting is wrong |
 | `connectivity` | `source`, `destination` (a PC or server), optional `without` and `ipv6: true` | `source` gets a ping reply from `destination`; with `without` (`R1:Gi0/0/0`), also when the cable there is pulled out |
 
 `connectivity` grades the outcome, whatever addresses or VLANs the student chose, and is all or

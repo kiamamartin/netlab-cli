@@ -931,6 +931,7 @@ def base_specs(device_type: DeviceType | None) -> list:
                              description="List available commands"))
 
     from netlab.ios import ipv6
+    from netlab.ios.dhcp_snooping import dhcp_snooping_specs
     from netlab.ios.hsrp import hsrp_specs
     from netlab.ios.management import management_specs, ssh_client_specs
 
@@ -983,6 +984,7 @@ def base_specs(device_type: DeviceType | None) -> list:
         specs.extend(stp_specs())
         specs.extend(etherchannel_specs())
         specs.extend(port_security_specs())
+        specs.extend(dhcp_snooping_specs())
     if device_type is DeviceType.SWITCH:
         specs.extend(acl_specs(interfaces=False))
     if router:

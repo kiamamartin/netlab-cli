@@ -111,6 +111,7 @@ A good order is from top to bottom.
 | `ccna-hsrp-001` Two Routers, One Gateway | intermediate | 25 min | HSRP: a virtual gateway, priority, preempt and failover |
 | `ccna-acl-001` Guests Keep Out | intermediate | 25 min | Access lists |
 | `ccna-dhcp-001` Addresses for Everyone | intermediate | 25 min | DHCP pools and a relay |
+| `ccna-snoop-001` Who Hands Out Addresses? | intermediate | 20 min | DHCP snooping against a rogue DHCP server |
 | `ccna-nat-001` Out on the Internet | intermediate | 25 min | Static NAT, a pool and one shared address |
 | `ccna-tshoot-004` Monday Morning | troubleshooting | 30 min | Four DHCP and access list faults |
 | `ccna-tshoot-005` The New Branch | troubleshooting | 35 min | Four OSPF and NAT faults |
@@ -145,7 +146,7 @@ Sessions and scores are kept in `~/.local/share/netlab/sessions/` on your comput
 |---|---|
 | Switching | VLANs, access ports, 802.1Q trunks with native and allowed VLANs, spanning tree, EtherChannel |
 | Routing | Connected, static, default and backup routes; OSPF in one area; router-on-a-stick; HSRP; IPv6 addresses, EUI-64, link-local, static routes and SLAAC |
-| Security | Standard and extended access lists, numbered and named; port security; SSH, local users, enable secret, console and vty passwords, `access-class` |
+| Security | Standard and extended access lists, numbered and named; port security; DHCP snooping; SSH, local users, enable secret, console and vty passwords, `access-class` |
 | Services | DHCP server, relay and clients; static NAT, pools and PAT |
 | Testing | `ping`, `telnet` to a port, `show` commands and the MAC address table |
 

@@ -1,8 +1,10 @@
 """Which address a host gets when it asks for one by DHCP.
 
 The request is a broadcast, so it reaches the routers in the host's own
-network. A router answers from a pool for that network, or passes the request
-on to its ``ip helper-address``. Like a real lease the result is remembered:
+network, and the nearest one that answers wins: a rogue server next to the
+client gets in first, unless DHCP snooping drops its offer. A router answers
+from a pool for that network, or passes the request on to its
+``ip helper-address``. Like a real lease the result is remembered:
 changing a pool does nothing for a host until it asks again.
 """
 
@@ -17,6 +19,7 @@ from netlab.devices.dhcp import DhcpBinding, DhcpPool
 from netlab.devices.host import Host
 from netlab.devices.interface import Interface
 from netlab.devices.router import Router
+from netlab.network.dhcp_snooping import dropped_by
 from netlab.network.reachability import (
     _Blocked,
     _deliver,
@@ -25,7 +28,7 @@ from netlab.network.reachability import (
     _why_down,
 )
 from netlab.network.state import NetworkState
-from netlab.network.switching import _segment
+from netlab.network.switching import _segment, segment_paths
 
 _CLIENT, _SERVER = 68, 67
 _DISCOVER = Packet(
@@ -81,16 +84,40 @@ def why_no_address(state: NetworkState, host: Host, interface: Interface) -> str
     return offer if isinstance(offer, str) else None
 
 
+def answering_server(state: NetworkState, host: Host, interface: Interface) -> Router | str:
+    """The server whose offer ``host`` would take now, or why none would come."""
+    offer = _first_offer(state, host, interface)
+    return offer if isinstance(offer, str) else offer.server
+
+
+def leased_from(state: NetworkState, host: Host) -> Router | None:
+    """The router that gave ``host`` its current lease."""
+    return next(
+        (
+            device for device in state.topology.devices.values()
+            if isinstance(device, Router)
+            and any(b.client == host.node_id for b in device.dhcp_bindings)
+        ),
+        None,
+    )
+
+
 def _first_offer(state: NetworkState, host: Host, interface: Interface) -> Offer | str:
     """The first offer, or why there is none."""
     if not state.interface_is_up(host.node_id, interface.name):
         return _why_down(state, host, interface)
     reasons: list[str] = []
-    for node_id, name in sorted(_segment(state, host, interface)):
+    servers = []
+    for node_id, name in _segment(state, host, interface):
         router = state.device(node_id)
         port = router.get_interface(name)
         if not isinstance(router, Router) or port.ip_address is None:
             continue
+        # The offer comes back the way it went: the switch ports it comes in on matter.
+        way = segment_paths(state, router, port).get((host.node_id, interface.name), ())
+        servers.append((len(way), node_id, router, port, way))
+    # The nearest server answers first, as a rogue one next to the client does.
+    for _distance, _name, router, port, way in sorted(servers, key=lambda s: s[:2]):
         try:
             _filter(router, port, "in", _DISCOVER)
         except _Blocked as blocked:
@@ -98,8 +125,14 @@ def _first_offer(state: NetworkState, host: Host, interface: Interface) -> Offer
             continue
         for answer in _answers(state, host, router, port):
             if isinstance(answer, Offer):
-                return answer
+                dropped = dropped_by(state, way, answer.server.node_id)
+                if dropped is None:
+                    return answer
+                answer = dropped
             reasons.append(answer)
+    snooped = [reason for reason in reasons if reason.startswith("DHCP snooping")]
+    if snooped and len(snooped) == len(reasons):
+        return "; ".join(snooped)  # every offer dropped: the real server's too
     if reasons:
         return reasons[0]
     return (
@@ -194,4 +227,10 @@ def _first_free(
     return None
 
 
-__all__ = ["request_address", "release_address", "why_no_address"]
+__all__ = [
+    "answering_server",
+    "leased_from",
+    "release_address",
+    "request_address",
+    "why_no_address",
+]

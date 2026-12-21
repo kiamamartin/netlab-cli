@@ -49,6 +49,7 @@ LEARNING_ORDER = (
     "ccna-hsrp-001",
     "ccna-acl-001",
     "ccna-dhcp-001",
+    "ccna-snoop-001",
     "ccna-nat-001",
     "ccna-tshoot-004",
     "ccna-tshoot-005",

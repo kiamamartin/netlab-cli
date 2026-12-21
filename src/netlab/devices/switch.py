@@ -47,6 +47,10 @@ class Switch(Device):
     portfast_default: bool = False
     bpduguard_default: bool = False
     management: Management = Management()
+    # DHCP snooping: on for the switch, and for which VLANs. Both are needed.
+    dhcp_snooping: bool = False
+    dhcp_snooping_vlans: set[int] = Field(default_factory=set)
+    dhcp_snooping_option82: bool = True  # shown and saved; changes nothing here
     # Standard and extended lists, for access-class on the vty lines.
     access_lists: dict[str, AccessList] = Field(default_factory=dict)
 

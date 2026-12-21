@@ -30,6 +30,8 @@ from netlab.scenarios.schema import (
     AccessPolicyRequirement,
     ConnectivityRequirement,
     DeviceSpec,
+    DhcpClientRequirement,
+    DhcpSnoopingRequirement,
     EtherChannelRequirement,
     InitialConfigurationSpec,
     InitialInterfaceSpec,
@@ -244,7 +246,9 @@ def _apply_configuration(state: NetworkState, spec: InitialConfigurationSpec) ->
     for line in spec.commands.splitlines():
         output = session.execute(line)
         left = session.mode in (ConfigMode.USER_EXEC, ConfigMode.PRIVILEGED_EXEC) and not host
-        if output or left:
+        # A host may answer, as ip address dhcp does with its settings; only errors count.
+        failed = output.startswith("%") if host else bool(output)
+        if failed or left:
             reason = output.splitlines()[0] if output else "leaves configuration mode"
             raise _scenario_error(None, f"{where}: {line.strip()!r}: {reason}")
 
@@ -363,6 +367,7 @@ _REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
     "ipv6_route": (DeviceType.ROUTER,),
     "ipv6_autoconfig": _HOST,
     "hsrp": (DeviceType.ROUTER,),
+    "dhcp_snooping": _SWITCH,
 }
 _BETWEEN_DEVICES = (
     ConnectivityRequirement,
@@ -459,6 +464,19 @@ def validate_requirements(scenario: Scenario) -> list[str]:
                 if name not in interface_names[device]
             )
             continue
+        if isinstance(requirement, DhcpSnoopingRequirement):
+            problems.extend(
+                f"{requirement.id}: {device} has no interface {name!r}"
+                for name in (*requirement.trusted, *requirement.untrusted)
+                if name not in interface_names[device]
+                and not name.startswith(_VIRTUAL_INTERFACES)
+            )
+            continue
+        server = getattr(requirement, "server", None)
+        if isinstance(requirement, DhcpClientRequirement) and server is not None and (
+            server not in devices or devices[server].type is not DeviceType.ROUTER
+        ):
+            problems.append(f"{requirement.id}: server must be a router, not {server!r}")
         if isinstance(requirement, PortSecurityRequirement) and requirement.host is not None:
             other = devices.get(requirement.host)
             if other is None or other.type not in (DeviceType.PC, DeviceType.SERVER):
