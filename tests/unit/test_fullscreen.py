@@ -484,7 +484,7 @@ class TestInstructor:
             log = _log(app)
             assert "Asking the instructor" in log
             assert "Instructor\nVLAN 10 needs the name ADMIN." in log
-            assert "the score above comes from the grader alone" in log
+            assert "Why is written by the local model and can be wrong" in " ".join(log.split())
             assert asked == [app._submitted.earned_points]
             assert app.prompt_line == "SW1(config-vlan)# "
             assert app.query_one(CommandInput).has_focus

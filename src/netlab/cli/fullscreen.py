@@ -612,7 +612,11 @@ class LabApp(App[None]):
         self.console_log.write(title)
         self.console_log.write(answer)
         self.console_log.write(
-            Text("It explains; the score above comes from the grader alone.", style="dim")
+            Text(
+                "Found and Fix come from the grader, as does the score. Why is written by "
+                "the local model and can be wrong.",
+                style="dim",
+            )
         )
 
     def action_show_objectives(self) -> None:

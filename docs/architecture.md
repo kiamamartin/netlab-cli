@@ -83,7 +83,8 @@ command on a router is simply unknown.
 The grader reads normalized state, so a backend for Cisco Modeling Labs or real devices only has to
 produce a `NetworkState`.
 
-`netlab.instructor` explains an `Assessment` after the fact: it sends the objectives and the lost
-requirements to a local model under Ollama and returns plain text. It never reads the network,
+`netlab.instructor` explains an `Assessment` after the fact: it lists each lost requirement with the
+grader's findings and fix, and asks a local model under Ollama for one sentence on why it matters,
+one requirement at a time. It never reads the network,
 grades or changes anything, and the full-screen app calls it in a thread, only for the last
 submit.

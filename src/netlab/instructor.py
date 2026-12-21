@@ -4,9 +4,12 @@ It reads only the structured :class:`~netlab.grading.Assessment` and the
 objectives of the lab, never the network itself, and its answer is shown next
 to the score without changing it: grading stays deterministic.
 
-The explanation comes from a language model that runs locally under Ollama,
-over its HTTP API, so nothing leaves the machine. ``OLLAMA_HOST`` points to
-the server as for Ollama itself, and ``NETLAB_INSTRUCTOR_MODEL`` picks the model.
+What was lost, what was found and how to fix it come from the grader, word for
+word, so they are always complete and right. A language model adds only one
+sentence to each: why it matters. It sees one requirement at a time, which even
+a small model does well. The model runs locally under Ollama, over its HTTP
+API, so nothing leaves the machine. ``OLLAMA_HOST`` points to the server as for
+Ollama itself, and ``NETLAB_INSTRUCTOR_MODEL`` picks the model.
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ import urllib.request
 from collections.abc import Callable
 
 from netlab.core.errors import NetLabError
-from netlab.grading import Assessment
+from netlab.grading import Assessment, RequirementResult
 from netlab.scenarios.schema import Scenario
 
 DEFAULT_HOST = "http://127.0.0.1:11434"
@@ -30,55 +33,34 @@ Message = dict[str, str]
 Ask = Callable[[list[Message]], str]
 
 SYSTEM_PROMPT = """\
-You are the instructor of NetLab, a simulator where students practise Cisco IOS \
-for the CCNA. A student has submitted a lab. You receive its objectives and a \
-numbered list of the requirements the grader marked as not met, each with what \
-was expected, what was found and the grader's hint.
+You help students of NetLab, a simulator where they practise Cisco IOS for the \
+CCNA. You receive one requirement of a lab that the grader marked as not met, \
+with what was expected, what was found and the grader's fix.
 
-Write one item for every numbered requirement, in the same order, and skip none. \
-Each item starts with "- " and the device and interface, then says in two or \
-three sentences: what is wrong, taken from "found"; why the objective needs it; \
-and what to check or change, taken from the hint, with the `show` command that \
-shows it. If one fault explains several requirements, say so in each of them.
-
-Base every fact on the data. Explain how a feature works in at most one \
-sentence, and only with what you are sure of; never claim what happens when a \
-setting is missing. Do not write out the whole configuration: the student should \
-do the work. The grader is always right about what is met and about the points: \
-never contradict it, give points, or promise a score. Do not invent devices, \
-addresses or faults.
-
-Plain text for a terminal: no introduction, no summary at the end, no headings, \
-no tables, no Markdown emphasis."""
+Answer with one sentence of at most 30 words that explains what this setting or \
+check does in general, the way a CCNA textbook would, and why a network needs \
+it. Do not repeat the fix or give commands, do not mention points, and do not \
+name devices, addresses or settings that are not in the data. Plain text, no \
+introduction."""
 
 
 class InstructorUnavailable(NetLabError):
     """The local model could not be reached or did not answer."""
 
 
-def build_messages(scenario: Scenario, assessment: Assessment) -> list[Message]:
-    """The request: the objectives and every requirement not fully met."""
+def build_messages(result: RequirementResult) -> list[Message]:
+    """The request about one requirement: only what the grader found.
+
+    The objectives of the whole lab are left out: small models mixed them in.
+    """
     lines = [
-        f"Lab: {scenario.id} - {scenario.title}",
-        f"Score: {assessment.earned_points} of {assessment.total_points}",
-        "",
-        "Objectives:",
-        *(f"- {objective}" for objective in scenario.objectives),
-        "",
-        "Requirements not met:",
+        f"Requirement not met: {result.description or result.requirement_id}",
+        f"Expected: {result.expected}",
+        f"Found: {result.actual}",
     ]
-    lost = [r for r in assessment.results if r.points_earned < r.points_possible]
-    for number, result in enumerate(lost, start=1):
-        lines += [
-            f"{number}. {result.description or result.requirement_id} "
-            f"({result.category}, {result.points_earned} of {result.points_possible} points)",
-            f"  expected: {result.expected}",
-            f"  found: {result.actual}",
-        ]
-        if result.detail:
-            lines.append(f"  hint: {result.detail}")
-    # Small models follow the last line best: name the count, so none is skipped.
-    lines += ["", f"Explain all {len(lost)} requirements above, one item each, in this order."]
+    if result.detail:
+        lines.append(f"Fix: {result.detail}")
+    lines += ["", "In one sentence: why does this requirement matter?"]
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": "\n".join(lines)},
@@ -129,10 +111,24 @@ def ask_ollama(messages: list[Message]) -> str:
 
 
 def explain(scenario: Scenario, assessment: Assessment, ask: Ask = ask_ollama) -> str:
-    """Plain words about what the last submit lost, or why nothing was lost."""
+    """Each lost requirement as the grader sees it, with why it matters."""
     if assessment.earned_points >= assessment.total_points:
         return "Full marks: every requirement is met, so there is nothing to explain."
-    return ask(build_messages(scenario, assessment))
+    items = []
+    for result in assessment.results:
+        if result.points_earned >= result.points_possible:
+            continue
+        why = " ".join(ask(build_messages(result)).split())  # one line
+        lines = [
+            f"- {result.description or result.requirement_id} "
+            f"({result.points_earned}/{result.points_possible})",
+            f"  Found: {result.actual}",
+        ]
+        if result.detail:
+            lines.append(f"  Fix: {result.detail}")
+        lines.append(f"  Why: {why}")
+        items.append("\n".join(lines))
+    return "\n\n".join(items)
 
 
 __all__ = [

@@ -29,28 +29,29 @@ def _graded(*commands: str):  # type: ignore[no-untyped-def]
     return grade(LAB, state)
 
 
+def _lost(assessment):  # type: ignore[no-untyped-def]
+    return [r for r in assessment.results if r.points_earned < r.points_possible]
+
+
+HALF_DONE = (
+    "int gi0/1", "switchport mode access", "switchport port-security",
+    "switchport port-security mac-address sticky",
+)
+
+
 class TestMessages:
-    def test_objectives_and_only_what_was_lost(self) -> None:
-        assessment = _graded(
-            "int gi0/1", "switchport mode access", "switchport port-security",
-            "switchport port-security mac-address sticky",
-        )
-        system, user = build_messages(LAB, assessment)
+    def test_one_requirement_and_nothing_else(self) -> None:
+        result = _lost(_graded(*HALF_DONE))[0]
+        system, user = build_messages(result)
         assert system == {"role": "system", "content": instructor.SYSTEM_PROMPT}
         text = user["content"]
         assert user["role"] == "user"
-        assert f"Score: {assessment.earned_points} of 100" in text
-        assert all(objective in text for objective in LAB.objectives)
-        lost = [r for r in assessment.results if r.points_earned < r.points_possible]
-        kept = [r for r in assessment.results if r not in lost]
-        assert lost and kept
-        for number, result in enumerate(lost, start=1):
-            assert f"{number}. {result.description} (" in text
-            assert f"expected: {result.expected}" in text
-            assert f"hint: {result.detail}" in text
-        assert all(result.description not in text for result in kept)
-        last = f"Explain all {len(lost)} requirements above, one item each, in this order."
-        assert text.endswith(last)
+        assert all(objective not in text for objective in LAB.objectives)  # they distracted
+        assert f"Requirement not met: {result.description}" in text
+        assert f"Expected: {result.expected}" in text
+        assert f"Found: {result.actual}" in text
+        assert f"Fix: {result.detail}" in text
+        assert text.endswith("In one sentence: why does this requirement matter?")
 
     def test_full_marks_need_no_model(self) -> None:
         assessment = _graded()
@@ -61,16 +62,34 @@ class TestMessages:
 
         assert explain(LAB, full, ask=never).startswith("Full marks")
 
-    def test_the_answer_is_passed_on(self) -> None:
+    def test_the_grader_speaks_and_the_model_only_says_why(self) -> None:
         asked: list[list[dict[str, str]]] = []
 
         def ask(messages: list[dict[str, str]]) -> str:
             asked.append(messages)
-            return "Port security is off on Gi0/1."
+            return f"  Reason {len(asked)}\nsplit over lines. "
 
-        assessment = _graded()
-        assert explain(LAB, assessment, ask=ask) == "Port security is off on Gi0/1."
-        assert asked == [build_messages(LAB, assessment)]
+        assessment = _graded(*HALF_DONE)
+        lost = _lost(assessment)
+        assert len(lost) == 3
+        text = explain(LAB, assessment, ask=ask)
+        assert asked == [build_messages(result) for result in lost]  # each one, in order
+        items = text.split("\n\n")
+        assert len(items) == len(lost)
+        for number, (item, result) in enumerate(zip(items, lost, strict=True), start=1):
+            assert item == "\n".join([
+                f"- {result.description} ({result.points_earned}/{result.points_possible})",
+                f"  Found: {result.actual}",
+                f"  Fix: {result.detail}",
+                f"  Why: Reason {number} split over lines.",
+            ])
+
+    def test_a_failing_model_stops_the_explanation(self) -> None:
+        def ask(messages: list[dict[str, str]]) -> str:
+            raise InstructorUnavailable("No answer from Ollama")
+
+        with pytest.raises(InstructorUnavailable):
+            explain(LAB, _graded(*HALF_DONE), ask=ask)
 
 
 class _Ollama(BaseHTTPRequestHandler):
