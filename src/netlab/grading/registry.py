@@ -15,6 +15,7 @@ from netlab.grading.checks import (
     check_access_policy,
     check_access_vlan,
     check_connectivity,
+    check_device_hardening,
     check_dhcp_client,
     check_etherchannel,
     check_host_gateway,
@@ -27,6 +28,7 @@ from netlab.grading.checks import (
     check_ospf_passive,
     check_ospf_route,
     check_port_security,
+    check_remote_access,
     check_static_route,
     check_stp_edge,
     check_stp_root,
@@ -64,6 +66,8 @@ _REGISTRY: dict[str, ValidatorFn] = {
     "port_security": check_port_security,
     "nat_source": check_nat_source,
     "nat_published": check_nat_published,
+    "remote_access": check_remote_access,
+    "device_hardening": check_device_hardening,
 }
 
 

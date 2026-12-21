@@ -12,6 +12,7 @@ from netlab.core.enums import DeviceType, SwitchportMode
 from netlab.core.errors import DuplicateVlanError, InvalidOperationError, UnknownVlanError
 from netlab.devices.base import Device
 from netlab.devices.interface import Interface, validate_vlan_id
+from netlab.devices.management import Management
 from netlab.devices.vlan import VLAN
 
 # Mode of ``channel-group`` -> protocol that negotiates the bundle.
@@ -44,6 +45,7 @@ class Switch(Device):
     stp_priorities: dict[int, int] = Field(default_factory=dict)  # by VLAN; others: 32768
     portfast_default: bool = False
     bpduguard_default: bool = False
+    management: Management = Management()
 
     @model_validator(mode="after")
     def _validate_vlans(self) -> Switch:

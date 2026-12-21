@@ -132,11 +132,11 @@ The last 100 accepted commands are remembered until the session ends.
 | `help` / `?` | List the commands of this mode |
 | `exit` | Leave this mode; in user EXEC, end the session |
 | `end` | From any configuration mode, back to privileged EXEC |
-| `do <command>` | In a configuration mode, run `show`, `ping`, `telnet`, `copy`, `assess` or `submit` |
+| `do <command>` | In a configuration mode, run `show`, `ping`, `telnet`, `ssh`, `copy`, `assess` or `submit` |
 
 ### EXEC
 
-`show`, `ping` and `telnet` work in user and privileged EXEC; the others need privileged EXEC.
+`show`, `ping`, `telnet` and `ssh` work in user and privileged EXEC; the others need privileged EXEC.
 
 | Command | Devices | Effect |
 |---|---|---|
@@ -154,6 +154,7 @@ The last 100 accepted commands are remembered until the session ends.
 | `show port-security` | switches | Ports with port security: addresses allowed and refused, and what happens to the others |
 | `show port-security interface <interface>` | switches | The settings of one port, and whether it is up |
 | `show port-security address` | switches | Allowed addresses: `SecureConfigured` typed in, `SecureSticky` or `SecureDynamic` learned |
+| `show ip ssh` | routers, switches | Whether SSH is on, and its version: 1.99 allows both |
 | `show ip route` | routers | Connected, local, static and OSPF routes in use. A route whose next hop cannot be reached is left out |
 | `show ip ospf neighbor` | routers | OSPF neighbours and their role on the link. No timers |
 | `show ip ospf interface brief` | routers | Interfaces that take part in OSPF, with area, cost and number of neighbours |
@@ -165,7 +166,8 @@ The last 100 accepted commands are remembered until the session ends.
 | `show ip dhcp binding` | routers | Addresses handed out, with the client's name |
 | `clear ip dhcp binding *\|<address>` | routers | Forget leases. Clients keep their address until they ask again |
 | `ping <address>` | all | Five echos: `!` answered, `.` lost |
-| `telnet <address> [<port>]` | all | Test a TCP port (default 23): open, refused or timed out |
+| `telnet <address> [<port>]` | all | Test a TCP port (default 23): open, refused or timed out. A router or switch takes telnet only as its vty lines allow |
+| `ssh [-v 2] -l <user> <address>` | all | Sign in by SSH: works, refused, authentication failed or timed out. The password is not asked, and no remote session opens: use `connect` |
 | `copy running-config startup-config` | all | Save the configuration |
 | `submit` / `assess` | all | Grade the lab. `--hints` adds how to fix each lost point |
 
@@ -194,6 +196,13 @@ The last 100 accepted commands are remembered until the session ends.
 | `ip access-list standard\|extended <name>` | routers | Edit a list in its own mode; `no` deletes it |
 | `ip dhcp excluded-address <first> [<last>]` | routers | Addresses DHCP must not hand out; `no` undoes it |
 | `ip dhcp pool <name>` | routers | Configure an address pool; `no` deletes it and its leases |
+| `enable secret <password>` | routers, switches | Protect `enable`, stored as a digest. `enable password` stores it as typed |
+| `username <name> [privilege <n>] secret\|password <password>` | routers, switches | A user for `login local`; `no username <name>` removes it |
+| `service password-encryption` | routers, switches | Show plain passwords in type 7 instead |
+| `ip domain-name <name>` | routers, switches | The domain, needed for the keys. Also `ip domain name` |
+| `crypto key generate rsa [general-keys] modulus <360-4096>` | routers, switches | Make the RSA keys, which turns SSH on. Needs a hostname of its own and a domain. `crypto key zeroize rsa` removes them |
+| `ip ssh version 2` | routers, switches | Allow only version 2; needs keys of 768 bits or more |
+| `line console 0`, `line vty 0 4` | routers, switches | Configure the console or the vty lines in their own mode. `line vty 0 15` configures the same lines |
 
 ### Interface configuration
 
@@ -223,6 +232,18 @@ The last 100 accepted commands are remembered until the session ends.
 | `spanning-tree bpduguard enable\|disable` | switches | Take the port down when a switch is behind it |
 
 `no` in front of a `switchport` or `spanning-tree` command restores the default.
+
+### Line configuration
+
+| Command | Effect |
+|---|---|
+| `password <password>` | The password of the line |
+| `login` / `login local` | Ask for the line password / for a user and its password. `no login` asks for nothing |
+| `transport input ssh\|telnet\|all\|none` | Which protocols the vty lines accept; `telnet ssh` together too. Default `all` |
+| `exec-timeout <minutes> [<seconds>]` | Sign out after this long without input |
+
+As on IOS, the vty lines start with `login` but no password, so they refuse telnet until one is set.
+SSH needs keys and `login local` with at least one user.
 
 ### EtherChannel
 

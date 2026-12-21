@@ -24,6 +24,7 @@ class ConfigMode(StrEnum):
     EXTENDED_ACL_CONFIG = "extended-acl-config"
     DHCP_CONFIG = "dhcp-config"
     ROUTER_CONFIG = "router-config"
+    LINE_CONFIG = "line-config"
 
 
 class SwitchportMode(StrEnum):

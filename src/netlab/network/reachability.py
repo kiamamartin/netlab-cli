@@ -33,6 +33,7 @@ from netlab.devices.acl import Packet
 from netlab.devices.base import Device
 from netlab.devices.host import Host
 from netlab.devices.interface import Interface
+from netlab.devices.management import Protocol
 from netlab.devices.router import Router
 from netlab.devices.switch import Switch
 from netlab.network.nat import (
@@ -96,14 +97,48 @@ def connect_to_port(
     """Open a TCP connection: ``True`` if accepted, ``False`` if refused.
 
     ``None`` means no answer at all. Services are not modelled: a server
-    accepts every port and any other device refuses.
+    accepts every port, a router or switch only telnet and SSH as its vty
+    lines allow, and any other device refuses.
     """
+    if port in _LOGIN_PORTS.values():
+        protocol = next(name for name, number in _LOGIN_PORTS.items() if number == port)
+        return remote_login(state, source, address, protocol)[0]
     traffic = Traffic("tcp", port)
     device, target = state.device(source), IPv4Address(address)
     if _blocker(state, device, target, traffic=traffic):
         return None
     answering = _send(state, device, target, traffic, _Trace())[0].device
     return answering.device_type is DeviceType.SERVER
+
+
+_LOGIN_PORTS: dict[Protocol, int] = {"telnet": 23, "ssh": 22}
+
+
+def remote_login(
+    state: NetworkState,
+    source: str,
+    address: str | IPv4Address,
+    protocol: Protocol,
+    username: str | None = None,
+) -> tuple[bool | None, str]:
+    """Sign in by telnet or SSH: whether it works, and why not, or who answered.
+
+    ``None`` means no answer at all, ``False`` a refusal by the device.
+    """
+    traffic = Traffic("tcp", _LOGIN_PORTS[protocol])
+    device, target = state.device(source), IPv4Address(address)
+    blocked = _blocker(state, device, target, traffic=traffic)
+    if blocked is not None:
+        return None, str(blocked)
+    answering = _send(state, device, target, traffic, _Trace())[0].device
+    if isinstance(answering, Router | Switch):
+        refusal = answering.management.refusal(protocol, username)
+        if refusal is not None:
+            return False, f"{answering.node_id}: {refusal}"
+        return True, answering.node_id
+    if answering.device_type is DeviceType.SERVER:
+        return True, answering.node_id
+    return False, f"{answering.node_id} is a {answering.device_type.value}: it takes no logins"
 
 
 def why_unreachable(
@@ -680,6 +715,7 @@ __all__ = [
     "connect_to_port",
     "follow_ping",
     "remember_translations",
+    "remote_login",
     "seen_as",
     "stopped_by_access_list",
     "why_not_at",

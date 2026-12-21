@@ -136,11 +136,13 @@ class TestModeGating:
         session = make_session()
         session.execute("enable")
         session.execute("configure terminal")
-        # 'enable' is not registered in global config.
+        # 'disable' is not registered in global config.
         with pytest.raises(InvalidInputError):
-            session.registry.resolve("enable", ConfigMode.GLOBAL_CONFIG)
-        output = session.execute("enable")
+            session.registry.resolve("disable", ConfigMode.GLOBAL_CONFIG)
+        output = session.execute("disable")
         assert output.startswith("% Invalid input")
+        # As on IOS, 'enable' there is the start of 'enable secret'.
+        assert session.execute("enable").startswith("% Incomplete command")
 
     def test_config_command_rejected_in_user_exec(self) -> None:
         session = make_session()

@@ -1,0 +1,231 @@
+# NetLab scenario: ccna-ssh-001 — Lock the Switches
+#
+#   PC-ADMIN --- SW1 ============= SW2 --- PC-A
+#   (VLAN 99)     |  trunk, VLANs 10 and 99
+#               SRV1
+#
+# Where ccna-mgmt-001 ends: both switches have an address in VLAN 99, and
+# anyone who reaches them may try telnet. The student locks both down: SSH
+# version 2 with a local user instead of telnet, an enable secret, a console
+# password and encrypted passwords. Telnet only counts as refused while the
+# switch still answers, so cutting it off earns nothing.
+
+id: ccna-ssh-001
+title: Lock the Switches
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 25
+  skills:
+    - ssh
+    - management
+
+topology:
+  devices:
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+    - name: SW2
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+    - name: PC-ADMIN
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: SW1:Gi0/1
+      destination: SW2:Gi0/1
+    - source: SW1:Gi0/2
+      destination: SRV1:Ethernet0
+    - source: SW1:Gi0/3
+      destination: PC-ADMIN:Ethernet0
+    - source: SW2:Gi0/2
+      destination: PC-A:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: PC-ADMIN
+      interface: Ethernet0
+      ip: { address: 10.0.99.100, prefix: 24 }
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 192.168.10.100, prefix: 24 }
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 192.168.10.10, prefix: 24 }
+  configuration:
+    - device: SW1
+      commands: |
+        vlan 10
+         name STAFF
+        vlan 99
+         name MGMT
+        interface GigabitEthernet0/1
+         description To-SW2
+         switchport mode trunk
+         switchport trunk allowed vlan 10,99
+        interface GigabitEthernet0/2
+         description SRV1
+         switchport mode access
+         switchport access vlan 10
+        interface GigabitEthernet0/3
+         description PC-ADMIN
+         switchport mode access
+         switchport access vlan 99
+        interface Vlan99
+         ip address 10.0.99.11 255.255.255.0
+         no shutdown
+    - device: SW2
+      commands: |
+        vlan 10
+         name STAFF
+        vlan 99
+         name MGMT
+        interface GigabitEthernet0/1
+         description To-SW1
+         switchport mode trunk
+         switchport trunk allowed vlan 10,99
+        interface GigabitEthernet0/2
+         description PC-A
+         switchport mode access
+         switchport access vlan 10
+        interface Vlan99
+         ip address 10.0.99.12 255.255.255.0
+         no shutdown
+
+objectives:
+  - "Both switches already answer PC-ADMIN (10.0.99.100) on VLAN 99: SW1 at 10.0.99.11 and SW2 at 10.0.99.12. Do the same on both."
+  - "Turn on SSH version 2. The keys need a domain name, lab.local, and should be 1024 bits or more: crypto key generate rsa modulus 1024."
+  - "Add the user admin with privilege 15 and the secret Adm1n!, and let the vty lines (0 to 4) sign in only with local users, and only by SSH."
+  - "Protect enable with the secret Cl4ss!, the console with the password C0ns0le and login, and hide all plain passwords in the configuration."
+  - "From PC-ADMIN, ssh -l admin 10.0.99.11 must work, and telnet 10.0.99.11 must be refused. Check with show ip ssh and show running-config."
+
+requirements:
+  # --- SW1 (50 points) ---
+  - id: sw1-ssh
+    category: Remote Access
+    description: PC-ADMIN must sign in to SW1 by SSH as admin
+    points: 16
+    type: remote_access
+    source: PC-ADMIN
+    destination: SW1
+    address: 10.0.99.11
+    protocol: ssh
+    username: admin
+
+  - id: sw1-no-telnet
+    category: Remote Access
+    description: SW1 must refuse telnet and still answer
+    points: 10
+    type: remote_access
+    source: PC-ADMIN
+    destination: SW1
+    address: 10.0.99.11
+    protocol: telnet
+    allowed: false
+
+  - id: sw1-ssh-version
+    category: Hardening
+    description: SW1 must allow only SSH version 2
+    points: 8
+    type: device_hardening
+    device: SW1
+    ssh_version: 2
+
+  - id: sw1-enable-secret
+    category: Hardening
+    description: SW1 must protect enable with a secret
+    points: 6
+    type: device_hardening
+    device: SW1
+    enable_secret: true
+
+  - id: sw1-console
+    category: Hardening
+    description: SW1 must ask for a password on the console
+    points: 6
+    type: device_hardening
+    device: SW1
+    console_login: true
+
+  - id: sw1-encryption
+    category: Hardening
+    description: SW1 must hide its plain passwords
+    points: 4
+    type: device_hardening
+    device: SW1
+    password_encryption: true
+
+  # --- SW2 (50 points) ---
+  - id: sw2-ssh
+    category: Remote Access
+    description: PC-ADMIN must sign in to SW2 by SSH as admin
+    points: 16
+    type: remote_access
+    source: PC-ADMIN
+    destination: SW2
+    address: 10.0.99.12
+    protocol: ssh
+    username: admin
+
+  - id: sw2-no-telnet
+    category: Remote Access
+    description: SW2 must refuse telnet and still answer
+    points: 10
+    type: remote_access
+    source: PC-ADMIN
+    destination: SW2
+    address: 10.0.99.12
+    protocol: telnet
+    allowed: false
+
+  - id: sw2-ssh-version
+    category: Hardening
+    description: SW2 must allow only SSH version 2
+    points: 8
+    type: device_hardening
+    device: SW2
+    ssh_version: 2
+
+  - id: sw2-enable-secret
+    category: Hardening
+    description: SW2 must protect enable with a secret
+    points: 6
+    type: device_hardening
+    device: SW2
+    enable_secret: true
+
+  - id: sw2-console
+    category: Hardening
+    description: SW2 must ask for a password on the console
+    points: 6
+    type: device_hardening
+    device: SW2
+    console_login: true
+
+  - id: sw2-encryption
+    category: Hardening
+    description: SW2 must hide its plain passwords
+    points: 4
+    type: device_hardening
+    device: SW2
+    password_encryption: true
+
+grading:
+  total: 100

@@ -62,6 +62,8 @@ _TOPICS = {
     "port_security": "Port security",
     "nat_source": "NAT",
     "nat_published": "NAT",
+    "remote_access": "Device access",
+    "device_hardening": "Device access",
 }
 
 

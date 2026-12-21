@@ -37,6 +37,7 @@ from netlab.scenarios.schema import (
     NatSourceRequirement,
     OspfNeighborRequirement,
     PortSecurityRequirement,
+    RemoteAccessRequirement,
     Scenario,
     TopologySpec,
 )
@@ -355,6 +356,7 @@ _REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
     "stp_edge": _SWITCH,
     "etherchannel": _SWITCH,
     "port_security": _SWITCH,
+    "device_hardening": (DeviceType.ROUTER, DeviceType.SWITCH),
 }
 _BETWEEN_DEVICES = (
     ConnectivityRequirement,
@@ -392,6 +394,17 @@ def validate_requirements(scenario: Scenario) -> list[str]:
             if (end.device, end.interface) not in cabled:
                 problems.append(f"{requirement.id}: there is no cable at {without.ref!r}")
                 continue
+        if isinstance(requirement, RemoteAccessRequirement):
+            ends = (requirement.source, requirement.destination)
+            unknown = [name for name in ends if name not in devices]
+            problems.extend(f"{requirement.id}: unknown device {name!r}" for name in unknown)
+            kind = None if unknown else devices[requirement.destination].type
+            if kind is not None and kind not in (DeviceType.ROUTER, DeviceType.SWITCH):
+                problems.append(
+                    f"{requirement.id}: remote_access needs a router or switch as destination, "
+                    f"but {requirement.destination} is a {kind.value}"
+                )
+            continue
         if isinstance(requirement, _BETWEEN_DEVICES):
             ends = (requirement.source, requirement.destination)
             unknown = [name for name in ends if name not in devices]

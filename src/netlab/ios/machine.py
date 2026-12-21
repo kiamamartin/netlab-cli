@@ -50,6 +50,7 @@ from netlab.ios.commands import (
 from netlab.ios.dhcp import DhcpClientMixin, DhcpConfigMixin
 from netlab.ios.errors import render_error
 from netlab.ios.etherchannel import EtherChannelMixin
+from netlab.ios.management import ManagementMixin
 from netlab.ios.nat import NatConfigMixin
 from netlab.ios.ospf import OspfConfigMixin
 from netlab.ios.parser import CommandRegistry
@@ -59,7 +60,7 @@ from netlab.ios.transitions import SessionExit, exit_target, prompt_for
 from netlab.network.reachability import Traffic, remember_translations
 from netlab.network.state import NetworkState
 from netlab.scenarios.schema import Scenario
-from netlab.verification.ping import ping, telnet
+from netlab.verification.ping import ping, ssh, telnet
 from netlab.verification.show import show_interfaces_trunk, show_vlan_brief
 from netlab.verification.show_ip import (
     show_access_lists,
@@ -100,6 +101,7 @@ _CONFIG_MODES = (
     ConfigMode.EXTENDED_ACL_CONFIG,
     ConfigMode.DHCP_CONFIG,
     ConfigMode.ROUTER_CONFIG,
+    ConfigMode.LINE_CONFIG,
 )
 _ACL_MODES = (ConfigMode.STANDARD_ACL_CONFIG, ConfigMode.EXTENDED_ACL_CONFIG)
 
@@ -508,6 +510,7 @@ class CliSession(
     SpanningTreeMixin,
     EtherChannelMixin,
     PortSecurityMixin,
+    ManagementMixin,
     RouterConfigMixin,
     DhcpConfigMixin,
     OspfConfigMixin,
@@ -687,6 +690,18 @@ class CliSession(
         if not isinstance(self._device, Router):
             raise InvalidInputError("this command requires a router")
         return self._device
+
+    def require_managed(self) -> Router | Switch:
+        """A device with passwords, users and lines of its own."""
+        if not isinstance(self._device, Router | Switch):
+            raise InvalidInputError("this command requires a router or switch")
+        return self._device
+
+    @property
+    def open_line(self) -> str:
+        """``console`` or ``vty``, in line configuration."""
+        assert self.mode is ConfigMode.LINE_CONFIG and isinstance(self._context, str)
+        return self._context
 
     def require_host(self) -> Host:
         if not isinstance(self._device, Host):
@@ -1040,6 +1055,18 @@ class CliSession(
         )
         return telnet(self._state, self._device, str(address), port)
 
+    def _cmd_ssh(self, argument: object) -> str:
+        user, address = argument  # type: ignore[misc]
+        remember_translations(
+            self._state, self._device.node_id, str(address), Traffic("tcp", 22)
+        )
+        return ssh(self._state, self._device, str(address), str(user))
+
+    def _cmd_line(self, which: object) -> str:
+        self._context = str(which)
+        self.mode = ConfigMode.LINE_CONFIG
+        return ""
+
     def _cmd_ip_access_list(self, argument: object) -> str:
         kind, name = argument  # type: ignore[misc]
         self.open_access_list(kind, name)
@@ -1136,6 +1163,7 @@ class CliSession(
             # Verification (available to every device)
             "ping": self._cmd_ping,
             "telnet": self._cmd_telnet,
+            "ssh": self._cmd_ssh,
             "show vlan brief": self._cmd_show_vlan_brief,
             "show interfaces": self._cmd_show_interfaces,
             "show interfaces trunk": self._cmd_show_interfaces_trunk,
@@ -1154,6 +1182,35 @@ class CliSession(
             "no ip address": self.cmd_no_ip_address,
             "encapsulation": self.cmd_encapsulation,
         }
+        if isinstance(self._device, Router | Switch):
+            handlers.update(
+                {
+                    "ip domain-name": self.cmd_domain_name,
+                    "ip domain name": self.cmd_domain_name,
+                    "no ip domain-name": self.cmd_no_domain_name,
+                    "no ip domain name": self.cmd_no_domain_name,
+                    "crypto key generate rsa": self.cmd_crypto_key_generate,
+                    "crypto key zeroize rsa": self.cmd_crypto_key_zeroize,
+                    "ip ssh version": self.cmd_ssh_version,
+                    "no ip ssh version": self.cmd_no_ssh_version,
+                    "username": self.cmd_username,
+                    "no username": self.cmd_no_username,
+                    "enable secret": self.cmd_enable_secret,
+                    "no enable secret": self.cmd_no_enable_secret,
+                    "enable password": self.cmd_enable_password,
+                    "no enable password": self.cmd_no_enable_password,
+                    "service password-encryption": self.cmd_password_encryption,
+                    "no service password-encryption": self.cmd_no_password_encryption,
+                    "line": self._cmd_line,
+                    "password": self.cmd_line_password,
+                    "no password": self.cmd_no_line_password,
+                    "login": self.cmd_login,
+                    "no login": self.cmd_no_login,
+                    "transport input": self.cmd_transport_input,
+                    "exec-timeout": self.cmd_exec_timeout,
+                    "show ip ssh": self.cmd_show_ip_ssh,
+                }
+            )
         if isinstance(self._device, Switch):
             handlers.update(
                 {

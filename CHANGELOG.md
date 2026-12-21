@@ -7,6 +7,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- Device access on routers and switches: `enable secret`, `username`, `service password-encryption`,
+  `ip domain-name`, `crypto key generate rsa`, `ip ssh version 2`, `line console 0` and `line vty`
+  with `password`, `login`, `transport input` and `exec-timeout`, `show ip ssh`, and an `ssh -l`
+  client on every device. Routers and switches now take telnet and SSH as their vty lines allow.
+- A lab on SSH and device hardening, `ccna-ssh-001`, and `remote_access` and `device_hardening`
+  requirements for lab authors.
 - An instructor in `netlab tui`: after a submit, `F8` explains in plain words what was lost and
   where to look. It runs on a local model under Ollama, needs no new package and never changes
   the score.

@@ -28,9 +28,14 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
     learned as sticky, which a saved configuration does not know.
     """
     # Here, because netlab.ios imports this module.
-    from netlab.ios import etherchannel, port_security, stp
+    from netlab.ios import etherchannel, management, port_security, stp
 
-    lines = [f"hostname {device.hostname}"]
+    managed = isinstance(device, Router | Switch)
+    encrypted = managed and device.management.password_encryption  # type: ignore[union-attr]
+    lines = ["service password-encryption"] if encrypted else []
+    lines.append(f"hostname {device.hostname}")
+    if managed:
+        lines.extend(management.global_config_lines(device))
     if isinstance(device, Switch):
         lines.extend(stp.config_lines(device))
     # Port-channels come first, so that a pasted configuration keeps what differs
@@ -99,6 +104,8 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
         for access_list in device.access_lists.values():
             lines.extend(config_lines(access_list))
         lines.extend(nat.config_lines(device))
+    if managed:
+        lines.extend(management.line_config_lines(device))
     return lines
 
 

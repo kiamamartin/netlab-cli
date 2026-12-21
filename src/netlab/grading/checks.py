@@ -32,6 +32,8 @@ from netlab.network.ospf import (
 )
 from netlab.network.reachability import (
     Traffic,
+    can_ping,
+    remote_login,
     seen_as,
     stopped_by_access_list,
     why_not_at,
@@ -44,6 +46,7 @@ from netlab.scenarios.schema import (
     AccessPolicyRequirement,
     AccessVlanRequirement,
     ConnectivityRequirement,
+    DeviceHardeningRequirement,
     DhcpClientRequirement,
     EtherChannelRequirement,
     HostGatewayRequirement,
@@ -56,6 +59,7 @@ from netlab.scenarios.schema import (
     OspfPassiveRequirement,
     OspfRouteRequirement,
     PortSecurityRequirement,
+    RemoteAccessRequirement,
     StaticRouteRequirement,
     StpEdgeRequirement,
     StpRootRequirement,
@@ -944,6 +948,80 @@ def check_nat_published(state: NetworkState, requirement: object) -> CheckOutcom
     return CheckOutcome(passed=True, expected=expected, actual="replies received")
 
 
+def check_remote_access(state: NetworkState, requirement: object) -> CheckOutcome:
+    """Refused only counts if the vty lines refuse while the device still answers."""
+    req: RemoteAccessRequirement = requirement  # type: ignore[assignment]
+    _device(state, req.source)
+    destination = _device(state, req.destination)
+    who = f" as {req.username}" if req.username else ""
+    if req.allowed:
+        expected = f"{req.source} signs in to {req.destination} by {req.protocol}{who}"
+        connected, why = remote_login(state, req.source, req.address, req.protocol, req.username)
+        if connected and why == req.destination:
+            return CheckOutcome(passed=True, expected=expected, actual=expected)
+        actual = "no answer" if connected is None else "refused"
+        if connected:
+            actual, why = "another device answers", f"{why} has the address {req.address}"
+        return CheckOutcome.fail(expected, actual, detail=why)
+    expected = f"{req.destination} refuses {req.protocol} from {req.source}, and still answers"
+    if not can_ping(state, req.source, req.address):
+        return CheckOutcome.fail(
+            expected, f"{req.address} does not answer at all",
+            detail="Cutting the device off does not protect it: it must stay reachable",
+        )
+    management = getattr(destination, "management", None)
+    if management is not None and req.protocol not in management.vty.transport:
+        return CheckOutcome(passed=True, expected=expected, actual=expected)
+    return CheckOutcome.fail(
+        expected, f"the vty lines still accept {req.protocol}",
+        detail=f"Configure on the vty lines of {req.destination}: transport input "
+        f"{'ssh' if req.protocol == 'telnet' else 'telnet'}",
+    )
+
+
+def check_device_hardening(state: NetworkState, requirement: object) -> CheckOutcome:
+    """Half when some of the settings asked for are there, nothing without any."""
+    req: DeviceHardeningRequirement = requirement  # type: ignore[assignment]
+    device = _device(state, req.device)
+    if not isinstance(device, Router | Switch):
+        return CheckOutcome.fail("protected", f"{req.device} is not a router or switch")
+    management = device.management
+    console = management.console
+    console_ok = (console.login == "line" and console.password is not None) or (
+        console.login == "local" and bool(management.users)
+    )
+    # Each setting asked for: how it reads, whether it is there, the fix.
+    settings: list[tuple[str, bool, str]] = []
+    if req.enable_secret:
+        settings.append((
+            "an enable secret", management.enable_secret is not None, "enable secret <password>",
+        ))
+    if req.password_encryption:
+        settings.append((
+            "passwords encrypted", management.password_encryption,
+            "service password-encryption",
+        ))
+    if req.console_login:
+        settings.append((
+            "a password on the console", console_ok,
+            "line console 0, then password <password> and login",
+        ))
+    if req.ssh_version == 2:
+        settings.append((
+            "SSH version 2 only", management.ssh_version == 2,
+            "ip ssh version 2, after crypto key generate rsa modulus 1024 or more",
+        ))
+    expected = f"{req.device} has " + ", ".join(setting[0] for setting in settings)
+    missing = [setting for setting in settings if not setting[1]]
+    if not missing:
+        return CheckOutcome(passed=True, expected=expected, actual=expected)
+    actual = "missing: " + ", ".join(setting[0] for setting in missing)
+    detail = f"Configure on {req.device}: " + "; ".join(setting[2] for setting in missing)
+    if len(missing) == len(settings):
+        return CheckOutcome.fail(expected, actual, detail=detail)
+    return CheckOutcome.partial(expected, actual, fraction=0.5, detail=detail)
+
+
 __all__ = [
     "CheckOutcome",
     "Validator",
@@ -958,6 +1036,8 @@ __all__ = [
     "check_ospf_route",
     "check_etherchannel",
     "check_port_security",
+    "check_remote_access",
+    "check_device_hardening",
     "check_host_gateway",
     "check_host_ip",
     "check_interface_mode",

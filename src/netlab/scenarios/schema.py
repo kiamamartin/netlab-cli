@@ -608,6 +608,33 @@ class NatPublishedRequirement(RequirementBase):
     address: IPv4Address
 
 
+class RemoteAccessRequirement(RequirementBase):
+    """Signing in to a router or switch by SSH or telnet works, or is refused.
+
+    Refused means refused by the vty lines while the device still answers, so
+    that cutting it off does not count as protecting it.
+    """
+
+    type: Literal["remote_access"] = "remote_access"
+    source: str
+    destination: str
+    address: IPv4Address
+    protocol: Literal["ssh", "telnet"]
+    allowed: bool = True
+    username: str | None = None
+
+
+class DeviceHardeningRequirement(RequirementBase):
+    """Settings that protect a router or switch; what is left out is not graded."""
+
+    type: Literal["device_hardening"] = "device_hardening"
+    device: str
+    enable_secret: bool | None = None
+    password_encryption: bool | None = None
+    console_login: bool | None = None
+    ssh_version: Literal[2] | None = None
+
+
 def parse_traffic(value: str) -> tuple[str, int | None]:
     """``icmp`` -> ``("icmp", None)``; ``tcp/80`` -> ``("tcp", 80)``."""
     protocol, slash, port = value.partition("/")
@@ -658,7 +685,9 @@ Requirement = Annotated[
     | EtherChannelRequirement
     | PortSecurityRequirement
     | NatSourceRequirement
-    | NatPublishedRequirement,
+    | NatPublishedRequirement
+    | RemoteAccessRequirement
+    | DeviceHardeningRequirement,
     Field(discriminator="type"),
 ]
 

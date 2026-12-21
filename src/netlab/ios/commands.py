@@ -923,8 +923,13 @@ def base_specs(device_type: DeviceType | None) -> list:
     specs.append(CommandSpec(name="?", mode=ConfigMode.PRIVILEGED_EXEC,
                              description="List available commands"))
 
+    from netlab.ios.management import management_specs, ssh_client_specs
+
     router = device_type is None or device_type is DeviceType.ROUTER
+    managed = router or device_type is DeviceType.SWITCH
     config_modes = [ConfigMode.GLOBAL_CONFIG, ConfigMode.INTERFACE_CONFIG, ConfigMode.VLAN_CONFIG]
+    if managed:
+        config_modes.append(ConfigMode.LINE_CONFIG)
     if router:
         config_modes += [
             ConfigMode.STANDARD_ACL_CONFIG,
@@ -959,6 +964,9 @@ def base_specs(device_type: DeviceType | None) -> list:
                              multi_validator=validate_interface_tokens,
                              description="Enter interface configuration mode"))
 
+    if managed:
+        specs.extend(management_specs())
+    specs.extend(ssh_client_specs())
     if device_type is None or device_type is DeviceType.SWITCH:
         specs.extend(switch_specs())
         specs.extend(stp_specs())
