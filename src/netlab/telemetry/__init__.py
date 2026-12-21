@@ -71,6 +71,9 @@ _TOPICS = {
     "dhcp_snooping": "DHCP snooping",
     "arp_inspection": "ARP inspection",
     "discovery": "CDP and LLDP",
+    "ntp": "NTP",
+    "syslog": "Syslog",
+    "snmp": "SNMP",
 }
 
 

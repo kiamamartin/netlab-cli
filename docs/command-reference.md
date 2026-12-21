@@ -167,6 +167,10 @@ The last 100 accepted commands are remembered until the session ends.
 | `show ip nat translations` | routers | Static translations, and those that `ping` and `telnet` used |
 | `show ip nat statistics` | routers | Inside and outside interfaces, rules and pools. No counters |
 | `clear ip nat translation *` | routers | Forget the translations in use; static ones stay |
+| `show ntp {status\|associations}` | routers, switches | Whether the clock is synchronized, its stratum and reference; or each NTP server and what it answers |
+| `show clock` | routers, switches | The time in the configured time zone, with `*` in front when not synchronized |
+| `show logging` | routers, switches | Logging levels, and each syslog server with `link up` or `link down` |
+| `show snmp [community\|host]` | routers, switches | The SNMP agent; its communities and access lists; or its notification hosts |
 | `show cdp [neighbors [detail]]` | routers, switches | CDP timers; or the neighbors it found on each port, with their address, platform and port |
 | `show lldp [neighbors [detail]]` | routers, switches | The same for LLDP |
 | `show ip arp inspection [interfaces]` | switches | The inspected VLANs and extra checks; or the trust and rate of each port |
@@ -186,6 +190,16 @@ The last 100 accepted commands are remembered until the session ends.
 | Command | Devices | Effect |
 |---|---|---|
 | `hostname <name>` | all | Rename the device |
+| `ntp server <address>` | routers, switches | Take the time from this server. A router or switch serves time once it has it |
+| `ntp master [stratum]` | routers, switches | Serve the time from the device's own clock, at stratum 8 unless given |
+| `clock timezone <name> <hours> [minutes]` | routers, switches | The local time zone, for `show clock` |
+| `logging host <address>` | routers, switches | Send log messages to this syslog server |
+| `logging trap <level>` | routers, switches | The least severe level sent to syslog servers, by name or 0 to 7. Informational by default |
+| `logging buffered [size] [level]` | routers, switches | Keep messages in memory. Shown and saved |
+| `snmp-server community <name> [ro\|rw] [acl]` | routers, switches | Let SNMP managers read, or write, with this string; a standard access list limits who |
+| `snmp-server location <text>`, `snmp-server contact <text>` | routers, switches | Shown in `show snmp` |
+| `snmp-server host <address> [version 1\|2c] <community>`, `snmp-server enable traps` | routers, switches | Where notifications go. Shown and saved |
+| `ip default-gateway <address>` | switches | Where the switch sends its own traffic for other networks, such as NTP and syslog |
 | `[no] cdp run` | routers, switches | Turn CDP on or off on the whole device. On by default |
 | `cdp timer <5-254>`, `cdp holdtime <10-255>` | routers, switches | How often CDP advertises, and how long a neighbor keeps it. Shown and saved |
 | `[no] lldp run` | routers, switches | Turn LLDP on or off on the whole device. Off by default |
@@ -375,6 +389,10 @@ Hosts are set up directly at the prompt, in user or privileged EXEC:
 
 ## Limits
 
+- **NTP, syslog and SNMP:** a server answers on every port, so one with the right address is an
+  NTP server (stratum 1), a syslog collector or an SNMP manager. Time is synchronized as soon as
+  a server is reachable, and the clock is the computer's own. No log messages or SNMP
+  notifications are generated, and no SNMPv3 or NTP authentication.
 - **CDP and LLDP:** neighbors are worked out from the cables and the settings at that moment, so
   timers and hold times are shown but nothing ages out. PCs and servers take no part.
 - **DHCP:** when several servers answer, the nearest wins, counted in switches on the way, as a

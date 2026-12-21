@@ -43,6 +43,7 @@ from netlab.scenarios.schema import (
     PortSecurityRequirement,
     RemoteAccessRequirement,
     Scenario,
+    SnmpRequirement,
     TopologySpec,
 )
 
@@ -372,6 +373,9 @@ _REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
     "dhcp_snooping": _SWITCH,
     "arp_inspection": _SWITCH,
     "discovery": (DeviceType.ROUTER, DeviceType.SWITCH),
+    "ntp": (DeviceType.ROUTER, DeviceType.SWITCH),
+    "syslog": (DeviceType.ROUTER, DeviceType.SWITCH),
+    "snmp": (DeviceType.ROUTER, DeviceType.SWITCH),
 }
 _BETWEEN_DEVICES = (
     ConnectivityRequirement,
@@ -482,6 +486,12 @@ def validate_requirements(scenario: Scenario) -> list[str]:
                 for other in (*requirement.sees, *requirement.hidden_from)
                 if other not in devices
                 or devices[other].type not in (DeviceType.ROUTER, DeviceType.SWITCH)
+            )
+        if isinstance(requirement, SnmpRequirement):
+            problems.extend(
+                f"{requirement.id}: manager {other!r} must be a PC or server of the lab"
+                for other in (*requirement.allowed, *requirement.denied)
+                if other not in devices or devices[other].type not in _HOST
             )
         server = getattr(requirement, "server", None)
         if isinstance(requirement, DhcpClientRequirement) and server is not None and (

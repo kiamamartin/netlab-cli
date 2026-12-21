@@ -257,6 +257,7 @@ def test_discover_scenarios_finds_all_pinned_scenarios() -> None:
             "ccna-exam-001",
             "ccna-exam-002",
             "ccna-nat-001",
+            "ccna-mon-001",
             "ccna-ospf-001",
             "ccna-route-001",
             "ccna-tshoot-001",

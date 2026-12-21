@@ -1,0 +1,131 @@
+# NetLab scenario: ccna-mon-001 — Eyes on the Network
+#
+#   SRV1 --- R1 --- SW1 --- PC-A
+#      Gi0/0/1  Gi0/0/0  Gi0/2
+#
+# SRV1 is the network's time source, syslog server and SNMP manager. R1 and
+# SW1 take their time by NTP (SW1 from R1), send warnings and worse to SRV1,
+# and R1 answers SNMP reads from SRV1 only. An old read-write "public"
+# community is still on R1. SW1 has no default gateway, so its logs never
+# leave its own network until it gets one.
+
+id: ccna-mon-001
+title: Eyes on the Network
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 25
+  skills:
+    - ntp-syslog-snmp
+
+topology:
+  devices:
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: SRV1:Ethernet0
+      destination: R1:Gi0/0/1
+    - source: R1:Gi0/0/0
+      destination: SW1:Gi0/1
+    - source: SW1:Gi0/2
+      destination: PC-A:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 10.0.20.100, prefix: 24 }
+    - device: PC-A
+      interface: Ethernet0
+      ip: { address: 192.168.1.10, prefix: 24 }
+  hosts:
+    - { device: SRV1, gateway: 10.0.20.1 }
+    - { device: PC-A, gateway: 192.168.1.1 }
+  configuration:
+    - device: R1
+      commands: |
+        interface GigabitEthernet0/0/0
+         ip address 192.168.1.1 255.255.255.0
+        interface GigabitEthernet0/0/1
+         ip address 10.0.20.1 255.255.255.0
+        snmp-server community public RW
+    - device: SW1
+      commands: |
+        interface Vlan1
+         ip address 192.168.1.2 255.255.255.0
+         no shutdown
+
+objectives:
+  - "On R1, take the time from SRV1 (ntp server 10.0.20.100). On SW1, take it from R1 (ntp server 192.168.1.1). Check with show ntp status and show clock: a * in front of the time means it is not synchronized."
+  - "Send log messages of level warnings and worse from R1 and SW1 to SRV1: logging host 10.0.20.100 and logging trap warnings. show logging says whether the link to the server is up; if it is down on SW1, find out why SW1 cannot reach 10.0.20.0/24."
+  - "On R1, let SRV1, and only SRV1, read with the community NETVIEW: a standard access list that permits 10.0.20.100, and snmp-server community NETVIEW RO with it."
+  - "Remove the old read-write community public from R1."
+
+requirements:
+  - id: r1-ntp
+    category: NTP
+    description: R1 must be synchronized to SRV1 by NTP
+    points: 15
+    type: ntp
+    device: R1
+    server: 10.0.20.100
+
+  - id: sw1-ntp
+    category: NTP
+    description: SW1 must be synchronized to R1 by NTP
+    points: 20
+    type: ntp
+    device: SW1
+    server: 192.168.1.1
+
+  - id: r1-syslog
+    category: Syslog
+    description: R1 must send warnings and worse to SRV1
+    points: 15
+    type: syslog
+    device: R1
+    host: 10.0.20.100
+    level: warnings
+
+  - id: sw1-syslog
+    category: Syslog
+    description: SW1 must send warnings and worse to SRV1
+    points: 20
+    type: syslog
+    device: SW1
+    host: 10.0.20.100
+    level: warnings
+
+  - id: r1-snmp
+    category: SNMP
+    description: Only SRV1 may read R1 by SNMP, with NETVIEW; public must be gone
+    points: 30
+    type: snmp
+    device: R1
+    community: NETVIEW
+    access: ro
+    allowed: [SRV1]
+    denied: [PC-A]
+    removed: [public]
+
+grading:
+  total: 100

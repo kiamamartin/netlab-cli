@@ -36,6 +36,7 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
         hsrp,
         ipv6,
         management,
+        monitoring,
         port_security,
         stp,
     )
@@ -47,6 +48,7 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
     if managed:
         lines.extend(management.global_config_lines(device))
         lines.extend(discovery.global_config_lines(device))
+        lines.extend(monitoring.global_config_lines(device))
     lines.extend(ipv6.global_config_lines(device))
     if isinstance(device, Switch):
         lines.extend(stp.config_lines(device))

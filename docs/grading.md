@@ -32,6 +32,9 @@ A check earns **half** when:
 | Snooping is on for the VLANs but a port is trusted wrongly, or the other way round | `dhcp_snooping` |
 | ARP inspection is on for the VLANs but a port is trusted wrongly, or the other way round | `arp_inspection` |
 | Only one of PortFast and BPDU guard is on | `stp_edge` |
+| The NTP server is configured but the device is not synchronized through it | `ntp` |
+| The syslog host is configured but the level is wrong or the logs do not arrive | `syslog` |
+| The SNMP community is there but its access, access list or an old community is wrong | `snmp` |
 | The address is translated, but to another one than asked for | `nat_source` |
 | The network is learned, but not only by the path asked for | `ospf_route` |
 | The lease has a wrong address, gateway or DNS server | `dhcp_client` |

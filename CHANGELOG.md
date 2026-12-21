@@ -7,6 +7,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- NTP, syslog and SNMP on routers and switches: `ntp server`, `ntp master`, `clock timezone`,
+  `logging host`, `logging trap`, `logging buffered`, `snmp-server community` with an access
+  list, location, contact and notification hosts; `show ntp`, `show clock`, `show logging` and
+  `show snmp`. Time, logs and SNMP reads work only when the network carries them.
+- `ip default-gateway` on switches, for their own traffic to other networks.
+- A lab on them, `ccna-mon-001`, and `ntp`, `syslog` and `snmp` requirements.
 - CDP and LLDP on routers and switches: `cdp run`, `cdp enable`, `lldp run`, `lldp transmit`,
   `lldp receive`, their timers, and `show cdp` and `show lldp` with `neighbors [detail]`.
 - A lab on them, `ccna-cdp-001`, and a `discovery` requirement.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from ipaddress import IPv4Address
 from typing import Literal
 
 from pydantic import Field, model_validator
@@ -15,6 +16,7 @@ from netlab.devices.base import Device
 from netlab.devices.discovery import Discovery
 from netlab.devices.interface import Interface, validate_vlan_id
 from netlab.devices.management import Management
+from netlab.devices.monitoring import Monitoring
 from netlab.devices.vlan import VLAN
 
 # Mode of ``channel-group`` -> protocol that negotiates the bundle.
@@ -48,7 +50,10 @@ class Switch(Device):
     portfast_default: bool = False
     bpduguard_default: bool = False
     management: Management = Management()
+    # Where the switch sends its own traffic for other networks: NTP, syslog, SSH replies
+    default_gateway: IPv4Address | None = None
     discovery: Discovery = Discovery()  # CDP and LLDP
+    monitoring: Monitoring = Monitoring()  # NTP, syslog and SNMP
     # DHCP snooping: on for the switch, and for which VLANs. Both are needed.
     dhcp_snooping: bool = False
     dhcp_snooping_vlans: set[int] = Field(default_factory=set)

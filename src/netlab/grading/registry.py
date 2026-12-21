@@ -46,6 +46,7 @@ from netlab.grading.ipv6_checks import (
     check_ipv6_autoconfig,
     check_ipv6_route,
 )
+from netlab.grading.monitoring_checks import check_ntp, check_snmp, check_syslog
 from netlab.scenarios.schema import Requirement
 
 ValidatorFn = Callable[[object, object], CheckOutcome]
@@ -83,6 +84,9 @@ _REGISTRY: dict[str, ValidatorFn] = {
     "dhcp_snooping": check_dhcp_snooping,
     "arp_inspection": check_arp_inspection,
     "discovery": check_discovery,
+    "ntp": check_ntp,
+    "syslog": check_syslog,
+    "snmp": check_snmp,
 }
 
 

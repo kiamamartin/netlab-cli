@@ -62,6 +62,7 @@ class SkillTag(StrEnum):
     DHCP_SNOOPING = "dhcp-snooping"
     ARP_INSPECTION = "arp-inspection"
     DISCOVERY = "cdp-lldp"
+    MONITORING = "ntp-syslog-snmp"
     TROUBLESHOOTING = "troubleshooting"
 
 
@@ -687,6 +688,41 @@ class Ipv6RouteRequirement(RequirementBase):
             raise ValueError(str(exc)) from exc
 
 
+class NtpRequirement(RequirementBase):
+    """``device`` takes its time from ``server``, and is synchronized through it."""
+
+    type: Literal["ntp"] = "ntp"
+    device: str
+    server: IPv4Address
+
+
+class SyslogRequirement(RequirementBase):
+    """``device`` sends logs of ``level`` and more severe to ``host``, and they arrive."""
+
+    type: Literal["syslog"] = "syslog"
+    device: str
+    host: IPv4Address
+    level: Literal[
+        "emergencies", "alerts", "critical", "errors",
+        "warnings", "notifications", "informational", "debugging",
+    ]
+
+
+class SnmpRequirement(RequirementBase):
+    """A community: the managers in ``allowed`` can read with it, those in ``denied`` cannot.
+
+    Communities in ``removed``, such as an old ``public``, must be gone.
+    """
+
+    type: Literal["snmp"] = "snmp"
+    device: str
+    community: str
+    access: Literal["ro", "rw"] = "ro"
+    allowed: list[str] = Field(default_factory=list)
+    denied: list[str] = Field(default_factory=list)
+    removed: list[str] = Field(default_factory=list)
+
+
 class DiscoveryRequirement(RequirementBase):
     """CDP or LLDP: ``device`` lists these neighbors, and these devices do not list it."""
 
@@ -833,7 +869,10 @@ Requirement = Annotated[
     | HsrpRequirement
     | DhcpSnoopingRequirement
     | ArpInspectionRequirement
-    | DiscoveryRequirement,
+    | DiscoveryRequirement
+    | NtpRequirement
+    | SyslogRequirement
+    | SnmpRequirement,
     Field(discriminator="type"),
 ]
 

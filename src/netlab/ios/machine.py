@@ -56,6 +56,7 @@ from netlab.ios.etherchannel import EtherChannelMixin
 from netlab.ios.hsrp import HsrpMixin
 from netlab.ios.ipv6 import Ipv6Mixin, ping6
 from netlab.ios.management import ManagementMixin
+from netlab.ios.monitoring import MonitoringMixin
 from netlab.ios.nat import NatConfigMixin
 from netlab.ios.ospf import OspfConfigMixin
 from netlab.ios.parser import CommandRegistry
@@ -517,6 +518,7 @@ class CliSession(
     PortSecurityMixin,
     ManagementMixin,
     DiscoveryMixin,
+    MonitoringMixin,
     Ipv6Mixin,
     HsrpMixin,
     DhcpSnoopingMixin,
@@ -1218,6 +1220,33 @@ class CliSession(
                     "no lldp": self.cmd_no_lldp,
                     "show cdp": self.cmd_show_cdp,
                     "show lldp": self.cmd_show_lldp,
+                    # NTP, syslog and SNMP
+                    "ntp server": self.cmd_ntp_server,
+                    "no ntp server": self.cmd_no_ntp_server,
+                    "ntp master": self.cmd_ntp_master,
+                    "no ntp master": self.cmd_no_ntp_master,
+                    "clock timezone": self.cmd_clock_timezone,
+                    "no clock timezone": self.cmd_no_clock_timezone,
+                    "logging host": self.cmd_logging_host,
+                    "no logging host": self.cmd_no_logging_host,
+                    "logging trap": self.cmd_logging_trap,
+                    "no logging trap": self.cmd_no_logging_trap,
+                    "logging buffered": self.cmd_logging_buffered,
+                    "no logging buffered": self.cmd_no_logging_buffered,
+                    "snmp-server community": self.cmd_snmp_community,
+                    "no snmp-server community": self.cmd_no_snmp_community,
+                    "snmp-server location": self.cmd_snmp_location,
+                    "no snmp-server location": self.cmd_no_snmp_location,
+                    "snmp-server contact": self.cmd_snmp_contact,
+                    "no snmp-server contact": self.cmd_no_snmp_contact,
+                    "snmp-server host": self.cmd_snmp_host,
+                    "no snmp-server host": self.cmd_no_snmp_host,
+                    "snmp-server enable traps": self.cmd_snmp_traps,
+                    "no snmp-server enable traps": self.cmd_no_snmp_traps,
+                    "show ntp": self.cmd_show_ntp,
+                    "show clock": self.cmd_show_clock,
+                    "show logging": self.cmd_show_logging,
+                    "show snmp": self.cmd_show_snmp,
                     "no service password-encryption": self.cmd_no_password_encryption,
                     "line": self._cmd_line,
                     "password": self.cmd_line_password,
@@ -1292,6 +1321,8 @@ class CliSession(
                     "show ip dhcp snooping": self.cmd_show_dhcp_snooping,
                     # Dynamic ARP inspection
                     "ip arp inspection": self.cmd_ip_arp_inspection,
+                    "ip default-gateway": self.cmd_switch_gateway,
+                    "no ip default-gateway": self.cmd_no_switch_gateway,
                     "no ip arp inspection": self.cmd_no_ip_arp_inspection,
                     "show ip arp inspection": self.cmd_show_arp_inspection,
                 }

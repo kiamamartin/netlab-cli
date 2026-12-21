@@ -936,6 +936,7 @@ def base_specs(device_type: DeviceType | None) -> list:
     from netlab.ios.discovery import discovery_specs
     from netlab.ios.hsrp import hsrp_specs
     from netlab.ios.management import management_specs, ssh_client_specs
+    from netlab.ios.monitoring import monitoring_specs
 
     router = device_type is None or device_type is DeviceType.ROUTER
     managed = router or device_type is DeviceType.SWITCH
@@ -981,6 +982,7 @@ def base_specs(device_type: DeviceType | None) -> list:
     if managed:
         specs.extend(management_specs())
         specs.extend(discovery_specs())
+        specs.extend(monitoring_specs(switch=device_type is not DeviceType.ROUTER))
     specs.extend(ssh_client_specs())
     if device_type is None or device_type is DeviceType.SWITCH:
         specs.extend(switch_specs())

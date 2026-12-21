@@ -116,6 +116,22 @@ def connect_to_port(
 _LOGIN_PORTS: dict[Protocol, int] = {"telnet": 23, "ssh": 22}
 
 
+def send_udp(
+    state: NetworkState, source: str, address: str | IPv4Address, port: int
+) -> tuple[Device, Packet] | str:
+    """Who gets a UDP datagram from ``source``, and as what; or why it never arrives.
+
+    The answer has to get back too, as it does for NTP and SNMP.
+    """
+    traffic = Traffic("udp", port)
+    device, target = state.device(source), IPv4Address(address)
+    blocked = _blocker(state, device, target, traffic=traffic)
+    if blocked is not None:
+        return str(blocked)
+    arrival = _send(state, device, target, traffic, _Trace())[0]
+    return arrival.device, arrival.packet
+
+
 def remote_login(
     state: NetworkState,
     source: str,
@@ -539,7 +555,7 @@ def _next_hops(
     interface = connected_interface(state, device, target)
     if interface is not None:
         return [(interface, target)]
-    if isinstance(device, Host) and device.default_gateway is not None:
+    if isinstance(device, Host | Switch) and device.default_gateway is not None:
         interface = connected_interface(state, device, device.default_gateway)
         if interface is not None:
             return [(interface, device.default_gateway)]
@@ -589,7 +605,7 @@ def _why_down(state: NetworkState, device: Device, interface: Interface) -> str:
 
 def _why_no_route(state: NetworkState, device: Device, target: IPv4Address) -> str:
     name = device.node_id
-    gateway = device.default_gateway if isinstance(device, Host) else None
+    gateway = device.default_gateway if isinstance(device, Host | Switch) else None
     wanted = [target] if gateway is None else [target, gateway]
     routes = (
         [route for route in device.static_routes if target in route.network]
@@ -616,7 +632,7 @@ def _why_no_route(state: NetworkState, device: Device, target: IPv4Address) -> s
         if missing is not None:
             return f"{name} has no route to {target}: {missing}"
         return f"{name} has no interface on the network of {target}, and no route to it"
-    if not isinstance(device, Host):
+    if not isinstance(device, Host | Switch):
         return f"{name} has no interface on the network of {target}"
     if gateway is None:
         return f"{name} has no default gateway"
@@ -809,6 +825,7 @@ __all__ = [
     "remember_translations",
     "refused_by_access_class",
     "remote_login",
+    "send_udp",
     "seen_as",
     "stopped_by_access_list",
     "why_not_at",

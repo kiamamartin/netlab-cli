@@ -115,6 +115,7 @@ A good order is from top to bottom.
 | `ccna-snoop-001` Who Hands Out Addresses? | intermediate | 20 min | DHCP snooping against a rogue DHCP server |
 | `ccna-dai-001` Who Is the Gateway? | intermediate | 20 min | Dynamic ARP inspection against a host that claims the gateway's address |
 | `ccna-nat-001` Out on the Internet | intermediate | 25 min | Static NAT, a pool and one shared address |
+| `ccna-mon-001` Eyes on the Network | intermediate | 25 min | NTP, syslog and SNMP toward one server |
 | `ccna-tshoot-004` Monday Morning | troubleshooting | 30 min | Four DHCP and access list faults |
 | `ccna-tshoot-005` The New Branch | troubleshooting | 35 min | Four OSPF and NAT faults |
 | `ccna-tshoot-006` After the Weekend | troubleshooting | 30 min | Four faults in spanning tree, EtherChannel and port security |
@@ -149,7 +150,7 @@ Sessions and scores are kept in `~/.local/share/netlab/sessions/` on your comput
 | Switching | VLANs, access ports, 802.1Q trunks with native and allowed VLANs, spanning tree, EtherChannel |
 | Routing | Connected, static, default and backup routes; OSPF in one area; router-on-a-stick; HSRP; IPv6 addresses, EUI-64, link-local, static routes and SLAAC |
 | Security | Standard and extended access lists, numbered and named; port security; DHCP snooping; dynamic ARP inspection; SSH, local users, enable secret, console and vty passwords, `access-class` |
-| Services | DHCP server, relay and clients; static NAT, pools and PAT; CDP and LLDP |
+| Services | DHCP server, relay and clients; static NAT, pools and PAT; CDP and LLDP; NTP, syslog and SNMP |
 | Testing | `ping`, `telnet` to a port, `show` commands and the MAC address table |
 
 Not simulated yet: OSPF between areas, other routing protocols, OSPFv3, DHCPv6, IPv6 access lists, ARP tables, ARP inspection by access list

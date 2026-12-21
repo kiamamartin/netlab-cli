@@ -159,7 +159,7 @@ class TestRegistry:
         "ospf_neighbor", "ospf_route", "ospf_passive", "nat_source", "nat_published",
             "stp_root", "stp_edge", "etherchannel", "port_security",
             "remote_access", "device_hardening", "ipv6_address", "ipv6_route", "ipv6_autoconfig",
-            "hsrp", "dhcp_snooping", "arp_inspection", "discovery",
+            "hsrp", "dhcp_snooping", "arp_inspection", "discovery", "ntp", "syslog", "snmp",
         }
         assert set(registered_types()) == expected
 
