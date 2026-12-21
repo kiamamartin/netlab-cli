@@ -17,6 +17,8 @@ from typer.testing import CliRunner
 from netlab.cli import app as cli
 from netlab.cli.fullscreen import CommandInput, DevicePicker, LabApp, MapScreen
 from netlab.core.errors import NetLabError
+from netlab.grading import Assessment
+from netlab.instructor import InstructorUnavailable
 from netlab.persistence import has_session, load_session, save_session, session_lock
 from netlab.scenarios import build_initial_state, load_scenario_file
 
@@ -445,6 +447,78 @@ class TestLastResult:
             await submit(pilot)
             assert "20 / 100" in _text(app, "#score")
             assert "✓ VLAN Configuration 20/20" in _text(app, "#result")
+
+        _drive(app, script)
+
+
+class TestInstructor:
+    def test_needs_a_submit_first(self) -> None:
+        def never(scenario: object, assessment: object) -> str:
+            raise AssertionError("asked")
+
+        app = _app(explain=never)
+
+        async def script(pilot: Pilot) -> None:
+            await pilot.press("f8")
+            await pilot.pause()
+            assert "Submit first with F5" in _log(app)
+
+        _drive(app, script)
+
+    def test_explains_the_last_submit_and_keeps_the_console(self) -> None:
+        asked: list[int] = []
+
+        def explain(scenario: object, assessment: Assessment) -> str:
+            asked.append(assessment.earned_points)
+            return "VLAN 10 needs the name ADMIN."
+
+        app = _app(explain=explain)
+
+        async def script(pilot: Pilot) -> None:
+            await _type(pilot, "enable", "conf t", "vlan 10")
+            await pilot.press("f5")
+            await _type(pilot, "name ADMIN")  # after the submit: not part of it
+            await pilot.press("f8")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            log = _log(app)
+            assert "Asking the instructor" in log
+            assert "Instructor\nVLAN 10 needs the name ADMIN." in log
+            assert "the score above comes from the grader alone" in log
+            assert asked == [app._submitted.earned_points]
+            assert app.prompt_line == "SW1(config-vlan)# "
+            assert app.query_one(CommandInput).has_focus
+
+        _drive(app, script)
+
+    def test_unavailable_is_shown_without_ending_the_lab(self) -> None:
+        def explain(scenario: object, assessment: object) -> str:
+            raise InstructorUnavailable("No answer from Ollama. Start it with: ollama serve")
+
+        app = _app(explain=explain)
+
+        async def script(pilot: Pilot) -> None:
+            await pilot.press("f5", "f8")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            assert "The instructor is not available" in _log(app)
+            assert "ollama serve" in _log(app)
+            assert app.is_running
+            await pilot.press("f8")  # it may be asked again
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            assert _log(app).count("ollama serve") == 2
+
+        _drive(app, script)
+
+    def test_named_by_help_and_the_result_panel(self) -> None:
+        app = _app(explain=lambda scenario, assessment: "")
+
+        async def script(pilot: Pilot) -> None:
+            await pilot.press("f1", "f5")
+            await pilot.pause()
+            assert "F8 asks the instructor" in " ".join(_log(app).split())
+            assert app.query_one("#result").border_subtitle == "F8 explains"
 
         _drive(app, script)
 

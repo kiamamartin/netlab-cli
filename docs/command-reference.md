@@ -74,8 +74,24 @@ dashed ones down. A `ping` travels over it, the request in yellow and the reply 
 | `F4` | Show the objectives in the console, for when the panel is hidden or too short |
 | `F5` / `F6` | Submit / submit with hints. The last score stays on screen |
 | `F7` | Show or hide the map. In a window too small for it, opens it on its own screen; `Esc` or `F7` closes that |
+| `F8` | After a submit, ask the instructor to explain its result. Needs Ollama, see below |
 | `Page Up` / `Page Down` | Scroll the console |
 | `Ctrl-Q` | Quit; progress is saved |
+
+### The instructor
+
+`F8` puts the last submit into words: why each lost requirement matters and where to look. It
+gets only the objectives and the graded results, never your configuration, and it cannot
+change the score. It runs on a language model on your own computer under
+[Ollama](https://ollama.com), so nothing leaves the machine:
+
+```bash
+ollama pull llama3.2        # once
+ollama serve                # if Ollama is not running already
+```
+
+`NETLAB_INSTRUCTOR_MODEL` picks another model, and `OLLAMA_HOST` another server, as for Ollama
+itself. Without Ollama, everything else works as before; `F8` only says how to start it.
 
 ## Console keys and history
 

@@ -158,7 +158,9 @@ your commands → parser → network state ─┬→ show, ping, telnet
 ```
 
 One network state is the only source of truth. Commands change it, `show` renders it and the grader
-reads it, so the three cannot disagree. Grading is plain, repeatable code without any AI.
+reads it, so the three cannot disagree. Grading is plain, repeatable code without any AI. An
+optional instructor (`F8` in `netlab tui`) explains a result afterwards, with a model that runs
+locally under Ollama; it never grades or changes the network.
 [Architecture](docs/architecture.md) has the details.
 
 ## Development
@@ -188,7 +190,6 @@ Early design documents are kept in [docs/history](docs/history/README.md).
 ## Roadmap
 
 - More labs.
-- An optional AI instructor that explains results. It will never grade or change the network.
 - Running labs on Cisco Modeling Labs or real devices.
 
 ## License

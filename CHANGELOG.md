@@ -7,6 +7,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- An instructor in `netlab tui`: after a submit, `F8` explains in plain words what was lost and
+  where to look. It runs on a local model under Ollama, needs no new package and never changes
+  the score.
 - Network maps in `netlab tui`, with routers on top and hosts under the device they are plugged
   into. In a lab the map stays above the console and shows which cables are up;
   `F7` hides it. The start screen draws the chosen lab.

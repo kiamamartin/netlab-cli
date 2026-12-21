@@ -24,6 +24,7 @@ from textual.timer import Timer
 from textual.widgets import Footer, Input, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
 
+from netlab import instructor
 from netlab.cli import panels, theme
 from netlab.core.errors import NetLabError
 from netlab.diagram.network_map import Cell, Drawing
@@ -218,11 +219,12 @@ class LabApp(App[None]):
         Binding("f1", "help", "Help", priority=True),
         Binding("f2", "pick_device", "Devices", priority=True),
         Binding("f3", "toggle_side", "Panels", priority=True),
-        # F4 and F7 are named in the panel titles and by F1: the footer is full at 80 columns.
+        # F4, F7 and F8 are named in the panel titles and by F1: the footer is full at 80 columns.
         Binding("f4", "show_objectives", show=False, priority=True),
         Binding("f5", "submit(False)", "Submit", priority=True),
         Binding("f6", "submit(True)", "Hints", priority=True),
         Binding("f7", "show_map", show=False, priority=True),
+        Binding("f8", "explain", show=False, priority=True),
         Binding("pageup", "scroll_log(-1)", "Scroll", key_display="pgup/dn", priority=True),
         Binding("pagedown", "scroll_log(1)", show=False, priority=True),
         Binding("ctrl+q", "quit", "Quit", priority=True),
@@ -259,10 +261,12 @@ class LabApp(App[None]):
         save: Callable[[str], None],
         record: Callable[[Assessment, bool], None] = lambda assessment, hints: None,
         notice: str | None = None,
+        explain: Callable[[Scenario, Assessment], str] = instructor.explain,
     ) -> None:
         """``save`` stores progress for the named device and ``record`` a submit.
 
-        Both raise on failure, which is shown without ending the lab.
+        Both raise on failure, which is shown without ending the lab. ``explain``
+        puts the last submit into words for F8; it may take long, and raise.
         """
         super().__init__()
         theme.apply(self)
@@ -276,6 +280,9 @@ class LabApp(App[None]):
         self._save = save
         self._save_failed = False
         self._record = record
+        self._explain = explain
+        self._submitted: Assessment | None = None
+        self._explaining = False
         self._report: RenderableType | None = None
         self._side_wanted: bool | None = None  # None: whatever the width allows
         self._map_wanted = True  # shown if there is room
@@ -466,6 +473,7 @@ class LabApp(App[None]):
     def _hold_report(self, assessment: Assessment, hints: bool) -> str:
         """Keep the report for :meth:`_show_report`, which can fit it to the log."""
         self._report = panels.score_panels(assessment, hints=hints)
+        self._submitted = assessment
         self._show_result(assessment)
         try:
             self._record(assessment, hints)
@@ -493,6 +501,7 @@ class LabApp(App[None]):
             rows.append(Text.assemble(mark, category.category, (points, "dim")))
         result = self.query_one("#result", Static)
         result.update(Text("\n").join(rows))
+        result.border_subtitle = "F8 explains"
         result.display = True
         self.query_one("#score", Static).update(
             Text.assemble(
@@ -541,7 +550,11 @@ class LabApp(App[None]):
     def action_help(self) -> None:
         self.run_command("help")
         self.console_log.write(
-            Text("F4 shows the objectives of this lab, F7 a map of its network.", style="dim")
+            Text(
+                "F4 shows the objectives of this lab, F7 a map of its network. After a submit, "
+                "F8 asks the instructor to explain the result.",
+                style="dim",
+            )
         )
 
     def action_pick_device(self) -> None:
@@ -565,6 +578,42 @@ class LabApp(App[None]):
         self.console_log.write(Text("Submitted with hints" if hints else "Submitted", style="dim"))
         self._hold_report(grade(self.scenario, self.state), hints)
         self._show_report()
+
+    def action_explain(self) -> None:
+        """Explain the last submit, not the network as it is now: live marks would
+        tell students what is right before they submit."""
+        log = self.console_log
+        if self._submitted is None:
+            log.write(Text("Submit first with F5, then F8 explains the result.", style="dim"))
+            return
+        if self._explaining:
+            log.write(Text("The instructor is still working on the last submit.", style="dim"))
+            return
+        self._explaining = True
+        assessment = self._submitted  # the one shown now, even if another submit follows
+        log.write(Text("Asking the instructor about the last submit...", style="dim"))
+        self.run_worker(lambda: self._ask_instructor(assessment), thread=True, group="instructor")
+
+    def _ask_instructor(self, assessment: Assessment) -> None:
+        """Runs in a thread, so that the console keeps working meanwhile."""
+        try:
+            answer = Text(self._explain(self.scenario, assessment))
+            title = Text("Instructor", style="bold cyan")
+        except NetLabError as exc:
+            answer = Text(str(exc), style="yellow")
+            title = Text("The instructor is not available", style="bold yellow")
+        except Exception as exc:  # noqa: BLE001 - never let it end the lab
+            answer = Text(f"{type(exc).__name__}: {exc}", style="yellow")
+            title = Text("The instructor failed", style="bold yellow")
+        self.call_from_thread(self._show_explanation, title, answer)
+
+    def _show_explanation(self, title: Text, answer: Text) -> None:
+        self._explaining = False
+        self.console_log.write(title)
+        self.console_log.write(answer)
+        self.console_log.write(
+            Text("It explains; the score above comes from the grader alone.", style="dim")
+        )
 
     def action_show_objectives(self) -> None:
         """Print them in the console: the side panel may be hidden or too short."""
