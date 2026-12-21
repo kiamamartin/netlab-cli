@@ -40,6 +40,7 @@ from netlab.devices.host import Host
 from netlab.devices.interface import Interface
 from netlab.devices.router import Router
 from netlab.devices.switch import Switch
+from netlab.ios.arp_inspection import ArpInspectionMixin
 from netlab.ios.commands import (
     DeviceConfigMixin,
     HostConfigMixin,
@@ -517,6 +518,7 @@ class CliSession(
     Ipv6Mixin,
     HsrpMixin,
     DhcpSnoopingMixin,
+    ArpInspectionMixin,
     RouterConfigMixin,
     DhcpConfigMixin,
     OspfConfigMixin,
@@ -1280,6 +1282,10 @@ class CliSession(
                     "ip dhcp snooping": self.cmd_ip_dhcp_snooping,
                     "no ip dhcp snooping": self.cmd_no_ip_dhcp_snooping,
                     "show ip dhcp snooping": self.cmd_show_dhcp_snooping,
+                    # Dynamic ARP inspection
+                    "ip arp inspection": self.cmd_ip_arp_inspection,
+                    "no ip arp inspection": self.cmd_no_ip_arp_inspection,
+                    "show ip arp inspection": self.cmd_show_arp_inspection,
                 }
             )
         if isinstance(self._device, Router):

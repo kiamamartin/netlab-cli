@@ -28,6 +28,7 @@ from netlab.network.state import NetworkState
 from netlab.network.topology import Topology
 from netlab.scenarios.schema import (
     AccessPolicyRequirement,
+    ArpInspectionRequirement,
     ConnectivityRequirement,
     DeviceSpec,
     DhcpClientRequirement,
@@ -368,6 +369,7 @@ _REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
     "ipv6_autoconfig": _HOST,
     "hsrp": (DeviceType.ROUTER,),
     "dhcp_snooping": _SWITCH,
+    "arp_inspection": _SWITCH,
 }
 _BETWEEN_DEVICES = (
     ConnectivityRequirement,
@@ -464,7 +466,7 @@ def validate_requirements(scenario: Scenario) -> list[str]:
                 if name not in interface_names[device]
             )
             continue
-        if isinstance(requirement, DhcpSnoopingRequirement):
+        if isinstance(requirement, DhcpSnoopingRequirement | ArpInspectionRequirement):
             problems.extend(
                 f"{requirement.id}: {device} has no interface {name!r}"
                 for name in (*requirement.trusted, *requirement.untrusted)

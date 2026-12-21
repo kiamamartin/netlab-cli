@@ -204,6 +204,9 @@ class Interface(BaseModel):
     # DHCP snooping (switches): ports that may bring DHCP server messages in
     dhcp_snooping_trust: bool = False
     dhcp_snooping_rate: int | None = Field(default=None, ge=1, le=2048)  # packets per second
+    # Dynamic ARP inspection (switches): ports whose ARP is not checked
+    arp_inspection_trust: bool = False
+    arp_inspection_rate: int | None = Field(default=None, ge=0, le=2048)  # packets per second
     secure_maximum: int = Field(default=1, ge=1)
     secure_violation: Literal["protect", "restrict", "shutdown"] = "shutdown"
     secure_sticky: bool = False

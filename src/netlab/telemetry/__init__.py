@@ -69,6 +69,7 @@ _TOPICS = {
     "ipv6_autoconfig": "IPv6",
     "hsrp": "Gateway redundancy",
     "dhcp_snooping": "DHCP snooping",
+    "arp_inspection": "ARP inspection",
 }
 
 

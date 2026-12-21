@@ -51,6 +51,9 @@ class Switch(Device):
     dhcp_snooping: bool = False
     dhcp_snooping_vlans: set[int] = Field(default_factory=set)
     dhcp_snooping_option82: bool = True  # shown and saved; changes nothing here
+    # Dynamic ARP inspection: the VLANs, and extra checks (shown and saved only)
+    arp_inspection_vlans: set[int] = Field(default_factory=set)
+    arp_inspection_validate: tuple[str, ...] = ()
     # Standard and extended lists, for access-class on the vty lines.
     access_lists: dict[str, AccessList] = Field(default_factory=dict)
 

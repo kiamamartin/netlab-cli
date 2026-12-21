@@ -28,7 +28,16 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
     learned as sticky, which a saved configuration does not know.
     """
     # Here, because netlab.ios imports this module.
-    from netlab.ios import dhcp_snooping, etherchannel, hsrp, ipv6, management, port_security, stp
+    from netlab.ios import (
+        arp_inspection,
+        dhcp_snooping,
+        etherchannel,
+        hsrp,
+        ipv6,
+        management,
+        port_security,
+        stp,
+    )
 
     managed = isinstance(device, Router | Switch)
     encrypted = managed and device.management.password_encryption  # type: ignore[union-attr]
@@ -40,6 +49,7 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
     if isinstance(device, Switch):
         lines.extend(stp.config_lines(device))
         lines.extend(dhcp_snooping.global_config_lines(device))
+        lines.extend(arp_inspection.global_config_lines(device))
     # Port-channels come first, so that a pasted configuration keeps what differs
     # between one and its members.
     names = sorted(device.interface_names, key=lambda name: not name.startswith("Port-channel"))
@@ -70,6 +80,7 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
         if isinstance(device, Switch):
             lines.extend(port_security.interface_config_lines(device, interface, state))
             lines.extend(dhcp_snooping.interface_config_lines(interface))
+            lines.extend(arp_inspection.interface_config_lines(interface))
         if isinstance(device, Host) and device.uses_dhcp:
             lines.append(" ip address dhcp")
         elif interface.has_ip:

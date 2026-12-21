@@ -1,0 +1,161 @@
+# NetLab scenario: ccna-dai-001 — Who Is the Gateway?
+#
+#   SRV1 --- R1 --- SW1 ========== SW2 --- PC-A
+#                  Gi0/1   trunk   Gi0/1   \--- HACKER (Gi0/3)
+#
+# Everyone is in VLAN 10, 192.168.10.0/24, and PC-A gets its address from R1
+# through DHCP snooping, which is already set up. HACKER has typed in the
+# gateway's own address, 192.168.10.1, and answers ARP for it, so PC-A's
+# traffic to SRV1 goes nowhere. The student turns on dynamic ARP inspection
+# on both switches: it drops ARP the snooping table does not back. The ports
+# to R1 and between the switches are trusted; the access ports are not.
+
+id: ccna-dai-001
+title: Who Is the Gateway?
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 20
+  skills:
+    - arp-inspection
+    - dhcp-snooping
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+    - name: SW2
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: HACKER
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: R1:Gi0/0/1
+      destination: SRV1:Ethernet0
+    - source: R1:Gi0/0/0
+      destination: SW1:Gi0/1
+    - source: SW1:Gi0/2
+      destination: SW2:Gi0/1
+    - source: SW2:Gi0/2
+      destination: PC-A:Ethernet0
+    - source: SW2:Gi0/3
+      destination: HACKER:Ethernet0
+
+initial_state:
+  interfaces:
+    - device: SRV1
+      interface: Ethernet0
+      ip: { address: 10.0.20.100, prefix: 24 }
+    - device: HACKER
+      interface: Ethernet0
+      ip: { address: 192.168.10.1, prefix: 24 }
+  hosts:
+    - { device: SRV1, gateway: 10.0.20.1 }
+  configuration:
+    - device: R1
+      commands: |
+        interface GigabitEthernet0/0/0
+         ip address 192.168.10.1 255.255.255.0
+        interface GigabitEthernet0/0/1
+         ip address 10.0.20.1 255.255.255.0
+        ip dhcp excluded-address 192.168.10.1 192.168.10.10
+        ip dhcp pool STAFF
+         network 192.168.10.0 255.255.255.0
+         default-router 192.168.10.1
+         dns-server 10.0.20.100
+    - device: SW1
+      commands: |
+        vlan 10
+         name STAFF
+        ip dhcp snooping vlan 10
+        ip dhcp snooping
+        interface GigabitEthernet0/1
+         description R1
+         switchport mode access
+         switchport access vlan 10
+         ip dhcp snooping trust
+        interface GigabitEthernet0/2
+         description To-SW2
+         switchport mode trunk
+    - device: SW2
+      commands: |
+        vlan 10
+         name STAFF
+        ip dhcp snooping vlan 10
+        ip dhcp snooping
+        interface GigabitEthernet0/1
+         description To-SW1
+         switchport mode trunk
+         ip dhcp snooping trust
+        interface GigabitEthernet0/2
+         description PC-A
+         switchport mode access
+         switchport access vlan 10
+        interface GigabitEthernet0/3
+         description Hot-desk
+         switchport mode access
+         switchport access vlan 10
+    - device: PC-A
+      commands: |
+        ip address dhcp
+
+objectives:
+  - "Ping SRV1 (10.0.20.100) from PC-A: it fails. HACKER, on SW2 Gi0/3, has typed in the gateway's address 192.168.10.1 and answers ARP for it."
+  - "DHCP snooping is already on for VLAN 10, and show ip dhcp snooping binding lists PC-A. Turn on dynamic ARP inspection for VLAN 10 on SW1 and SW2: ip arp inspection vlan 10."
+  - "Trust the ports that carry ARP from devices with no binding on that switch: SW1 Gi0/1 to R1, SW1 Gi0/2 to SW2, and SW2 Gi0/1 to SW1 (ip arp inspection trust). PC-A's and HACKER's ports stay untrusted."
+  - "PC-A must reach SRV1. Check with show ip arp inspection and show ip arp inspection interfaces."
+
+requirements:
+  - id: sw1-dai
+    category: ARP Inspection
+    description: SW1 must inspect ARP in VLAN 10 and trust its ports to R1 and SW2
+    points: 25
+    type: arp_inspection
+    device: SW1
+    vlans: [10]
+    trusted: [GigabitEthernet0/1, GigabitEthernet0/2]
+
+  - id: sw2-dai
+    category: ARP Inspection
+    description: SW2 must inspect ARP in VLAN 10, trust its uplink and not its access ports
+    points: 25
+    type: arp_inspection
+    device: SW2
+    vlans: [10]
+    trusted: [GigabitEthernet0/1]
+    untrusted: [GigabitEthernet0/2, GigabitEthernet0/3]
+
+  - id: pc-a-srv1
+    category: Connectivity
+    description: PC-A must reach SRV1 through the real gateway
+    points: 50
+    type: connectivity
+    source: PC-A
+    destination: SRV1
+
+grading:
+  total: 100

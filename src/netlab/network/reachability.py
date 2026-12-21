@@ -36,6 +36,7 @@ from netlab.devices.interface import Interface
 from netlab.devices.management import Protocol
 from netlab.devices.router import Router
 from netlab.devices.switch import Switch
+from netlab.network import arp_inspection
 from netlab.network.hsrp import answers_virtual
 from netlab.network.nat import (
     NoAddressLeft,
@@ -347,6 +348,8 @@ def _walk(
                 state, state.device(node_id), state.get_interface(node_id, name), next_address
             )
         ]
+        if owners and arp_inspection.anywhere(state):
+            owners = _arp_checked(state, device, interface, owners)
         if len(owners) > 1:
             raise _Blocked(f"more than one device has the address {next_address}")
         if not owners:
@@ -361,6 +364,33 @@ def _walk(
     if len({arrival.device.node_id for arrival in arrivals}) > 1:
         raise _Blocked(f"more than one device has the address {target}")
     return arrivals
+
+
+def _arp_checked(
+    state: NetworkState, device: Device, interface: Interface, owners: list[tuple[str, str]]
+) -> list[tuple[str, str]]:
+    """The owners whose ARP reply gets through, if ``device``'s own request does.
+
+    Dynamic ARP inspection drops an answer that the snooping table does not
+    back, such as one from a host that claims the gateway's address.
+    """
+    kept, reasons = [], []
+    for node_id, name in owners:
+        owner = state.device(node_id)
+        why = arp_inspection.arp_dropped(
+            state, owner, owner.get_interface(name), (device.node_id, interface.name)
+        )
+        if why is None:
+            kept.append((node_id, name))
+        else:
+            reasons.append(why)
+    if not kept:
+        raise _Blocked("; ".join(reasons))  # every reply dropped: the real one's too
+    if len(kept) == 1:
+        why = arp_inspection.arp_dropped(state, device, interface, kept[0])
+        if why is not None:
+            raise _Blocked(why)
+    return kept
 
 
 # --- Address translation ----------------------------------------------------------

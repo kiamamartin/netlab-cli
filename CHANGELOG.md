@@ -7,6 +7,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- Dynamic ARP inspection on switches: `ip arp inspection vlan`, `validate`, trusted ports and
+  rate limits, and `show ip arp inspection [interfaces]`. ARP that the DHCP snooping bindings do
+  not back is dropped on untrusted ports, so a host cannot answer for another's address.
+- A lab on it, `ccna-dai-001`, and an `arp_inspection` requirement.
 - DHCP snooping on switches: `ip dhcp snooping`, its VLANs, trusted ports and rate limits, and
   `show ip dhcp snooping [binding]`. Offers that come in on an untrusted port are dropped.
 - A lab on DHCP snooping, `ccna-snoop-001`, a `dhcp_snooping` requirement, and `server`

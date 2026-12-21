@@ -60,6 +60,7 @@ class SkillTag(StrEnum):
     IPV6 = "ipv6"
     HSRP = "hsrp"
     DHCP_SNOOPING = "dhcp-snooping"
+    ARP_INSPECTION = "arp-inspection"
     TROUBLESHOOTING = "troubleshooting"
 
 
@@ -706,6 +707,24 @@ class DhcpSnoopingRequirement(RequirementBase):
             raise ValueError(str(exc)) from exc
 
 
+class ArpInspectionRequirement(RequirementBase):
+    """Dynamic ARP inspection on a switch for these VLANs, with these ports trusted or not."""
+
+    type: Literal["arp_inspection"] = "arp_inspection"
+    device: str
+    vlans: list[int] = Field(min_length=1)
+    trusted: list[str] = Field(default_factory=list)
+    untrusted: list[str] = Field(default_factory=list)
+
+    @field_validator("trusted", "untrusted", mode="after")
+    @classmethod
+    def _canonical(cls, value: list[str]) -> list[str]:
+        try:
+            return [canonical_interface_name(name) for name in value]
+        except Exception as exc:
+            raise ValueError(str(exc)) from exc
+
+
 class HsrpRequirement(RequirementBase):
     """An HSRP group on a router interface, and the router's role in it.
 
@@ -795,7 +814,8 @@ Requirement = Annotated[
     | Ipv6RouteRequirement
     | Ipv6AutoconfigRequirement
     | HsrpRequirement
-    | DhcpSnoopingRequirement,
+    | DhcpSnoopingRequirement
+    | ArpInspectionRequirement,
     Field(discriminator="type"),
 ]
 

@@ -30,6 +30,7 @@ A check earns **half** when:
 | The IPv6 route is configured but cannot be used | `ipv6_route` |
 | The HSRP settings are right but the router has another role, or the other way round | `hsrp` |
 | Snooping is on for the VLANs but a port is trusted wrongly, or the other way round | `dhcp_snooping` |
+| ARP inspection is on for the VLANs but a port is trusted wrongly, or the other way round | `arp_inspection` |
 | Only one of PortFast and BPDU guard is on | `stp_edge` |
 | The address is translated, but to another one than asked for | `nat_source` |
 | The network is learned, but not only by the path asked for | `ospf_route` |
