@@ -38,6 +38,11 @@ from netlab.grading.checks import (
     check_vlan_exists,
     check_vlan_name,
 )
+from netlab.grading.ipv6_checks import (
+    check_ipv6_address,
+    check_ipv6_autoconfig,
+    check_ipv6_route,
+)
 from netlab.scenarios.schema import Requirement
 
 ValidatorFn = Callable[[object, object], CheckOutcome]
@@ -68,6 +73,9 @@ _REGISTRY: dict[str, ValidatorFn] = {
     "nat_published": check_nat_published,
     "remote_access": check_remote_access,
     "device_hardening": check_device_hardening,
+    "ipv6_address": check_ipv6_address,
+    "ipv6_route": check_ipv6_route,
+    "ipv6_autoconfig": check_ipv6_autoconfig,
 }
 
 

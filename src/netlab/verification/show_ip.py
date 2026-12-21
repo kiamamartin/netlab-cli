@@ -28,7 +28,7 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
     learned as sticky, which a saved configuration does not know.
     """
     # Here, because netlab.ios imports this module.
-    from netlab.ios import etherchannel, management, port_security, stp
+    from netlab.ios import etherchannel, ipv6, management, port_security, stp
 
     managed = isinstance(device, Router | Switch)
     encrypted = managed and device.management.password_encryption  # type: ignore[union-attr]
@@ -36,6 +36,7 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
     lines.append(f"hostname {device.hostname}")
     if managed:
         lines.extend(management.global_config_lines(device))
+    lines.extend(ipv6.global_config_lines(device))
     if isinstance(device, Switch):
         lines.extend(stp.config_lines(device))
     # Port-channels come first, so that a pasted configuration keeps what differs
@@ -72,6 +73,7 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
         elif interface.has_ip:
             mask = _prefix_to_mask(interface.prefix_length or 0)
             lines.append(f" ip address {interface.ip_address} {mask}")
+        lines.extend(ipv6.interface_config_lines(device, interface))
         if interface.encapsulation_vlan is not None:
             lines.append(f" encapsulation dot1q {interface.encapsulation_vlan}")
         for direction, applied in (
@@ -90,6 +92,8 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
             lines.extend(etherchannel.interface_config_lines(interface))
     if isinstance(device, Host) and device.default_gateway and not device.uses_dhcp:
         lines.append(f"ip default-gateway {device.default_gateway}")
+    if isinstance(device, Host) and device.ipv6_gateway is not None:
+        lines.append(f"ipv6 default-gateway {str(device.ipv6_gateway).upper()}")
     if isinstance(device, Router):
         # Imported here: netlab.ios imports this module.
         from netlab.ios import dhcp, nat, ospf
@@ -100,6 +104,7 @@ def _config_lines(device: Device, state: NetworkState | None = None) -> list[str
             line = f"ip route {route.network.network_address} {route.network.netmask}"
             distance = f" {route.distance}" if route.distance != 1 else ""
             lines.append(f"{line} {route.next_hop}{distance}")
+        lines.extend(ipv6.route_config_lines(device))
         lines.extend(dhcp.config_lines(device))
         for access_list in device.access_lists.values():
             lines.extend(config_lines(access_list))

@@ -50,6 +50,7 @@ from netlab.ios.commands import (
 from netlab.ios.dhcp import DhcpClientMixin, DhcpConfigMixin
 from netlab.ios.errors import render_error
 from netlab.ios.etherchannel import EtherChannelMixin
+from netlab.ios.ipv6 import Ipv6Mixin, ping6
 from netlab.ios.management import ManagementMixin
 from netlab.ios.nat import NatConfigMixin
 from netlab.ios.ospf import OspfConfigMixin
@@ -511,6 +512,7 @@ class CliSession(
     EtherChannelMixin,
     PortSecurityMixin,
     ManagementMixin,
+    Ipv6Mixin,
     RouterConfigMixin,
     DhcpConfigMixin,
     OspfConfigMixin,
@@ -1043,6 +1045,8 @@ class CliSession(
         return show_vlan_brief(self._state, self._device)
 
     def _cmd_ping(self, argument: object) -> str:
+        if ":" in str(argument):
+            return ping6(self._state, self._device, str(argument))
         remember_translations(self._state, self._device.node_id, str(argument))
         if self._on_ping is not None:
             self._on_ping(self._device.node_id, str(argument))
@@ -1276,6 +1280,17 @@ class CliSession(
                     "ip route": self.cmd_ip_route,
                     "no ip route": self.cmd_no_ip_route,
                     "show ip route": self._cmd_show_ip_route,
+                    # IPv6
+                    "ipv6 unicast-routing": self.cmd_ipv6_unicast_routing,
+                    "no ipv6 unicast-routing": self.cmd_no_ipv6_unicast_routing,
+                    "ipv6 route": self.cmd_ipv6_route,
+                    "no ipv6 route": self.cmd_no_ipv6_route,
+                    "ipv6 address": self.cmd_ipv6_address,
+                    "no ipv6 address": self.cmd_no_ipv6_address,
+                    "ipv6 enable": self.cmd_ipv6_enable,
+                    "no ipv6 enable": self.cmd_no_ipv6_enable,
+                    "show ipv6 interface brief": self.cmd_show_ipv6_interface_brief,
+                    "show ipv6 route": self.cmd_show_ipv6_route,
                     "ip access-group": self.cmd_ip_access_group,
                     "no ip access-group": self.cmd_no_ip_access_group,
                     # DHCP server and relay
@@ -1333,6 +1348,9 @@ class CliSession(
                     "no ip address": self.cmd_host_no_ip_address,
                     "ip default-gateway": self.cmd_host_gateway,
                     "ipconfig": self.cmd_ipconfig,
+                    "ipv6 address": self.cmd_host_ipv6_address,
+                    "no ipv6 address": self.cmd_host_no_ipv6_address,
+                    "ipv6 default-gateway": self.cmd_host_ipv6_gateway,
                 }
             )
         return handlers

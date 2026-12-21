@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv6Address
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -15,6 +15,7 @@ from netlab.core.errors import (
     InvalidVlanIdError,
     InvalidVlanListError,
 )
+from netlab.devices.ipv6 import Ipv6Address
 
 MIN_VLAN = 1
 MAX_VLAN = 4094
@@ -169,6 +170,12 @@ class Interface(BaseModel):
     # Layer-3 state
     ip_address: IPv4Address | None = None
     prefix_length: int | None = Field(default=None, ge=0, le=32)
+    # IPv6: global addresses, a link-local one typed in, ``ipv6 enable`` and,
+    # on hosts, SLAAC. Any of them turns IPv6 on for the interface.
+    ipv6_addresses: list[Ipv6Address] = Field(default_factory=list)
+    ipv6_link_local: IPv6Address | None = None
+    ipv6_enabled: bool = False
+    ipv6_autoconfig: bool = False
 
     # Names of the access lists applied (routers); the lists need not exist
     access_group_in: str | None = None

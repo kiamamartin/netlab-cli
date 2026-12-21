@@ -11,7 +11,7 @@ here.
 from __future__ import annotations
 
 from enum import StrEnum
-from ipaddress import IPv4Address, IPv4Network
+from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Interface, IPv6Network
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -57,6 +57,7 @@ class SkillTag(StrEnum):
     DEFAULT_GATEWAY = "default-gateway"
     MANAGEMENT = "management"
     SSH = "ssh"
+    IPV6 = "ipv6"
     TROUBLESHOOTING = "troubleshooting"
 
 
@@ -266,7 +267,7 @@ class InitialRouteSpec(BaseModel):
 
 
 class InitialConfigurationSpec(BaseModel):
-    """IOS configuration lines a router or switch starts with."""
+    """IOS configuration lines a device starts with; on a host, its EXEC commands."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -464,12 +465,14 @@ class ConnectivityRequirement(RequirementBase):
     """One device can reach another, however the student achieved it.
 
     With ``without``, one end of a cable, it has to work with that cable gone.
+    With ``ipv6``, the ping goes to the destination's global IPv6 address.
     """
 
     type: Literal["connectivity"] = "connectivity"
     source: str
     destination: str
     without: EndpointSpec | None = None
+    ipv6: bool = False
 
 
 class DhcpClientRequirement(RequirementBase):
@@ -635,6 +638,58 @@ class DeviceHardeningRequirement(RequirementBase):
     ssh_version: Literal[2] | None = None
 
 
+class Ipv6AddressRequirement(RequirementBase):
+    """An interface has this global IPv6 address, this link-local one, or both."""
+
+    type: Literal["ipv6_address"] = "ipv6_address"
+    device: str
+    interface: str
+    address: IPv6Interface | None = None
+    link_local: IPv6Address | None = None
+
+    @field_validator("interface", mode="after")
+    @classmethod
+    def _canonical(cls, value: str) -> str:
+        try:
+            return canonical_interface_name(value)
+        except Exception as exc:
+            raise ValueError(str(exc)) from exc
+
+    @model_validator(mode="after")
+    def _something(self) -> Self:
+        if self.address is None and self.link_local is None:
+            raise ValueError("give address, link_local or both")
+        return self
+
+
+class Ipv6RouteRequirement(RequirementBase):
+    """A static IPv6 route, in use. ``interface`` and ``next_hop`` are checked if given."""
+
+    type: Literal["ipv6_route"] = "ipv6_route"
+    device: str
+    network: IPv6Network
+    interface: str | None = None
+    next_hop: IPv6Address | None = None
+
+    @field_validator("interface", mode="after")
+    @classmethod
+    def _canonical(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        try:
+            return canonical_interface_name(value)
+        except Exception as exc:
+            raise ValueError(str(exc)) from exc
+
+
+class Ipv6AutoconfigRequirement(RequirementBase):
+    """A host made itself an address in ``network`` by SLAAC."""
+
+    type: Literal["ipv6_autoconfig"] = "ipv6_autoconfig"
+    device: str
+    network: IPv6Network
+
+
 def parse_traffic(value: str) -> tuple[str, int | None]:
     """``icmp`` -> ``("icmp", None)``; ``tcp/80`` -> ``("tcp", 80)``."""
     protocol, slash, port = value.partition("/")
@@ -687,7 +742,10 @@ Requirement = Annotated[
     | NatSourceRequirement
     | NatPublishedRequirement
     | RemoteAccessRequirement
-    | DeviceHardeningRequirement,
+    | DeviceHardeningRequirement
+    | Ipv6AddressRequirement
+    | Ipv6RouteRequirement
+    | Ipv6AutoconfigRequirement,
     Field(discriminator="type"),
 ]
 

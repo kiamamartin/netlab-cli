@@ -1,0 +1,179 @@
+# NetLab scenario: ccna-ipv6-001 — IPv6 Between Two Sites
+#
+#   PC-A --- R1 ========== R2 --- SW1 --- PC-B (SLAAC)
+#           Gi0/0/1  Gi0/0/1         \--- SRV1
+#
+#   LAN A  2001:DB8:ACAD:10::/64   R1 Gi0/0/0 ::1, FE80::1
+#   Link   2001:DB8:ACAD:12::/64   R1 ::1, R2 ::2 (FE80::1, FE80::2)
+#   LAN B  2001:DB8:ACAD:20::/64   R2 Gi0/0/0 ::1, FE80::2
+#
+# The hosts are ready: PC-A and SRV1 have addresses and FE80:: gateways, and
+# PC-B waits for a router advertisement. The student addresses both routers,
+# turns on IPv6 routing, which also starts the advertisements, and adds a
+# default route on R1 and a route with a link-local next hop on R2.
+
+id: ccna-ipv6-001
+title: IPv6 Between Two Sites
+version: 1
+
+difficulty: intermediate
+
+metadata:
+  estimated_minutes: 30
+  skills:
+    - ipv6
+    - static-routing
+
+topology:
+  devices:
+    - name: R1
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: R2
+      type: router
+      interfaces:
+        - name: GigabitEthernet0/0/0
+        - name: GigabitEthernet0/0/1
+    - name: SW1
+      type: switch
+      interfaces:
+        - name: GigabitEthernet0/1
+        - name: GigabitEthernet0/2
+        - name: GigabitEthernet0/3
+    - name: PC-A
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: PC-B
+      type: pc
+      interfaces:
+        - name: Ethernet0
+    - name: SRV1
+      type: server
+      interfaces:
+        - name: Ethernet0
+
+  links:
+    - source: R1:Gi0/0/0
+      destination: PC-A:Ethernet0
+    - source: R1:Gi0/0/1
+      destination: R2:Gi0/0/1
+    - source: R2:Gi0/0/0
+      destination: SW1:Gi0/1
+    - source: SW1:Gi0/2
+      destination: PC-B:Ethernet0
+    - source: SW1:Gi0/3
+      destination: SRV1:Ethernet0
+
+initial_state:
+  configuration:
+    - device: PC-A
+      commands: |
+        ipv6 address 2001:db8:acad:10::10/64
+        ipv6 default-gateway fe80::1
+    - device: PC-B
+      commands: |
+        ipv6 address autoconfig
+    - device: SRV1
+      commands: |
+        ipv6 address 2001:db8:acad:20::100/64
+        ipv6 default-gateway fe80::2
+
+objectives:
+  - "Turn on IPv6 routing on R1 and R2: ipv6 unicast-routing. It also makes them send router advertisements."
+  - "R1: Gi0/0/0 is 2001:DB8:ACAD:10::1/64 and Gi0/0/1 is 2001:DB8:ACAD:12::1/64, both with the link-local address FE80::1."
+  - "R2: Gi0/0/1 is 2001:DB8:ACAD:12::2/64 and Gi0/0/0 is 2001:DB8:ACAD:20::1/64, both with the link-local address FE80::2."
+  - "R1 sends everything else to R2: a default route ::/0 by way of 2001:DB8:ACAD:12::2."
+  - "R2 reaches LAN A by way of R1's link-local address: ipv6 route 2001:DB8:ACAD:10::/64 Gi0/0/1 FE80::1."
+  - "PC-B learns its address by SLAAC; check with ipconfig. PC-A must ping SRV1 (2001:DB8:ACAD:20::100) and PC-B."
+
+requirements:
+  - id: r1-lan-a
+    category: Addressing
+    description: R1 Gi0/0/0 must have 2001:DB8:ACAD:10::1/64 and FE80::1
+    points: 12
+    type: ipv6_address
+    device: R1
+    interface: GigabitEthernet0/0/0
+    address: 2001:db8:acad:10::1/64
+    link_local: fe80::1
+
+  - id: r1-link
+    category: Addressing
+    description: R1 Gi0/0/1 must have 2001:DB8:ACAD:12::1/64 and FE80::1
+    points: 8
+    type: ipv6_address
+    device: R1
+    interface: GigabitEthernet0/0/1
+    address: 2001:db8:acad:12::1/64
+    link_local: fe80::1
+
+  - id: r2-link
+    category: Addressing
+    description: R2 Gi0/0/1 must have 2001:DB8:ACAD:12::2/64 and FE80::2
+    points: 8
+    type: ipv6_address
+    device: R2
+    interface: GigabitEthernet0/0/1
+    address: 2001:db8:acad:12::2/64
+    link_local: fe80::2
+
+  - id: r2-lan-b
+    category: Addressing
+    description: R2 Gi0/0/0 must have 2001:DB8:ACAD:20::1/64 and FE80::2
+    points: 12
+    type: ipv6_address
+    device: R2
+    interface: GigabitEthernet0/0/0
+    address: 2001:db8:acad:20::1/64
+    link_local: fe80::2
+
+  - id: r1-default
+    category: Routing
+    description: R1 must have a default route by way of 2001:DB8:ACAD:12::2
+    points: 10
+    type: ipv6_route
+    device: R1
+    network: ::/0
+    next_hop: 2001:db8:acad:12::2
+
+  - id: r2-to-lan-a
+    category: Routing
+    description: R2 must reach LAN A out of Gi0/0/1 by way of FE80::1
+    points: 10
+    type: ipv6_route
+    device: R2
+    network: 2001:db8:acad:10::/64
+    interface: GigabitEthernet0/0/1
+    next_hop: fe80::1
+
+  - id: pc-b-slaac
+    category: SLAAC
+    description: PC-B must learn an address in 2001:DB8:ACAD:20::/64 by SLAAC
+    points: 10
+    type: ipv6_autoconfig
+    device: PC-B
+    network: 2001:db8:acad:20::/64
+
+  - id: pc-a-srv1
+    category: Connectivity
+    description: PC-A must reach SRV1 by IPv6
+    points: 15
+    type: connectivity
+    source: PC-A
+    destination: SRV1
+    ipv6: true
+
+  - id: pc-a-pc-b
+    category: Connectivity
+    description: PC-A must reach PC-B by IPv6
+    points: 15
+    type: connectivity
+    source: PC-A
+    destination: PC-B
+    ipv6: true
+
+grading:
+  total: 100

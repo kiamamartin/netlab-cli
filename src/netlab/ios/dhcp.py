@@ -176,7 +176,10 @@ class DhcpClientMixin:
         return ipconfig(host)
 
     def cmd_ipconfig(self, _argument: object) -> str:
-        return ipconfig(self.session.require_host())
+        from netlab.ios.ipv6 import ipconfig_lines
+
+        host = self.session.require_host()
+        return "\n".join([ipconfig(host), *ipconfig_lines(self.session.state, host)])
 
 
 # --- Text -------------------------------------------------------------------------

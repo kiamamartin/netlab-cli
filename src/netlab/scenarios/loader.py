@@ -235,14 +235,16 @@ def _apply_configuration(state: NetworkState, spec: InitialConfigurationSpec) ->
         device = state.device(spec.device)
     except Exception as exc:
         raise _scenario_error(None, f"{where}: {exc}") from exc
-    if isinstance(device, Host):
-        raise _scenario_error(None, f"{where}: {spec.device} is not a router or switch")
     session = CliSession(state, spec.device)
     session.execute("enable")
-    session.execute("configure terminal")
+    # A host has no configuration mode: its commands, such as ipv6 address, are typed at once.
+    host = isinstance(device, Host)
+    if not host:
+        session.execute("configure terminal")
     for line in spec.commands.splitlines():
         output = session.execute(line)
-        if output or session.mode in (ConfigMode.USER_EXEC, ConfigMode.PRIVILEGED_EXEC):
+        left = session.mode in (ConfigMode.USER_EXEC, ConfigMode.PRIVILEGED_EXEC) and not host
+        if output or left:
             reason = output.splitlines()[0] if output else "leaves configuration mode"
             raise _scenario_error(None, f"{where}: {line.strip()!r}: {reason}")
 
@@ -357,6 +359,9 @@ _REQUIRED_DEVICE: dict[str, tuple[DeviceType, ...]] = {
     "etherchannel": _SWITCH,
     "port_security": _SWITCH,
     "device_hardening": (DeviceType.ROUTER, DeviceType.SWITCH),
+    "ipv6_address": (DeviceType.ROUTER, *_HOST),
+    "ipv6_route": (DeviceType.ROUTER,),
+    "ipv6_autoconfig": _HOST,
 }
 _BETWEEN_DEVICES = (
     ConnectivityRequirement,

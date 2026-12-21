@@ -805,6 +805,7 @@ def host_specs() -> list:
 def show_specs() -> list:
     """``show`` and ``ping``, available to every device in both EXEC modes."""
     from netlab.core.enums import ConfigMode
+    from netlab.ios.ipv6 import validate_ping_target
     from netlab.ios.parser import CommandSpec, validate_interface_tokens
 
     specs: list = []
@@ -837,8 +838,9 @@ def show_specs() -> list:
                     name="ping",
                     mode=exec_mode,
                     pattern=("pi",),
-                    argument="A.B.C.D",
-                    argument_validator=validate_gateway_argument,
+                    argument="A.B.C.D|X:X::X",
+                    argument_max=2,
+                    multi_validator=validate_ping_target,
                     description="Test whether an address answers",
                 ),
                 CommandSpec(
@@ -928,6 +930,7 @@ def base_specs(device_type: DeviceType | None) -> list:
     specs.append(CommandSpec(name="?", mode=ConfigMode.PRIVILEGED_EXEC,
                              description="List available commands"))
 
+    from netlab.ios import ipv6
     from netlab.ios.management import management_specs, ssh_client_specs
 
     router = device_type is None or device_type is DeviceType.ROUTER
@@ -986,9 +989,11 @@ def base_specs(device_type: DeviceType | None) -> list:
         specs.extend(dhcp_router_specs())
         specs.extend(ospf_specs())
         specs.extend(nat_specs())
+        specs.extend(ipv6.router_specs())
     if device_type is None or device_type in (DeviceType.PC, DeviceType.SERVER):
         specs.extend(host_specs())
         specs.extend(dhcp_host_specs())
+        specs.extend(ipv6.host_specs())
     specs.extend(show_specs())
     return specs
 

@@ -64,7 +64,7 @@ initial_state:                 # optional pre-configuration (troubleshooting lab
     - { device: PC-A, gateway: 192.168.10.1 }
   routes:                        # static routes on routers; `distance` is optional
     - { device: R1, network: 192.168.20.0/24, next_hop: 10.0.0.2 }
-  configuration:                 # anything else, as IOS lines for a router or switch
+  configuration:                 # anything else, as IOS lines; on a PC or server, its own commands
     - device: R1
       commands: |
         ip dhcp pool STAFF
@@ -120,8 +120,11 @@ without output, so a typo is reported instead of becoming a hidden fault.
 | `port_security` | `device` (a switch), `interface`, optional `maximum`, `violation: protect\|restrict\|shutdown`, `sticky: true\|false` and `host` (a PC or server) | Port security is on with these settings, and the port is up; half if one is wrong. With `host`, its address is the only one typed in |
 | `remote_access` | `source`, `destination` (a router or switch), `address`, `protocol: ssh\|telnet`, optional `allowed` (default `true`) and `username` | `source` signs in to `destination` at `address`. With `allowed: false`, the vty lines refuse the protocol, by `transport input` or `access-class`, while the address still answers, so cutting the device off earns nothing |
 | `device_hardening` | `device` (a router or switch), optional `enable_secret`, `password_encryption`, `console_login` (each `true`) and `ssh_version: 2` | The settings asked for are there; half if only some are |
+| `ipv6_address` | `device` (a router or host), `interface`, `address` (`2001:db8::1/64`) and/or `link_local` | Interface has these addresses and is up; half if only one is right, or it is down |
+| `ipv6_route` | `device` (a router), `network`, optional `interface` and `next_hop` | A static IPv6 route like this is in use; half if configured but not usable |
+| `ipv6_autoconfig` | `device` (a PC or server), `network` | Host made itself an address in this /64 by SLAAC |
 | `dhcp_client` | `device`, `first_address`, `last_address`, `gateway`, optional `dns_server` | Host has an address from DHCP in this range with these settings; half if a setting is wrong |
-| `connectivity` | `source`, `destination` (a PC or server), optional `without` | `source` gets a ping reply from `destination`; with `without` (`R1:Gi0/0/0`), also when the cable there is pulled out |
+| `connectivity` | `source`, `destination` (a PC or server), optional `without` and `ipv6: true` | `source` gets a ping reply from `destination`; with `without` (`R1:Gi0/0/0`), also when the cable there is pulled out |
 
 `connectivity` grades the outcome, whatever addresses or VLANs the student chose, and is all or
 nothing. Pair it with specific requirements so that a nearly finished lab still earns points:

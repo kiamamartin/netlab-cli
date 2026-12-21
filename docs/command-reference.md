@@ -156,6 +156,8 @@ The last 100 accepted commands are remembered until the session ends.
 | `show port-security interface <interface>` | switches | The settings of one port, and whether it is up |
 | `show port-security address` | switches | Allowed addresses: `SecureConfigured` typed in, `SecureSticky` or `SecureDynamic` learned |
 | `show ip ssh` | routers, switches | Whether SSH is on, and its version: 1.99 allows both |
+| `show ipv6 interface brief` | routers | Link-local and global IPv6 addresses of each interface, with its state |
+| `show ipv6 route` | routers | Connected, local and static IPv6 routes in use |
 | `show ip route` | routers | Connected, local, static and OSPF routes in use. A route whose next hop cannot be reached is left out |
 | `show ip ospf neighbor` | routers | OSPF neighbours and their role on the link. No timers |
 | `show ip ospf interface brief` | routers | Interfaces that take part in OSPF, with area, cost and number of neighbours |
@@ -166,7 +168,7 @@ The last 100 accepted commands are remembered until the session ends.
 | `clear ip nat translation *` | routers | Forget the translations in use; static ones stay |
 | `show ip dhcp binding` | routers | Addresses handed out, with the client's name |
 | `clear ip dhcp binding *\|<address>` | routers | Forget leases. Clients keep their address until they ask again |
-| `ping <address>` | all | Five echos: `!` answered, `.` lost |
+| `ping <address>` | all | Five echos: `!` answered, `.` lost. An IPv6 address works too, also as `ping ipv6 <address>`; a link-local one does not |
 | `telnet <address> [<port>]` | all | Test a TCP port (default 23): open, refused or timed out. A router or switch takes telnet only as its vty lines allow |
 | `ssh [-v 2] -l <user> <address>` | all | Sign in by SSH: works, refused, authentication failed or timed out. The password is not asked, and no remote session opens: use `connect` |
 | `copy running-config startup-config` | all | Save the configuration |
@@ -188,6 +190,8 @@ The last 100 accepted commands are remembered until the session ends.
 | `spanning-tree portfast default` | switches | PortFast on every port that is not a trunk |
 | `spanning-tree portfast bpduguard default` | switches | BPDU guard on every PortFast port |
 | `ip route <network> <mask> <next-hop> [<distance>]` | routers | Add a static route. `0.0.0.0 0.0.0.0` is the default route, and a higher distance makes a backup. `no` removes the routes that match |
+| `ipv6 unicast-routing` | routers | Pass IPv6 packets on, and send router advertisements for SLAAC. A router pings without it |
+| `ipv6 route <prefix>/<n> [<interface>] [<next-hop>] [<distance>]` | routers | Static IPv6 route: `::/0` is the default route. A link-local next hop needs the interface before it. `no` removes it |
 | `ip nat inside source static <inside> <outside>` | routers | Give one host its own outside address, in both directions |
 | `ip nat pool <name> <first> <last> netmask <mask>` | routers | Outside addresses to hand out; `prefix-length <n>` works too |
 | `ip nat inside source list <acl> pool <name> [overload]` | routers | Translate what the access list permits to the pool. One rule per access list |
@@ -212,6 +216,9 @@ The last 100 accepted commands are remembered until the session ends.
 | `description <text>` | all | Describe the interface |
 | `shutdown` / `no shutdown` | all | Turn the interface off / on |
 | `ip address <address> <mask>` | all | Set the address; the mask may be `/24`. `no ip address` clears it |
+| `ipv6 address <address>/<n>` | routers | A global IPv6 address; may be repeated. `<prefix>/<n> eui-64` makes the host part from the hardware address |
+| `ipv6 address <FE80::x> link-local` | routers | Choose the link-local address instead of the one made from the hardware address. `no ipv6 address` removes them all |
+| `ipv6 enable` | routers | IPv6 with only a link-local address |
 | `encapsulation dot1q <vlan>` | routers | 802.1Q tag of a subinterface |
 | `ip nat inside`, `ip nat outside` | routers | Side of this interface for address translation |
 | `ip ospf cost <cost>` | routers | Cost of sending from this interface; `no` restores the default |
@@ -337,7 +344,11 @@ Hosts are set up directly at the prompt, in user or privileged EXEC:
 | `ip address dhcp` | Ask for an address, gateway and DNS server; again to renew |
 | `no ip address` | Clear the address. A leased one is given back with its gateway |
 | `ip default-gateway <address>` | Set the default gateway |
-| `ipconfig` | Show the hardware address, and address, mask, gateway and DNS server, with where they came from |
+| `ipv6 address <address>/<n>` | Set the IPv6 address |
+| `ipv6 address autoconfig` | Make an address by SLAAC from what a router on the link advertises, and use that router as the gateway |
+| `no ipv6 address` | Clear the IPv6 address and stop SLAAC |
+| `ipv6 default-gateway <address>` | Set the IPv6 gateway; a link-local address such as `FE80::1` works |
+| `ipconfig` | Show the hardware address, and address, mask, gateway and DNS server, with where they came from. With IPv6 on, also the IPv6 addresses and gateway |
 
 ## Limits
 

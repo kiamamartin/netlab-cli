@@ -512,7 +512,8 @@ class TestInitialConfiguration:
             ("end", "R1", "'end': leaves configuration mode"),
             ("connect SW1", "R1", "'connect SW1'"),
             ("hostname X", "R9", "configuration of R9"),
-            ("ip address dhcp", "PC-A", "PC-A is not a router or switch"),
+            # A host runs its own commands; a mistake there is refused the same way.
+            ("ipv6 address 2001:db8::1", "PC-A", "'ipv6 address 2001:db8::1': % Invalid input"),
         ],
     )
     def test_mistakes_are_refused(self, commands: str, device: str, problem: str) -> None:

@@ -44,6 +44,7 @@ LEARNING_ORDER = (
     "ccna-route-001",
     "ccna-route-002",
     "ccna-tshoot-003",
+    "ccna-ipv6-001",
     "ccna-ospf-001",
     "ccna-acl-001",
     "ccna-dhcp-001",

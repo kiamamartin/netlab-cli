@@ -158,7 +158,7 @@ class TestRegistry:
             "static_route", "connectivity", "access_policy", "dhcp_client",
         "ospf_neighbor", "ospf_route", "ospf_passive", "nat_source", "nat_published",
             "stp_root", "stp_edge", "etherchannel", "port_security",
-            "remote_access", "device_hardening",
+            "remote_access", "device_hardening", "ipv6_address", "ipv6_route", "ipv6_autoconfig",
         }
         assert set(registered_types()) == expected
 

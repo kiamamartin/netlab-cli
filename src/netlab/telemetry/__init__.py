@@ -64,6 +64,9 @@ _TOPICS = {
     "nat_published": "NAT",
     "remote_access": "Device access",
     "device_hardening": "Device access",
+    "ipv6_address": "IPv6",
+    "ipv6_route": "IPv6",
+    "ipv6_autoconfig": "IPv6",
 }
 
 

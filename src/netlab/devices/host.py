@@ -1,6 +1,6 @@
 """End-host models (doc §13)."""
 
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv6Address
 
 from netlab.core.enums import DeviceType
 from netlab.devices.base import Device
@@ -16,6 +16,7 @@ class Host(Device):
     default_gateway: IPv4Address | None = None
     dns_server: IPv4Address | None = None  # only learned by DHCP
     uses_dhcp: bool = False
+    ipv6_gateway: IPv6Address | None = None  # typed in; SLAAC learns one by itself
 
 
 class PC(Host):

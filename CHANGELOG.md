@@ -7,6 +7,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 ## [Unreleased]
 
 ### Added
+- IPv6 on routers and hosts: global, EUI-64 and link-local addresses, `ipv6 enable`,
+  `ipv6 unicast-routing`, static routes, SLAAC with `ipv6 address autoconfig`, `ping` to IPv6
+  addresses, `show ipv6 interface brief` and `show ipv6 route`. Hosts can start with commands in
+  `initial_state`.
+- A lab on IPv6, `ccna-ipv6-001`, and `ipv6_address`, `ipv6_route` and `ipv6_autoconfig`
+  requirements, with `ipv6: true` for `connectivity`.
 - Device access on routers and switches: `enable secret`, `username`, `service password-encryption`,
   `ip domain-name`, `crypto key generate rsa`, `ip ssh version 2`, `line console 0` and `line vty`
   with `password`, `login`, `transport input`, `access-class` and `exec-timeout`, `show ip ssh`,

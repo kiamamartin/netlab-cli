@@ -8,6 +8,7 @@ from netlab.core.enums import DeviceType
 from netlab.devices.acl import AccessList
 from netlab.devices.base import Device
 from netlab.devices.dhcp import DhcpBinding, DhcpExclusion, DhcpPool
+from netlab.devices.ipv6 import Ipv6Route
 from netlab.devices.management import Management
 from netlab.devices.nat import NatConfig, NatFlow
 from netlab.devices.ospf import OspfProcess
@@ -41,6 +42,8 @@ class Router(Device):
     dhcp_excluded: list[DhcpExclusion] = Field(default_factory=list)
     dhcp_bindings: list[DhcpBinding] = Field(default_factory=list)
     management: Management = Management()
+    ipv6_routing: bool = False  # ipv6 unicast-routing
+    ipv6_routes: list[Ipv6Route] = Field(default_factory=list)
 
     def add_static_route(self, route: StaticRoute) -> None:
         """Configure ``route``; the same next hop again only changes its distance."""

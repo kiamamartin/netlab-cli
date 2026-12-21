@@ -106,6 +106,7 @@ A good order is from top to bottom.
 | `ccna-route-001` Connect Two Offices | intermediate | 20 min | Static routes |
 | `ccna-route-002` The Backup Line | intermediate | 20 min | Default routes, and backup routes with a higher distance |
 | `ccna-tshoot-003` Lost Between Offices | troubleshooting | 25 min | Three routing faults across three routers |
+| `ccna-ipv6-001` IPv6 Between Two Sites | intermediate | 30 min | IPv6 addresses, link-local gateways, static routes and SLAAC |
 | `ccna-ospf-001` Let the Routers Talk | intermediate | 25 min | OSPF neighbours, costs and a backup line |
 | `ccna-acl-001` Guests Keep Out | intermediate | 25 min | Access lists |
 | `ccna-dhcp-001` Addresses for Everyone | intermediate | 25 min | DHCP pools and a relay |
@@ -142,12 +143,12 @@ Sessions and scores are kept in `~/.local/share/netlab/sessions/` on your comput
 | Area | Supported |
 |---|---|
 | Switching | VLANs, access ports, 802.1Q trunks with native and allowed VLANs, spanning tree, EtherChannel |
-| Routing | Connected, static, default and backup routes; OSPF in one area; router-on-a-stick |
+| Routing | Connected, static, default and backup routes; OSPF in one area; router-on-a-stick; IPv6 addresses, EUI-64, link-local, static routes and SLAAC |
 | Security | Standard and extended access lists, numbered and named; port security; SSH, local users, enable secret, console and vty passwords, `access-class` |
 | Services | DHCP server, relay and clients; static NAT, pools and PAT |
 | Testing | `ping`, `telnet` to a port, `show` commands and the MAC address table |
 
-Not simulated yet: OSPF between areas, other routing protocols, IPv6, ARP tables
+Not simulated yet: OSPF between areas, other routing protocols, OSPFv3, DHCPv6, IPv6 access lists, ARP tables
 and traffic counters. NetLab teaches how configuration changes behaviour; it does not
 copy every detail of IOS.
 

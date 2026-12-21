@@ -597,7 +597,13 @@ def check_connectivity(state: NetworkState, requirement: object) -> CheckOutcome
     if req.without is not None:
         expected += f" with the cable at {req.without.ref} pulled out"
         state = _without_cable(state, req.without.ref)
-    reason = why_unreachable(state, req.source, req.destination)
+    if req.ipv6:
+        from netlab.grading.ipv6_checks import why_no_ipv6_reply
+
+        expected += " by IPv6"
+        reason = why_no_ipv6_reply(state, req.source, req.destination)
+    else:
+        reason = why_unreachable(state, req.source, req.destination)
     if reason is not None:
         return CheckOutcome.fail(expected, "no reply", detail=reason)
     return CheckOutcome(passed=True, expected=expected, actual="replies received")

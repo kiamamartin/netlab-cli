@@ -26,6 +26,8 @@ A check earns **half** when:
 | A bundle lacks a port or uses another protocol | `etherchannel` |
 | Port security is on, but with another setting, or it took the port down | `port_security` |
 | Some of the hardening settings asked for are there | `device_hardening` |
+| One of the global and link-local IPv6 addresses is right, or the interface is down | `ipv6_address` |
+| The IPv6 route is configured but cannot be used | `ipv6_route` |
 | Only one of PortFast and BPDU guard is on | `stp_edge` |
 | The address is translated, but to another one than asked for | `nat_source` |
 | The network is learned, but not only by the path asked for | `ospf_route` |
